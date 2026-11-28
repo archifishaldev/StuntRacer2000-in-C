@@ -1,0 +1,7 @@
+orig/
+.DS_Store
+/build/
+*.o
+.venv/
+*.zip
+__pycache__/
