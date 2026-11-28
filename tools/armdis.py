@@ -23,6 +23,10 @@ def main():
         text = f"{ins.mnemonic} {ins.op_str}" if ins else ".word"
         w = int.from_bytes(word.ljust(4, b"\0"), "little")
         asc = "".join(chr(b) if 32 <= b < 127 else "." for b in word)
+        if ins and "[pc, #" in ins.op_str:
+            lit = base + off + 8 + int(ins.op_str.split("#")[1].rstrip("]!"), 0)
+            if 0 <= lit - base <= len(data) - 4:
+                text += "  ; [%X]=%X" % (lit, int.from_bytes(data[lit - base:lit - base + 4], "little"))
         print(f"{base + off:08X}: {w:08X}  {asc}  {text}")
         off += 4
         n += 1

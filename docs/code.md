@@ -1,0 +1,99 @@
+# Stunt Racer 2000 code map
+
+Addresses are logical addresses in the race dump (`orig/dumps/dump00_log.bin`).
+The dump comes from the 1998 build in the emulator's HostFS (see "Versions" below).
+
+## Versions
+
+There are two builds:
+
+| Build | Where | Notes |
+|---|---|---|
+| 1993 | `orig/!SR2000` | 14 Sep 1993 files; `Code` and `Control` dated 29 Sep 1993. `AutoDrive` copy protection. Season 1 tracks only. |
+| 1998 | `orig/SR2000-1998` (copy of the emulator's HostFS `!Sr2000`) | 18 Aug 1998 files. No `AutoDrive`. Adds `Tracks-S2`, `Drivers`, `Recorder` data, `Connect` and `SwapTracks`. |
+
+Dump 00 and `orig/re/runimage.bas` are from the 1998 build. Its files match the dump at 94–100 % of words; the difference is runtime data. The 1993 `Control` is a different build: its vectors are shifted, so it must not be mixed with the dump.
+
+The port targets the 1998 build. Its packed files carry either `,154` or `,ffd`, so the loader must ignore the type suffix.
+
+## Memory layout (from the BASIC `b%()` table, line 14380)
+
+| `b%()` | Address | File | Role |
+|---|---|---|---|
+| 0 | `&8F00` | `Poly_Code` | Five vectors at `&8F00`, then dense code (polygon drawing). |
+| 1 | `&23028` | `Code` | Vector and pointer table at the start; code to about `&2B000`, then data. `[&23058]` = `&5444C` = track buffer. |
+| 2 | `&61058` | `DashBd1` | Dashboard graphics. Passed to the renderer. |
+| 3 | `&68C44` | `DashBd2` | Dashboard graphics. |
+| 5 | `&5AC9C` | `Car_code` | Branch table, then car update and render code. |
+| 7 | `&6DE54` | `Control` | Front-end vector table (`b%(7)!n`), car records and the race loop. |
+| 8 | `&6C254` | `Messages` | |
+| — | `&5444C` | `TrackNN` | Loaded per race. |
+| — | `&75CCC` | `RecNN` | Loaded per race; overlaps the end of `Control`. |
+
+## Entry points
+
+BASIC starts a race with `!td%=3 : CALL od%`. Here `od%` is `Control` vector 0, a command dispatcher, and 3 means "race" (`PROCDa`, line 4450).
+
+`Car_code` branch table:
+
+| Vector | Target | Role |
+|---|---|---|
+| `&5AC9C` | `&5BA5C` | Update one car. R0 = car record, R1 = 0 for a human player and 1 for AI, R2 = 0. The player path reads keys with OS_Byte &81 at `&5DA10`. |
+| `&5ACA0` | `&5B120` | Render a view. R0 = car record, R2 = `&61058` (dashboard), R3–R5 = flags. |
+| `&5ACC0` | `&5D358` | Called once per frame after all cars. Probably world update or collision. |
+| `&5ACC8` | `&5D82C` | Unknown. |
+| `&5ACCC` | `&5AD88` | Unknown. |
+| `&5ACD4` | `&5AD4C` | Unknown. |
+
+## Race frame loop (`Control`, `&6F780`–`&6F8FC`)
+
+1. For each car slot from 5 down to 0, skip the human players and call `Car_code` update (`&5AC9C`). The car record pointers are in a table at `&6ECF0`.
+2. Update player 1 (`[&6FB0C]`) and player 2 (`[&6FB10]`, `&FF` = none). The player index for the view is `[&6FC14]`.
+3. Call `&5ACC0`.
+4. Frame limiter: read OS_Byte &B0 (the 50 Hz vsync countdown) until it is 0 or above 5, then write 5. The game logic therefore runs at most once per 5 vsyncs, which is **10 Hz** on a 50 Hz display. This still needs confirming in the emulator.
+5. Wait until the previous flip is done (`[&6ED10]` ≠ `&FF`).
+6. Render the player's view (`&5ACA0`).
+7. Set `[&6ED10]` = `&FF` and claim EventV (OS_Claim &10) with the handler at `&6E8B8`.
+8. Loop back via `[&6F724]` = `&6F54C`. The top bits are 26-bit PSR flags.
+
+The EventV handler (`&6E8B8`) acts only on event 4 (vsync). It swaps the display bank (OS_Byte &71 and &70 with two banks), sets `[&6ED10]` = 1 and releases itself. When a fade is active it writes the palette with OS_Word &0C instead.
+
+## Car record
+
+The records are &124 bytes each; seven of them start at `&6E0BC`.
+
+| Offset | Meaning |
+|---|---|
+| `+&64` | Position X, Y, Z (3 words). Copied to `+&C4` at the start of an update. |
+| `+&7C` | Two words, probably angles. Copied to `+&E0`. |
+| `+&EC` | Value used `>> 6`, compared with &384. Possibly a track position. |
+| `+&FC` | 1 or 2. |
+| `+&104…` | Pointers into `Poly_Code` (models). |
+
+## OS calls used
+
+| SWI | Where | Use |
+|---|---|---|
+| OS_Byte &B0 | race loop | Vsync countdown frame limiter. |
+| OS_Byte &70/&71 | EventV handler, race setup | Screen bank swap (double buffering). |
+| OS_Byte &13 | setup, pauses | Wait for vsync. |
+| OS_Byte &81 | `Car_code`, `Control` | Keyboard scan (negative INKEY). |
+| OS_Byte &15 | setup | Flush buffers. |
+| OS_Word &0B/&0C | EventV handler | Read and write palette (fades). |
+| OS_ReadVduVariables &94/&95 | `Control` | Screen start and display start. |
+| OS_Claim/Release EventV | race loop | Flip on vsync. |
+| Sound_Control(Packed) | `Car_code`, `Control` | Sound effects. |
+
+## Ghidra
+
+`orig/re/ghidra` holds the project (`SR2000`) for `orig/re/game.bin` (dump `&8000`–`&7C254`). The code is hand-written assembler with few `BL` calls. Control flow mostly goes through `LDR PC, [PC, #n]` and `MOV PC, Rn` with literal pools, so automatic function discovery finds little and the decompiled output (`orig/re/decomp.c`) is of limited use. `tools/armdis.py` on `game.bin` resolves the literal-pool values inline and is the main reading tool.
+
+Rerun:
+
+```
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
+G=$(ls -d /opt/homebrew/Cellar/ghidra/*/libexec)
+$G/support/analyzeHeadless orig/re/ghidra SR2000 -overwrite -import orig/re/game.bin \
+  -loader BinaryLoader -loader-baseAddr 0x8000 -processor ARM:LE:32:v4 -scriptPath tools/ghidra \
+  -preScript SeedFunctions.java $PWD/orig/re/seeds.txt -postScript ExportAll.java $PWD/orig/re
+```

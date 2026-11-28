@@ -37,7 +37,7 @@ int main(void)
 	uint8_t *out;
 	size_t got;
 
-	src = slurp("orig/!SR2000/Code/DashBd2,154", &src_len);
+	src = slurp("orig/SR2000-1998/Code/DashBd2,ffd", &src_len);
 	dump = slurp("orig/dumps/dump00_log.bin", &dump_len);
 	if (!src || !dump) {
 		puts("test_unpack: SKIP (orig files missing)");

@@ -40,7 +40,7 @@ Verification: unpacked `Code/DashBd2` and `Code/Names` match dump 00 byte for by
 |---|---|---|
 | `Code/Code` | 228468 | Starts with a table of word offsets (`&24A18`, …). Data, not code. Not in dump 00 as a single block. |
 | `Code/Poly_Code` | 106780 | Loaded at `&8F00` (dump 00 matches 106374/106780). Starts with an offset table. |
-| `Code/Control` | 31992 | Strings include "Arctic", "Lunar", "Transport". |
+| `Code/Control` | 31992 (1998: 32312) | Strings include "Arctic", "Lunar", "Transport". |
 | `Code/Car_code` | 25000 | ARM code. Starts with a branch table (`B` …). |
 | `Code/DashBd1` | 31716 | Dashboard graphics, at `&61058` in dump 00. |
 | `Code/DashBd2` | 13832 | Dashboard graphics, at `&68C44` in dump 00. |
@@ -57,7 +57,7 @@ The pictures imply 320×256 with 256 colours (MODE 13). This still needs confirm
 
 ## Memory dumps
 
-`orig/dumps/dump00_*`: taken in a race on track 11, with `SIGUSR1` sent to the Arculator patched by `tools/arculator-dump.patch`.
+`orig/dumps/dump00_*`: taken from the 1998 build (see `docs/code.md`), in a race on track 11, with `SIGUSR1` sent to the Arculator patched by `tools/arculator-dump.patch`.
 
 - `log`: logical `&0`–`&3FFFFF`
 - `rma`: `&1800000`, 1 MB
