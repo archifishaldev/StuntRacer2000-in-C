@@ -106,10 +106,15 @@ The records are &124 bytes each; seven of them start at `&6E0BC`.
 
 ## C port
 
-The C code works on a copy of the original memory (`arc_mem`, see `src/mem.h`).
-Routines read and write the same addresses as the ARM code, including the
-globals that live in literal pools, so `tools/difftest.py` can run a routine
-under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
+The C code has no mutable statics. Everything it keeps lives in one game
+state, `struct sr` (`src/sr.h`). `sr_new` creates it and every function that
+needs it takes it as `g`. The state holds a copy of the original memory
+(`g->mem`, see `src/mem.h`). Routines read and write the same addresses as the
+ARM code, including the globals that live in literal pools, so
+`tools/difftest.py` can run a routine under Unicorn and in C from the same dump
+and compare all of `&0`–`&80000`. It reaches the state through the accessors
+`sr_mem`, `sr_screen`, `sr_keys` and `sr_snd_log`. The SDL front end keeps its
+own state in `struct platform` (`src/sdl.c`).
 
 | Routine | C | Test |
 |---|---|---|

@@ -169,7 +169,7 @@ static int data(struct cpu *s, uint32_t op, uint32_t pc)
   return 0;
 }
 
-static void single(struct cpu *s, uint32_t op, uint32_t pc)
+static void single(struct sr *g, struct cpu *s, uint32_t op, uint32_t pc)
 {
   uint32_t base;
   uint32_t off;
@@ -183,15 +183,15 @@ static void single(struct cpu *s, uint32_t op, uint32_t pc)
   a = op & (1u << 24) ? base + off : base;
   rd = (op >> 12) & 15;
   if (op & (1u << 20))
-    s->r[rd] = arc_load(a);
+    s->r[rd] = arc_load(g, a);
   else
-    arc_store(a, reg(s, rd, pc) + (rd == 15 ? 4 : 0));
+    arc_store(g, a, reg(s, rd, pc) + (rd == 15 ? 4 : 0));
   if (!(op & (1u << 24)) || (op & (1u << 21)))
     s->r[(op >> 16) & 15] = base + off;
 }
 
 /* Increment-after only, as the sprites use. */
-static void multiple(struct cpu *s, uint32_t op, uint32_t pc)
+static void multiple(struct sr *g, struct cpu *s, uint32_t op, uint32_t pc)
 {
   uint32_t rn;
   uint32_t a;
@@ -204,16 +204,20 @@ static void multiple(struct cpu *s, uint32_t op, uint32_t pc)
     if (!(op & (1u << i)))
       continue;
     if (op & (1u << 20))
-      s->r[i] = arc_load(a);
+      s->r[i] = arc_load(g, a);
     else
-      arc_store(a, reg(s, i, pc));
+      arc_store(g, a, reg(s, i, pc));
     a += 4;
   }
   if ((op & (1u << 21)) && !((op & (1u << 20)) && (op & (1u << rn))))
     s->r[rn] = a;
 }
 
-int armlet_call(uint32_t addr, uint32_t r0, uint32_t r1, uint32_t r2)
+int armlet_call(struct sr *g,
+                uint32_t   addr,
+                uint32_t   r0,
+                uint32_t   r1,
+                uint32_t   r2)
 {
   struct cpu s = { { 0 }, 0, 0, 0, 0 };
   uint32_t pc;
@@ -230,7 +234,7 @@ int armlet_call(uint32_t addr, uint32_t r0, uint32_t r1, uint32_t r2)
     pc = s.r[15] & 0x03FFFFFCu;
     if (pc == (RETURN & 0x03FFFFFCu))
       return 0;
-    op = arc_load(pc);
+    op = arc_load(g, pc);
     s.r[15] = pc + 4;
     if (!cond(&s, op))
       continue;
@@ -246,12 +250,12 @@ int armlet_call(uint32_t addr, uint32_t r0, uint32_t r1, uint32_t r2)
       break;
     case 2:
     case 3:
-      single(&s, op, pc);
+      single(g, &s, op, pc);
       break;
     case 4:
       if ((op & (7u << 22)) != (1u << 23))
         return -1;  /* only IA without S */
-      multiple(&s, op, pc);
+      multiple(g, &s, op, pc);
       break;
     case 5:
       if (op & (1u << 24))

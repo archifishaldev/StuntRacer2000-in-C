@@ -10,6 +10,8 @@
 #include <stdint.h>
 #include "game.h"
 
+struct sr;
+
 #define FRONT_W 320
 #define FRONT_H 256
 
@@ -83,7 +85,7 @@ void front_init(struct front *f, int have_driver);
  * asks for the practice track to be loaded for its information and FRONT_WIPE
  * for PROClb's wipes five times ("Do not press" pressed again).
  */
-int front_key(struct front *f, int key);
+int front_key(struct sr *g, struct front *f, int key);
 
 /* Make both drivers' season fields those of f->series. */
 void front_series(struct front *f);
@@ -103,7 +105,7 @@ int front_main(const struct front *f);
 void front_results(struct front *f);
 
 /* Copy the font from memory loaded by load_race before front_draw. */
-void front_font(void);
+void front_font(struct sr *g);
 
 /* After a session: the championship has just been won (PROCgb). */
 int front_won(const struct front *f);
@@ -114,12 +116,13 @@ int front_picture(const struct front *f);
 /* PROCQ's panel (line 2920) over a loaded video's first frame: its type,
  * date, players, series and length, from the header in memory.
  */
-void front_video(uint8_t *px, const char *date);
+void front_video(struct sr *g, uint8_t *px, const char *date);
 
 /* FNk (line 13350): the entrant browser's text over its view of grid slot
  * `slot`: the entrant's name, position and rating with its word.
  */
-void front_browse(uint8_t    *px,
+void front_browse(struct sr  *g,
+                  uint8_t    *px,
                   const char *name,
                   int         slot,
                   int         rating,
@@ -128,7 +131,8 @@ void front_browse(uint8_t    *px,
 /* PROCib (line 13840): the browser's Information, a table of the six
  * entrants (the player in slot `player`) on the loaded track.
  */
-void front_entrants(uint8_t             *px,
+void front_entrants(struct sr           *g,
+                    uint8_t             *px,
                     const struct driver *d,
                     int                  league,
                     int                  track,
@@ -137,12 +141,13 @@ void front_entrants(uint8_t             *px,
 /* The browser's Advice (line 13460): PROCMa(FALSE), the loaded track's
  * advice and information as Track information shows them.
  */
-void front_advice(uint8_t *px);
+void front_advice(struct sr *g, uint8_t *px);
 
 /* PROCjb (line 14030): the browser's Performance, slot's engine, tyres,
  * nitro, turbo boost and rating, its gears and FNq's top speed with them.
  */
-void front_performance(uint8_t             *px,
+void front_performance(struct sr           *g,
+                       uint8_t             *px,
                        const struct driver *d,
                        int                  league,
                        int                  track,
@@ -153,13 +158,14 @@ void front_performance(uint8_t             *px,
  * rows (one each 1/50 s) over the picture, as Zb% (&717D8) draws it with
  * the other bank for background (D% = 40960); the top 8 rows stay clear.
  */
-void front_scroll(uint8_t *px, int32_t up);
+void front_scroll(struct sr *g, uint8_t *px, int32_t up);
 
 /* The palette number front_draw clears to: a picture shows through it. */
 #define FRONT_CLEAR 9
 
 /* Draw the current screen. `bound` names each binding's key. */
-void front_draw(const struct front *f,
+void front_draw(struct sr          *g,
+                const struct front *f,
                 uint8_t            *px,
                 const char *const   bound[BINDINGS]);
 

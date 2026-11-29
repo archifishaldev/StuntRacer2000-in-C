@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+struct sr;
+
 /* Seven car records of &124 bytes from &6E0BC; the table of pointers is at &6ECF0. */
 #define CAR_RECORDS 0x6E0BCu
 #define CAR_SIZE 0x124u
@@ -40,22 +42,19 @@ enum
 /* &5BA5C: one physics step for a car. ai is 1 for computer cars; otherwise
  * the keys of player 1 or 2 move the camera first.
  */
-void car_update(uint32_t car, int32_t ai, int32_t player);
+void car_update(struct sr *g, uint32_t car, int32_t ai, int32_t player);
 
 /* &5D35C (entry &5ACC0): once a frame after all cars have moved, push apart
  * cars that touch, then move the sparks.
  */
-void car_collide(void);
+void car_collide(struct sr *g);
 
 /* &5D068: angle of the vector (ip, fp) as a table offset, &1680 a turn.
  * ret is the caller's return address, which the original keeps at &5D15C.
  */
-int32_t car_angle(int32_t fp, int32_t ip, uint32_t ret);
+int32_t car_angle(struct sr *g, int32_t fp, int32_t ip, uint32_t ret);
 
 /* &5D830: the nearest other car on each side of `car`, or 0. */
-void car_nearest(uint32_t car, uint32_t *l, uint32_t *r);
-
-/* Keys down, by RISC OS internal key number. Filled in by the platform. */
-extern uint8_t key_state[256];
+void car_nearest(struct sr *g, uint32_t car, uint32_t *l, uint32_t *r);
 
 #endif

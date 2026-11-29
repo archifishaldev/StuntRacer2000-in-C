@@ -10,6 +10,8 @@
 
 #include <stdint.h>
 
+struct sr;
+
 enum { GAME_PRACTICE, GAME_QUALIFY, GAME_RACE, GAME_KILLER = 7 }; /* [&6FC8C] */
 
 /* A driver, with the a%(player, n) index of each field. */
@@ -64,18 +66,18 @@ struct result
 /* After a session: set up its instant replay (PROCQ(FALSE)); call
  * race_start next. The players' recordings are in memory from the session.
  */
-void game_replay(void);
+void game_replay(struct sr *g);
 
 /* After load_race: set up the track's demonstration, its recording file
  * (Tracks-S1.Rec<league><track>) played as a replay (PROCNa); call
  * race_start next.
  */
-void game_demo(void);
+void game_demo(struct sr *g);
 
 /* PROCmb, the menus' attract mode: set up the last session's replay with
  * state 11; call race_start next.
  */
-void game_attract(void);
+void game_attract(struct sr *g);
 
 /* A video: the recordings and their header, &75CCC to &7BE34 (ih% to uh%),
  * the format of the original's Recorder files.
@@ -84,33 +86,32 @@ void game_attract(void);
 #define VIDEO_SIZE 0x6168u
 
 /* PROCma: save the last session's recording as a video. */
-int game_save_video(const char *path);
+int game_save_video(struct sr *g, const char *path);
 
 /* PROCQ(TRUE): load a video and its track from GAMEDIR and set up its
  * replay (state 4); call race_start next.
  */
-int game_load_video(const char *dir, const char *path);
+int game_load_video(struct sr *g, const char *dir, const char *path);
 
 /* PROCN: a new driver with 2000 credits in league 1, track 1. */
 void game_new(struct driver *d, const char *name);
 
-/* The 17 tracks' computer driver names from load_names. */
-extern uint8_t game_names[];
-
 /* FNR: the name of computer driver slot (0-5) on a track. */
-const char *game_ai_name(int league, int track, int slot);
+const char *game_ai_name(struct sr *g, int league, int track, int slot);
 
 /* FNk's entrant browser after game_setup for a race, the player in grid
  * slot `player`: FNe(6), slot's name; FNS, its rating (engine, grip, nitro
  * and turbo, the place and the track, at most 1000); FNfa, the rating's
  * word (line 14390).
  */
-const char *game_entrant(const struct driver *d,
+const char *game_entrant(struct sr           *g,
+                         const struct driver *d,
                          int                  league,
                          int                  track,
                          int                  slot,
                          int                  player);
-int game_rating(const struct driver *d,
+int game_rating(struct sr           *g,
+                const struct driver *d,
                 int                  league,
                 int                  track,
                 int                  slot,
@@ -122,7 +123,8 @@ const char *game_rating_name(int rating);
  * from PROCq's car tables.
  */
 enum { STATS = 8 };
-void game_stats(const struct driver *d,
+void game_stats(struct sr           *g,
+                const struct driver *d,
                 int                  slot,
                 int                  player,
                 int32_t              out[STATS]);
@@ -134,7 +136,8 @@ const char *game_refuse(const struct driver *d, int kind);
  * loaded track (PROCq for one player, PROC`a, PROC_a and PROCA). `others` is
  * the practice choice of computer cars. Returns the player's grid slot.
  */
-int game_setup(const struct driver *d,
+int game_setup(struct sr           *g,
+               const struct driver *d,
                int                  kind,
                int                  league,
                int                  track,
@@ -143,7 +146,8 @@ int game_setup(const struct driver *d,
 /* After the race: update the driver from the session that ran in memory
  * (FNM, PROCQa, PROCS, PROCSa, FNs and PROCGa) and fill in r.
  */
-void game_finish(struct driver *d,
+void game_finish(struct sr     *g,
+                 struct driver *d,
                  int            kind,
                  int            league,
                  int            track,
@@ -155,14 +159,18 @@ void game_finish(struct driver *d,
  * or for Killer the lives left, the winner the one with more, and add to
  * both drivers' statistics (PROCS, line 3580).
  */
-void game_setup2(const struct driver *d1,
+void game_setup2(struct sr           *g,
+                 const struct driver *d1,
                  const struct driver *d2,
                  int                  kind,
                  int                  league,
                  int                  track,
                  int                  others,
                  int32_t              lives);
-void game_finish2(struct driver *d1, struct driver *d2, struct result *r);
+void game_finish2(struct sr     *g,
+                  struct driver *d1,
+                  struct driver *d2,
+                  struct result *r);
 
 /* d's season in series s (1 or 2): its league, track, grid, qualified and
  * best lap in that order.

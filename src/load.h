@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+struct sr;
+
 /* Unpack the code, dashboard, track and recording files from the game
  * directory `dir` (the one holding Code and Tracks-S1) to their addresses in
  * arc_mem, then set what the BASIC front end sets before it calls the race:
@@ -13,12 +15,15 @@
  * in grid slot 4. Call race_start next. Returns 0, or -1 if a file is
  * missing or bad.
  */
-int load_race(const char *dir, int series, int league, int track);
+int load_race(struct sr  *g,
+              const char *dir,
+              int         series,
+              int         league,
+              int         track);
 
 /* Unpack Code/Names (17 tracks of 6 computer drivers, 16 bytes each, ended
  * by a CR) from `dir` to out, which holds size bytes. Returns 0 or -1.
  */
-#define LOAD_NAMES (17 * 6 * 16)
 int load_names(const char *dir, uint8_t *out, uint32_t size);
 
 /* *CLOAD: unpack dir/name (a ,154 packed file such as Pictures/Pic2) to
@@ -32,12 +37,12 @@ int load_unpacked(const char *dir,
 /* PROCob: write the name s in the race font's code (ASCII - 32) at `at`,
  * 15 bytes and its length in the 16th.
  */
-void load_name(uint32_t at, const char *s);
+void load_name(struct sr *g, uint32_t at, const char *s);
 
 /* PROCIa: each car's grip, engine, turbo, nitro and gears from the
  * recording's copy at &7BD14 (PROC`a then gives the players' cars their
  * own). load_race does this for the track's recording.
  */
-void load_cars(void);
+void load_cars(struct sr *g);
 
 #endif

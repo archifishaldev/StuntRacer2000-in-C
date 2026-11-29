@@ -16,59 +16,19 @@
  * the channel's logarithmic amplitude (16 steps an octave, &7F full).
  */
 #include "sound.h"
+#include "sr.h"
 #include <math.h>
 #include "music.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define CHANNELS 8
-#define BUFFER 208  /* samples a channel per fill (SoundDMA) */
+#define CHANNELS SND_CHANNELS
+#define BUFFER SND_BUFFER
 #define TUNING 0x6AB0 /* Sound_Tuning's default */
-#define MAX_SEG 4
+#define MAX_SEG SND_MAX_SEG
 #define MUSIC -2  /* ExtensionMod, ExSound's voice */
 #define TICK 10000  /* the sequencer's period in us */
-
-struct voice
-{
-  char name[16];
-  const int8_t *data;
-  int own_pitch;  /* vh+&38: 0 steps by the segment's pitch, not the channel's */
-  int nseg;
-  struct
-  {
-    uint32_t start, end, count, pitch;
-  } seg[MAX_SEG];
-};
-
-struct chan
-{
-  int voice;  /* -1 none */
-  uint8_t amp;
-  uint8_t flags;
-  uint32_t pitch;
-  int32_t dur;
-  int active;
-  int seg;
-  uint32_t rep;
-  uint32_t page;
-  int pan;  /* stereo position, -127 left to 127 right */
-};
-
-int32_t snd_log[SND_LOG][5];
-char    snd_log_name[SND_LOG][16];
-int32_t snd_nlog;
-
-static struct voice voices[16];
-static int nvoices;
-static struct chan chan[CHANNELS];
-static uint32_t pitch_table[256]; /* module +&C94: 2^30 * 2^(i/256) */
-static int16_t  mixed[BUFFER * 2];
-static int      mixed_left;
-static int      voices_on = CHANNELS;  /* VOICES: the channels VIDC shares its output between */
-static int32_t  master = 4096; /* *VOLUME as a gain in 1/4096 */
-static int16_t  vidc_lin[256]; /* a VIDC log byte to linear, +-4080 */
-static int32_t  tick_us;
 
 static uint32_t w32(const uint8_t *d, uint32_t a)
 {
@@ -88,9 +48,12 @@ static uint32_t literal(const uint8_t *d, uint32_t a)
  * and the sample data offsets at init+8 and init+&14; the voice header is
  * what the `add r0, pc, #imm` before its `swi Sound_InstallVoice` points at.
  */
-static int add_voice(const uint8_t *d, uint32_t len, const char *path)
+static int add_voice(struct sr     *g,
+                     const uint8_t *d,
+                     uint32_t       len,
+                     const char    *path)
 {
-  struct voice *v;
+  struct snd_voice *v;
   uint32_t init;
   uint32_t seg;
   uint32_t dat;
@@ -98,9 +61,9 @@ static int add_voice(const uint8_t *d, uint32_t len, const char *path)
   uint32_t vh;
   uint32_t name;
 
-  if (nvoices == (int)(sizeof voices / sizeof voices[0]) || len < 0x60)
+  if (g->snd.nvoices == (int)(sizeof g->snd.voices / sizeof g->snd.voices[0]) || len < 0x60)
     goto bad;
-  v = &voices[nvoices];
+  v = &g->snd.voices[g->snd.nvoices];
   init = w32(d, 4);
   if (init + 0x18 > len || w32(d, init + 4) >> 12 != 0xE24F0)
     goto bad;
@@ -126,14 +89,14 @@ static int add_voice(const uint8_t *d, uint32_t len, const char *path)
       goto bad;
     v->nseg++;
   }
-  nvoices++;
+  g->snd.nvoices++;
   return 0;
 bad:
   fprintf(stderr, "%s: bad voice module\n", path);
   return -1;
 }
 
-int snd_load(const char *dir)
+int snd_load(struct sr *g, const char *dir)
 {
   /* ponytail: EMOD (another "Engine") is the front end's choice by
    * config; the game loads Engine.
@@ -150,13 +113,13 @@ int snd_load(const char *dir)
 
   for (i = 0; i < 256; i++)
   {
-    pitch_table[i] = (uint32_t)lround(ldexp(pow(2.0, i / 256.0), 30));
+    g->snd.pitch_table[i] = (uint32_t)lround(ldexp(pow(2.0, i / 256.0), 30));
     /* bit 0 sign, bits 1-4 the step in the chord, 5-7 the chord */
-    vidc_lin[i] = (int16_t)((1 << ((i >> 5) + 4)) - 16 + ((i >> 1 & 15) << (i >> 5)));
+    g->snd.vidc_lin[i] = (int16_t)((1 << ((i >> 5) + 4)) - 16 + ((i >> 1 & 15) << (i >> 5)));
     if (i & 1)
-      vidc_lin[i] = (int16_t) - vidc_lin[i];
+      g->snd.vidc_lin[i] = (int16_t) - g->snd.vidc_lin[i];
   }
-  nvoices = 0;
+  g->snd.nvoices = 0;
   for (k = 0; k < sizeof file / sizeof file[0]; k++)
   {
     snprintf(path, sizeof path, "%s/Code/Sounds/%s,ffa", dir, file[k]);
@@ -178,25 +141,26 @@ int snd_load(const char *dir)
       return -1;
     }
     fclose(f);
-    if (add_voice(buf, (uint32_t)len, path) != 0)
+    if (add_voice(g, buf, (uint32_t)len, path) != 0)
       return -1;
   }
   for (i = 0; i < CHANNELS; i++)
   {
-    memset(&chan[i], 0, sizeof chan[i]);
-    chan[i].voice = -1;
+    memset(&g->snd.chan[i], 0, sizeof g->snd.chan[i]);
+    g->snd.chan[i].voice = -1;
   }
   /* The front end (runimage, Ok% = 0); the race setup attaches the
    * engines.
    */
-  snd_attach(2, "WHEELMD");
-  snd_attach(4, "Start");
-  voices_on = CHANNELS;
-  snd_nlog = 0;
+  snd_attach(g, 2, "WHEELMD");
+  snd_attach(g, 4, "Start");
+  g->snd.voices_on = CHANNELS;
+  g->snd.nlog = 0;
   return 0;
 }
 
-static void log_call(int32_t     swi,
+static void log_call(struct sr  *g,
+                     int32_t     swi,
                      int32_t     r0,
                      int32_t     r1,
                      int32_t     r2,
@@ -205,63 +169,63 @@ static void log_call(int32_t     swi,
 {
   int32_t *e;
 
-  if (snd_nlog >= SND_LOG)
+  if (g->snd.nlog >= SND_LOG)
   {
-    snd_nlog++;
+    g->snd.nlog++;
     return;
   }
-  e = snd_log[snd_nlog];
+  e = g->snd.log[g->snd.nlog];
   e[0] = swi;
   e[1] = r0;
   e[2] = r1;
   e[3] = r2;
   e[4] = r3;
-  snprintf(snd_log_name[snd_nlog], sizeof snd_log_name[0], "%s", name != NULL ? name : "");
-  snd_nlog++;
+  snprintf(g->snd.log_name[g->snd.nlog], sizeof g->snd.log_name[0], "%s", name != NULL ? name : "");
+  g->snd.nlog++;
 }
 
-void snd_attach(int32_t ch, const char *name)
+void snd_attach(struct sr *g, int32_t ch, const char *name)
 {
   int i;
 
-  log_call(0x4018A, ch, 0, 0, 0, name);
+  log_call(g, 0x4018A, ch, 0, 0, 0, name);
   if (ch < 1 || ch > CHANNELS)
     return;
   if (strcmp(name, "ExtensionMod") == 0 && ch <= 4)
   {
-    chan[ch - 1].voice = MUSIC;
+    g->snd.chan[ch - 1].voice = MUSIC;
     return;
   }
-  for (i = 0; i < nvoices; i++)
-    if (strcmp(voices[i].name, name) == 0)
+  for (i = 0; i < g->snd.nvoices; i++)
+    if (strcmp(g->snd.voices[i].name, name) == 0)
     {
-      chan[ch - 1].voice = i;
-      chan[ch - 1].active = 0;
+      g->snd.chan[ch - 1].voice = i;
+      g->snd.chan[ch - 1].active = 0;
       return;
     }
 }
 
-void snd_voices(int n)
+void snd_voices(struct sr *g, int n)
 {
   if (n >= 1 && n <= CHANNELS)
-    voices_on = n;
+    g->snd.voices_on = n;
 }
 
-void snd_volume(int v)
+void snd_volume(struct sr *g, int v)
 {
   if (v >= 1 && v <= 127)
-    master = (int32_t)lround(4096.0 * pow(2.0, -(127 - v) / 8.0));
+    g->snd.master = (int32_t)lround(4096.0 * pow(2.0, -(127 - v) / 8.0));
 }
 
-void snd_stereo(int32_t ch, int32_t pos)
+void snd_stereo(struct sr *g, int32_t ch, int32_t pos)
 {
-  log_call(0x40142, ch, pos, 0, 0, NULL);
+  log_call(g, 0x40142, ch, pos, 0, 0, NULL);
   if (ch >= 1 && ch <= CHANNELS && pos >= -127 && pos <= 127)
-    chan[ch - 1].pan = pos;
+    g->snd.chan[ch - 1].pan = pos;
 }
 
 /* Module +&BAC: a pitch &100-&7FFF to the increment. */
-static uint32_t increment(uint32_t p)
+static uint32_t increment(struct sr *g, uint32_t p)
 {
   uint32_t r;
   uint32_t s;
@@ -270,10 +234,10 @@ static uint32_t increment(uint32_t p)
   r = r >> 12 | r << 20;
   r &= ~0xFF0000u;
   s = (r ^ 0x1F) & 0xFF;
-  return s >= 32 ? 0 : pitch_table[r >> 24] >> s;
+  return s >= 32 ? 0 : g->snd.pitch_table[r >> 24] >> s;
 }
 
-uint32_t snd_pitch(int32_t p)
+uint32_t snd_pitch(struct sr *g, int32_t p)
 {
   uint32_t r;
   uint32_t s;
@@ -283,21 +247,25 @@ uint32_t snd_pitch(int32_t p)
   r = (uint32_t)p + TUNING;
   r = (r >> 12 | r << 20) & ~0xFF0000u;
   s = (r ^ 0xF) & 0xFF;
-  return s >= 32 ? 0 : pitch_table[r >> 24] >> s;
+  return s >= 32 ? 0 : g->snd.pitch_table[r >> 24] >> s;
 }
 
-void snd_control(int32_t ch, int32_t amp, int32_t pitch, int32_t dur)
+void snd_control(struct sr *g,
+                 int32_t    ch,
+                 int32_t    amp,
+                 int32_t    pitch,
+                 int32_t    dur)
 {
-  struct chan *c;
+  struct snd_chan *c;
   uint32_t hi;
   int32_t  a;
   uint32_t inc;
   uint32_t p;
 
-  log_call(0x40189, ch, amp, pitch, dur, NULL);
+  log_call(g, 0x40189, ch, amp, pitch, dur, NULL);
   if ((uint32_t)(ch & 15) - 1 >= CHANNELS)
     return;
-  c = &chan[(ch & 15) - 1];
+  c = &g->snd.chan[(ch & 15) - 1];
   hi = (uint32_t)amp >> 8 & 0xFF;
   if (hi == 0 || hi == 0xFF)
   {
@@ -324,7 +292,7 @@ void snd_control(int32_t ch, int32_t amp, int32_t pitch, int32_t dur)
     p = (uint32_t)pitch;
     if (pitch < 0x100)
       p = ((p * 0x555555u) >> 16) + 0x2E56;
-    inc = increment(p);
+    inc = increment(g, p);
   }
   c->pitch = (c->pitch & 0xFFFF0000u) | (inc & 0xFFFF);
   if ((uint32_t)dur == 0xFF)
@@ -338,9 +306,9 @@ void snd_control(int32_t ch, int32_t amp, int32_t pitch, int32_t dur)
 }
 
 /* One buffer of channel c into acc (left, right). */
-static void fill(struct chan *c, int32_t *acc)
+static void fill(struct sr *g, struct snd_chan *c, int32_t *acc)
 {
-  const struct voice *v;
+  const struct snd_voice *v;
   int32_t gain;
   int32_t l;
   int32_t r;
@@ -355,13 +323,13 @@ static void fill(struct chan *c, int32_t *acc)
   r = c->pan >= 0 ? 256 : 256 * (127 + c->pan) / 127;
   if (c->voice == MUSIC)
   {
-    /* VIDC log bytes; +-4080 linear is the voices' +-128 * 32 */
+    /* VIDC log bytes; +-4080 linear is the >snd.voices' +-128 * 32 */
     c->flags &= 0x1F;
-    music_fill((int)(c - chan), log, BUFFER);
+    music_fill(g, (int)(c - g->snd.chan), log, BUFFER);
     for (i = 0; i < BUFFER; i++)
     {
-      acc[i * 2] += vidc_lin[log[i]] * l >> 5;
-      acc[i * 2 + 1] += vidc_lin[log[i]] * r >> 5;
+      acc[i * 2] += g->snd.vidc_lin[log[i]] * l >> 5;
+      acc[i * 2 + 1] += g->snd.vidc_lin[log[i]] * r >> 5;
     }
     return;
   }
@@ -373,13 +341,13 @@ static void fill(struct chan *c, int32_t *acc)
   {
     c->active = 1;
     c->seg = 0;
-    c->rep = voices[c->voice].seg[0].count;
+    c->rep = g->snd.voices[c->voice].seg[0].count;
     c->page = 0;
   }
   c->flags &= 0x1F;
   if (!c->active || c->amp == 0)
     return;
-  v = &voices[c->voice];
+  v = &g->snd.voices[c->voice];
   /* 2^(-(&7F - amp)/16) in 1/4096 */
   gain = (int32_t)lround(4096.0 * pow(2.0, -(0x7F - c->amp) / 16.0));
   for (i = 0; i < BUFFER && c->active; i++)
@@ -414,7 +382,7 @@ static void fill(struct chan *c, int32_t *acc)
   }
 }
 
-void snd_mix(int16_t *out, int frames)
+void snd_mix(struct sr *g, int16_t *out, int frames)
 {
   int32_t acc[BUFFER * 2];
   int     i;
@@ -423,25 +391,25 @@ void snd_mix(int16_t *out, int frames)
 
   while (frames > 0)
   {
-    if (mixed_left == 0)
+    if (g->snd.mixed_left == 0)
     {
       memset(acc, 0, sizeof acc);
-      for (tick_us += BUFFER * 48; tick_us >= TICK; tick_us -= TICK)
-        music_tick();
-      for (i = 0; i < voices_on; i++) /* channels above VOICES are not played */
-        fill(&chan[i], acc);
+      for (g->snd.tick_us += BUFFER * 48; g->snd.tick_us >= TICK; g->snd.tick_us -= TICK)
+        music_tick(g);
+      for (i = 0; i < g->snd.voices_on; i++) /* channels above VOICES are not played */
+        fill(g, &g->snd.chan[i], acc);
       for (i = 0; i < BUFFER * 2; i++)
       {
-        s = acc[i] / voices_on; /* each channel +-128 * 256, a share of VIDC's time */
-        s = (int32_t)((int64_t)s * master >> 12);
-        mixed[i] = (int16_t)(s > 32767 ? 32767 : s < -32768 ? -32768 : s);
+        s = acc[i] / g->snd.voices_on; /* each channel +-128 * 256, a share of VIDC's time */
+        s = (int32_t)((int64_t)s * g->snd.master >> 12);
+        g->snd.mixed[i] = (int16_t)(s > 32767 ? 32767 : s < -32768 ? -32768 : s);
       }
-      mixed_left = BUFFER;
+      g->snd.mixed_left = BUFFER;
     }
-    n = frames < mixed_left ? frames : mixed_left;
-    memcpy(out, mixed + (BUFFER - mixed_left) * 2, (size_t)n * 2 * sizeof *out);
+    n = frames < g->snd.mixed_left ? frames : g->snd.mixed_left;
+    memcpy(out, g->snd.mixed + (BUFFER - g->snd.mixed_left) * 2, (size_t)n * 2 * sizeof *out);
     out += n * 2;
     frames -= n;
-    mixed_left -= n;
+    g->snd.mixed_left -= n;
   }
 }

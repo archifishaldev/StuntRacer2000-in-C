@@ -25,9 +25,9 @@ static int rnd(int n)
 /* *VOLUME v on the Fuzz: SoundChannels' scale takes 2 * (127 - v) log steps
  * off; &180 changes the level without restarting the sample.
  */
-static void volume(int v)
+static void volume(struct sr *g, int v)
 {
-  snd_control(1, 0x180 | (2 * v - 127), FUZZ_PITCH, -1);
+  snd_control(g, 1, 0x180 | (2 * v - 127), FUZZ_PITCH, -1);
 }
 
 static uint32_t word(const struct intro *t, uint32_t a)
@@ -55,7 +55,7 @@ static void str(struct intro *t, uint32_t a, uint32_t v)
   t->mem[a + 3] = (uint8_t)(v >> 24);
 }
 
-int intro_init(struct intro *t, const char *dir)
+int intro_init(struct sr *g, struct intro *t, const char *dir)
 {
   memset(t->mem, 0xFF, sizeof t->mem);  /* CLS in colour 3 */
   t->r1 = 1023;
@@ -66,9 +66,9 @@ int intro_init(struct intro *t, const char *dir)
   t->time = 0;
   if (load_unpacked(dir, "Intro/PromoPic", t->mem, BANK) != 0)
     return -1;
-  snd_voices(1);        /* line 270: VOICES 1 */
-  snd_attach(1, "Fuzz");      /* line 280: VOLUME 105, SOUND 1,-15,&100,-1 */
-  snd_control(1, 0x100 | (2 * 105 - 127), FUZZ_PITCH, -1);
+  snd_voices(g, 1);        /* line 270: VOICES 1 */
+  snd_attach(g, 1, "Fuzz");      /* line 280: VOLUME 105, SOUND 1,-15,&100,-1 */
+  snd_control(g, 1, 0x100 | (2 * 105 - 127), FUZZ_PITCH, -1);
   return 0;
 }
 
@@ -126,14 +126,14 @@ void intro_fuzz(struct intro *t)
   }
 }
 
-int intro_step(struct intro *t)
+int intro_step(struct sr *g, struct intro *t)
 {
   switch (t->phase)
   {
   case 0:     /* lines 290-300: static */
     intro_fuzz(t);
     if (rnd(10) == 1)
-      volume(100 + rnd(9));
+      volume(g, 100 + rnd(9));
     if ((t->time += 2) >= 150)
     {
       t->phase = 1;
@@ -144,7 +144,7 @@ int intro_step(struct intro *t)
     intro_fuzz(t);
     if (rnd(5) == 1)
     {
-      volume(90 + rnd(27));
+      volume(g, 90 + rnd(27));
       t->merge = t->r1 ^ t->r2;
     }
     t->start = BANK + (rnd(5) == 1 ? (uint32_t)rnd(5120) : 0);
@@ -161,7 +161,7 @@ int intro_step(struct intro *t)
     return 1;
   case 3:     /* PROCs113(1): the clean picture, RMKILL Fuzz */
     t->start = 0;
-    snd_control(1, 0, FUZZ_PITCH, 0);
+    snd_control(g, 1, 0, FUZZ_PITCH, 0);
     t->phase = 4;
     return 1;
   default:    /* it stays while !RunImage loads */

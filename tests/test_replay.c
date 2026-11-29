@@ -17,11 +17,7 @@
 #define FRAMES 1500
 #define WORDS 8     /* the start of each car: view angles and position */
 
-extern uint8_t key_state[256];
-
-static uint32_t live[FRAMES][6 * WORDS];
-
-static void snap(uint32_t *o)
+static void snap(struct sr *g, uint32_t *o)
 {
   uint32_t car;
   int      k;
@@ -29,14 +25,17 @@ static void snap(uint32_t *o)
 
   for (k = 0; k < 6; k++)
   {
-    car = (uint32_t)rd32(0x6ECF0u + (uint32_t)k * 4);
+    car = (uint32_t)rd32(g, 0x6ECF0u + (uint32_t)k * 4);
     for (i = 0; i < WORDS; i++)
-      o[k * WORDS + i] = (uint32_t)rd32(car + (uint32_t)i * 4);
+      o[k * WORDS + i] = (uint32_t)rd32(g, car + (uint32_t)i * 4);
   }
 }
 
-/* Replay frames from..n-1 of the recording; returns the mismatches. */
-static int compare(int from, int n)
+/* Replay frames from..n-1 of the recording `live`; returns the mismatches. */
+static int compare(struct sr                  *g,
+                   uint32_t (*live)[6 * WORDS],
+                   int                         from,
+                   int                         n)
 {
   uint32_t now[6 * WORDS];
   int      f;
@@ -45,31 +44,37 @@ static int compare(int from, int n)
   bad = 0;
   for (f = from; f < n; f++)
   {
-    snap(now);
+    snap(g, now);
     bad += memcmp(now, live[f], sizeof now) != 0;
-    race_loop();
+    race_loop(g);
   }
   return bad;
 }
 
 int main(int argc, char **argv)
 {
-  struct driver d;
+  struct sr     *g;
+  uint32_t     (*live)[6 * WORDS];
+  struct driver  d;
   uint32_t seed;
   int      f;
   int      n;
   int      bad;
   char     path[1024];
 
-  if (argc != 2 || load_race(argv[1], 1, 1, 1) != 0)
+  g = sr_new();
+  live = malloc(FRAMES * sizeof *live);
+  if (g == NULL || live == NULL)
+    return 1;
+  if (argc != 2 || load_race(g, argv[1], 1, 1, 1) != 0)
   {
     fprintf(stderr, "usage: test_replay GAMEDIR\n");
     return 1;
   }
   game_new(&d, "Test");
   d.grid = 3;
-  game_setup(&d, GAME_RACE, 1, 1, 0);
-  if (!race_start())
+  game_setup(g, &d, GAME_RACE, 1, 1, 0);
+  if (!race_start(g))
     return 1;
   seed = 12345;
   for (f = 0; f < FRAMES; f++)
@@ -77,43 +82,45 @@ int main(int argc, char **argv)
     if (f % 25 == 0)
     {
       seed = seed * 1103515245 + 12345;
-      race_input[0] = 4 | (seed >> 16 & 3) | (seed >> 20 & 8);
+      g->race_input[0] = 4 | (seed >> 16 & 3) | (seed >> 20 & 8);
     }
-    snap(live[f]);
-    if (!race_loop())
+    snap(g, live[f]);
+    if (!race_loop(g))
       break;
   }
   n = f;
-  key_state[0x70] = 1;    /* Escape ends the race */
-  race_loop();
-  key_state[0x70] = 0;
-  race_input[0] = 0;
+  g->key_state[0x70] = 1;    /* Escape ends the race */
+  race_loop(g);
+  g->key_state[0x70] = 0;
+  g->race_input[0] = 0;
 
-  game_replay();
-  if (!race_start())
+  game_replay(g);
+  if (!race_start(g))
     return 1;
-  bad = compare(0, n);
-  race_loop();
-  race_loop();
-  if (rd32(0x75054) != 1)
+  bad = compare(g, live, 0, n);
+  race_loop(g);
+  race_loop(g);
+  if (rd32(g, 0x75054) != 1)
     bad++;      /* paused at the end */
-  race_rewind();
-  wr32(0x75054, 0);
-  bad += compare(1, n);
+  race_rewind(g);
+  wr32(g, 0x75054, 0);
+  bad += compare(g, live, 1, n);
 
   snprintf(path, sizeof path, "%s/test_replay.video", getenv("TMPDIR") != NULL ? getenv("TMPDIR") : "/tmp");
-  if (game_save_video(path) != 0 || game_load_video(argv[1], path) != 0 || race_start() || !race_resume())
+  if (game_save_video(g, path) != 0 || game_load_video(g, argv[1], path) != 0 || race_start(g) || !race_resume(g))
   {
     printf("replay FAIL: video %s\n", path);
     return 1;
   }
   remove(path);
-  bad += compare(0, n);
+  bad += compare(g, live, 0, n);
   if (bad != 0)
   {
     printf("replay FAIL: %d frames differ\n", bad);
     return 1;
   }
+  free(live);
+  sr_free(g);
   printf("replay ok\n");
   return 0;
 }

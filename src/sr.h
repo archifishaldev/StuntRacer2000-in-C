@@ -1,0 +1,40 @@
+/* sr.h -- the game state */
+
+/* The game state: everything the engine keeps between calls, passed to every
+ * function that needs it as `g`. The front end (src/sdl.c) keeps its own.
+ */
+#ifndef SR_SR_H
+#define SR_SR_H
+
+#include <stdint.h>
+#include "music.h"
+#include "sound.h"
+
+#define ARC_MEM_SIZE 0x80000u
+
+/* Screen memory: two mode 9 banks of &A000 bytes at the top of the low 32 MB. */
+#define ARC_SCREEN 0x1FEC000u
+#define ARC_SCREEN_SIZE 0x14000u
+
+#define SR_GLYPHS 96
+
+struct sr
+{
+  uint8_t      mem[ARC_MEM_SIZE];      /* the memory image (mem.h) */
+  uint8_t      screen[ARC_SCREEN_SIZE];
+  uint8_t      sink;                   /* screen writes outside the banks */
+  uint8_t      key_state[256];         /* keys down, by internal key number */
+  int32_t      race_input[2];          /* the players' control bits */
+  uint8_t      names[17 * 6 * 16];     /* the computer drivers' names */
+  char         name[16];               /* game_ai_name's and name_at's result */
+  uint32_t     font[SR_GLYPHS][8];     /* the front end's font, from the memory image */
+  struct snd   snd;
+  struct music music;
+};
+
+/* A game state, cleared, with the sound defaults; NULL if out of memory. */
+struct sr *sr_new(void);
+
+void sr_free(struct sr *g);
+
+#endif

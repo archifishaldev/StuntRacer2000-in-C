@@ -56,42 +56,43 @@ static int32_t mulsh(int32_t a, int32_t b, int n)
   return asr((int32_t)((uint32_t)a * (uint32_t)b), n);
 }
 
-static void copy_words(uint32_t to, uint32_t from, int n)
+static void copy_words(struct sr *g, uint32_t to, uint32_t from, int n)
 {
   int i;
 
   for (i = 0; i < n; i++)
-    wr32(to + (uint32_t)i * 4, rd32(from + (uint32_t)i * 4));
+    wr32(g, to + (uint32_t)i * 4, rd32(g, from + (uint32_t)i * 4));
 }
 
 /* &25530 (and &5D2C8 for the radar): sines and cosines of three angles. */
-void model_matrix_from(uint32_t angles, uint32_t m)
+void model_matrix_from(struct sr *g, uint32_t angles, uint32_t m)
 {
   int     i;
   int32_t o;
 
   for (i = 0; i < 3; i++)
   {
-    o = rd32(angles + (uint32_t)i * 4);
-    wr32(m, rd32(SIN + (uint32_t)o));
-    wr32(m + 4, rd32(SIN + (uint32_t)o + 0x5A0));
-    wr32(m + 8, rd32(COS + (uint32_t)o));
-    wr32(m + 12, rd32(COS + (uint32_t)o + 0x5A0));
+    o = rd32(g, angles + (uint32_t)i * 4);
+    wr32(g, m, rd32(g, SIN + (uint32_t)o));
+    wr32(g, m + 4, rd32(g, SIN + (uint32_t)o + 0x5A0));
+    wr32(g, m + 8, rd32(g, COS + (uint32_t)o));
+    wr32(g, m + 12, rd32(g, COS + (uint32_t)o + 0x5A0));
     m += 16;
   }
 }
 
-void model_matrix(void)
+void model_matrix(struct sr *g)
 {
-  model_matrix_from(M_ANGLES, M_MATRIX);
+  model_matrix_from(g, M_ANGLES, M_MATRIX);
 }
 
 /* &262F0 / &26288: perspective from the table at &4BB5C. */
-static void project(int32_t  x,
-                    int32_t  d,
-                    int32_t  y,
-                    int32_t *px,
-                    int32_t *py)
+static void project(struct sr *g,
+                    int32_t    x,
+                    int32_t    d,
+                    int32_t    y,
+                    int32_t   *px,
+                    int32_t   *py)
 {
   int32_t q;
   int     sh;
@@ -99,14 +100,14 @@ static void project(int32_t  x,
   if (d < 0x2800)
   {
     d &= ~1;
-    q = rd32(PTAB + (uint32_t)d * 2);
+    q = rd32(g, PTAB + (uint32_t)d * 2);
     sh = d < 0xC8 ? 6 : 8;
     if (d >= 0x400)
       sh = 11;
   }
   else
   {
-    q = rd32(PTAB + (uint32_t)((asr(d - 0x2800, 5) & ~3) + 0x5000));
+    q = rd32(g, PTAB + (uint32_t)((asr(d - 0x2800, 5) & ~3) + 0x5000));
     sh = 14;
   }
   *px = mulsh(x, q, sh);
@@ -114,11 +115,12 @@ static void project(int32_t  x,
 }
 
 /* &26204: perspective by division; keeps the scale for ball sizes. */
-static void project_div(int32_t  x,
-                        int32_t  d,
-                        int32_t  y,
-                        int32_t *px,
-                        int32_t *py)
+static void project_div(struct sr *g,
+                        int32_t    x,
+                        int32_t    d,
+                        int32_t    y,
+                        int32_t   *px,
+                        int32_t   *py)
 {
   int32_t k;
   int32_t q;
@@ -139,32 +141,32 @@ static void project_div(int32_t  x,
     sh = 14;
   }
   q = arc_div(k, d);
-  wr32(M_SCALE, q);
-  wr32(M_SHIFT, sh);
+  wr32(g, M_SCALE, q);
+  wr32(g, M_SHIFT, sh);
   *px = mulsh(x, q, sh);
   *py = mulsh(y, q, sh);
 }
 
 /* Project the 12-byte vertex at v into 8 bytes at p. */
-static void project_at(uint32_t p, uint32_t v)
+static void project_at(struct sr *g, uint32_t p, uint32_t v)
 {
   int32_t x;
   int32_t y;
 
-  project(rd32(v), rd32(v + 4), rd32(v + 8), &x, &y);
-  wr32(p, x);
-  wr32(p + 4, y);
+  project(g, rd32(g, v), rd32(g, v + 4), rd32(g, v + 8), &x, &y);
+  wr32(g, p, x);
+  wr32(g, p + 4, y);
 }
 
 /* &25FDC */
-void model_poly(uint32_t pts, int32_t colour, int32_t n)
+void model_poly(struct sr *g, uint32_t pts, int32_t colour, int32_t n)
 {
-  wr32(pts + 0x40, colour);
-  wr32(pts + 0x44, n);
-  poly_draw(pts, colour, n);
+  wr32(g, pts + 0x40, colour);
+  wr32(g, pts + 0x44, n);
+  poly_draw(g, pts, colour, n);
 }
 
-void model_horizon(void)
+void model_horizon(struct sr *g)
 {
   int32_t  a;
   int32_t  x;
@@ -180,7 +182,7 @@ void model_horizon(void)
   int32_t  dx;
   int32_t  dy;
 
-  a = rd32(M_ANGLES + 4) - 0x5A0;
+  a = rd32(g, M_ANGLES + 4) - 0x5A0;
   if (a < 0)
     a = -a;
   if (a < 0xC8)
@@ -192,20 +194,20 @@ void model_horizon(void)
   {
     if (i == 1)
       x = ~0x32000;
-    wr32(o, x);
+    wr32(g, o, x);
     x += 0x64000;
     y = 0;
     d = i >= 2 ? 0x19000 : ~0x19000;
-    wr32(o + 4, mul12(d, rd32(m + 12)) + mul12(y, rd32(m + 8)));
-    y = mul12(y, rd32(m)) + mul12(d, rd32(m + 4));
-    t = rd32(o);
-    wr32(o + 8, mul12(y, rd32(m + 16)) + mul12(t, rd32(m + 20)));
-    wr32(o, mul12(t, rd32(m + 28)) + mul12(y, rd32(m + 24)));
+    wr32(g, o + 4, mul12(d, rd32(g, m + 12)) + mul12(y, rd32(g, m + 8)));
+    y = mul12(y, rd32(g, m)) + mul12(d, rd32(g, m + 4));
+    t = rd32(g, o);
+    wr32(g, o + 8, mul12(y, rd32(g, m + 16)) + mul12(t, rd32(g, m + 20)));
+    wr32(g, o, mul12(t, rd32(g, m + 28)) + mul12(y, rd32(g, m + 24)));
     o += 12;
   }
   v = VERTS;
   p = VERTS;
-  if (rd32(v + 4) < 0)
+  if (rd32(g, v + 4) < 0)
   {
     v += 24;
     up = 0x800;
@@ -214,23 +216,23 @@ void model_horizon(void)
   {
     up = ~0x800;
   }
-  project_at(p, v);
-  project_at(p + 8, v + 12);
+  project_at(g, p, v);
+  project_at(g, p + 8, v + 12);
   p += 16;
   m = M_MATRIX + 0x20;
-  dx = ~mul12(up, rd32(m + 4));
-  dy = mul12(up, rd32(m + 12));
-  wr32(p, rd32(p - 8) + dx);
-  wr32(p + 4, rd32(p - 4) + dy);
-  wr32(p + 8, rd32(p - 16) + dx);
-  wr32(p + 12, rd32(p - 12) + dy);
-  model_poly(VERTS, 0xDD, 4);
+  dx = ~mul12(up, rd32(g, m + 4));
+  dy = mul12(up, rd32(g, m + 12));
+  wr32(g, p, rd32(g, p - 8) + dx);
+  wr32(g, p + 4, rd32(g, p - 4) + dy);
+  wr32(g, p + 8, rd32(g, p - 16) + dx);
+  wr32(g, p + 12, rd32(g, p - 12) + dy);
+  model_poly(g, VERTS, 0xDD, 4);
 }
 
 /* &258AC: models with &46 or &1A faces get 79 extra vertices from &4AFF8 +
  * &270, spread along the line from vertex 1 to vertex 2.
  */
-static void extra_verts(void)
+static void extra_verts(struct sr *g)
 {
   int32_t          dx;
   int32_t          dy;
@@ -245,27 +247,27 @@ static void extra_verts(void)
   int              k;
   static const int n[3] = { 21, 9, 7 };
 
-  dx = rd32(VERTS + 16) - rd32(VERTS);
-  dy = rd32(VERTS + 20) - rd32(VERTS + 4);
-  dz = rd32(VERTS + 24) - rd32(VERTS + 8);
+  dx = rd32(g, VERTS + 16) - rd32(g, VERTS);
+  dy = rd32(g, VERTS + 20) - rd32(g, VERTS + 4);
+  dz = rd32(g, VERTS + 24) - rd32(g, VERTS + 8);
   s = VERTS + 0x20;
   o = VERTS + 0x270;
   for (k = 0; k < 3; k++)
   {
     for (i = 0; i < n[k]; i++)
     {
-      x = rd32(s);
-      y = rd32(s + 4);
-      z = rd32(s + 8);
-      w = rd32(s + 12);
+      x = rd32(g, s);
+      y = rd32(g, s + 4);
+      z = rd32(g, s + 8);
+      w = rd32(g, s + 12);
       s += 16;
       if (k == 0)
       {
         x += asr(dx, 2), y += asr(dy, 2), z += asr(dz, 2);
-        wr32(o, x), wr32(o + 4, y), wr32(o + 8, z), wr32(o + 12, w);
+        wr32(g, o, x), wr32(g, o + 4, y), wr32(g, o + 8, z), wr32(g, o + 12, w);
         o += 16;
         x += asr(dx, 1), y += asr(dy, 1), z += asr(dz, 1);
-        wr32(o, x), wr32(o + 4, y), wr32(o + 8, z), wr32(o + 12, w);
+        wr32(g, o, x), wr32(g, o + 4, y), wr32(g, o + 8, z), wr32(g, o + 12, w);
         o += 16;
         x += asr(dx, 2), y += asr(dy, 2), z += asr(dz, 2);
       }
@@ -277,11 +279,11 @@ static void extra_verts(void)
       {
         x += asr(dx, 1), y += asr(dy, 1), z += asr(dz, 1);
       }
-      wr32(o, x), wr32(o + 4, y), wr32(o + 8, z), wr32(o + 12, w);
+      wr32(g, o, x), wr32(g, o + 4, y), wr32(g, o + 8, z), wr32(g, o + 12, w);
       o += 16;
     }
   }
-  wr32(M_NVERT, 0x75);
+  wr32(g, M_NVERT, 0x75);
 }
 
 /* &25A98: a (behind) moves to the near plane towards b. */
@@ -306,27 +308,27 @@ static void clip_b(int32_t v[6], int32_t near)
   v[4] = near;
 }
 
-static void load6(int32_t v[6], uint32_t a)
+static void load6(struct sr *g, int32_t v[6], uint32_t a)
 {
   int i;
 
   for (i = 0; i < 6; i++)
-    v[i] = rd32(a + (uint32_t)i * 4);
+    v[i] = rd32(g, a + (uint32_t)i * 4);
 }
 
-static void store(uint32_t a, const int32_t *v, int n)
+static void store(struct sr *g, uint32_t a, const int32_t *v, int n)
 {
   int i;
 
   for (i = 0; i < n; i++)
-    wr32(a + (uint32_t)i * 4, v[i]);
+    wr32(g, a + (uint32_t)i * 4, v[i]);
 }
 
 /* &25968: clip the face at &4A764 to the near plane. The clipped ring is built
  * at &4B888 (with up to six vertices copied on blindly), then the vertices in
  * front are copied back. Returns the new count, or -1 when all are behind.
  */
-static int clip_face(int n, int behind)
+static int clip_face(struct sr *g, int n, int behind)
 {
   int32_t  near;
   int32_t  v[6];
@@ -338,62 +340,62 @@ static int clip_face(int n, int behind)
 
   if (behind >= n)
     return -1;
-  near = rd32(M_NEAR);
+  near = rd32(g, M_NEAR);
   s = FACEV;
-  copy_words(FACEV + (uint32_t)n * 12, FACEV, 3);
+  copy_words(g, FACEV + (uint32_t)n * 12, FACEV, 3);
   cnt = n - (behind - 1);
   o = PROJ;
-  if (rd32(s + 4) >= near)
+  if (rd32(g, s + 4) >= near)
   {
-    while (rd32(s + 16) >= near)
+    while (rd32(g, s + 16) >= near)
     {
-      copy_words(o, s, 3);
+      copy_words(g, o, s, 3);
       o += 12;
       s += 12;
     }
-    load6(v, s);
+    load6(g, v, s);
     clip_b(v, near);
-    store(o, v, 6);
+    store(g, o, v, 6);
     o += 24;
     do
       s += 12;
-    while (rd32(s + 16) < near);
-    load6(v, s);
+    while (rd32(g, s + 16) < near);
+    load6(g, v, s);
     clip_a(v, near);
-    store(o, v, 6);
+    store(g, o, v, 6);
     o += 24;
   }
   else
   {
-    while (rd32(s + 16) < near)
+    while (rd32(g, s + 16) < near)
       s += 12;
-    load6(v, s);
+    load6(g, v, s);
     clip_a(v, near);
-    store(o, v, 6);
+    store(g, o, v, 6);
     o += 24;
     for (;;)
     {
       s += 12;
-      load6(v, s);
+      load6(g, v, s);
       if (v[4] < near)
         break;
-      store(o, v + 3, 3);
+      store(g, o, v + 3, 3);
       o += 12;
     }
     clip_b(v, near);
-    store(o, v + 3, 3);
+    store(g, o, v + 3, 3);
     o += 12;
   }
-  copy_words(o, s + 24, 18);
+  copy_words(g, o, s + 24, 18);
 
   o = FACEV;
   kept = 0;
   for (i = 0; i <= cnt; i++)
   {
     s = PROJ + (uint32_t)i * 12;
-    if (rd32(s + 4) >= near)
+    if (rd32(g, s + 4) >= near)
     {
-      copy_words(o, s, 3);
+      copy_words(g, o, s, 3);
       o += 12;
       kept++;
     }
@@ -402,30 +404,30 @@ static int clip_face(int n, int behind)
 }
 
 /* Cross product of the first three points at p (8 bytes each); < 0 is a back face. */
-static int back_face(uint32_t p)
+static int back_face(struct sr *g, uint32_t p)
 {
   int32_t ax;
   int32_t ay;
   int32_t bx;
   int32_t by;
 
-  ax = rd32(p + 8) - rd32(p);
-  ay = rd32(p + 12) - rd32(p + 4);
-  bx = rd32(p + 16) - rd32(p + 8);
-  by = rd32(p + 20) - rd32(p + 12);
+  ax = rd32(g, p + 8) - rd32(g, p);
+  ay = rd32(g, p + 12) - rd32(g, p + 4);
+  bx = rd32(g, p + 16) - rd32(g, p + 8);
+  by = rd32(g, p + 20) - rd32(g, p + 12);
   return (int32_t)((uint32_t)ax * (uint32_t)by - (uint32_t)bx * (uint32_t)ay) < 0;
 }
 
-static int culls(void)
+static int culls(struct sr *g)
 {
   int32_t c;
 
-  c = rd32(M_CULL);
+  c = rd32(g, M_CULL);
   return c != 0 && c != 3;
 }
 
 /* &25EAC: a dot (size 0-2) or a ball of the given size at vertex 0. */
-static void ball(int32_t size)
+static void ball(struct sr *g, int32_t size)
 {
   int32_t x;
   int32_t y;
@@ -433,51 +435,51 @@ static void ball(int32_t size)
   int32_t rx;
   int32_t k;
 
-  project_div(rd32(FACEV), rd32(FACEV + 4), rd32(FACEV + 8), &x, &y);
+  project_div(g, rd32(g, FACEV), rd32(g, FACEV + 4), rd32(g, FACEV + 8), &x, &y);
   if (size <= 2)
   {
-    poly_plot(x, y, rd32(M_COLOUR));
+    poly_plot(g, x, y, rd32(g, M_COLOUR));
     return;
   }
-  r = mulsh(size, rd32(M_SCALE), rd32(M_SHIFT) - 4);
+  r = mulsh(size, rd32(g, M_SCALE), rd32(g, M_SHIFT) - 4);
   rx = r;
   if (size == 0x14)
   {
     rx = (int32_t)((uint32_t)rx << 10);
     rx += asr(rx, 3);
-    for (k = rd32(M_BALL); k >= 0; k--)
+    for (k = rd32(g, M_BALL); k >= 0; k--)
       rx -= asr(rx, 5);
     rx = asr(rx, 10);
   }
-  poly_ellipse(x, y, r, rx, rd32(M_COLOUR));
+  poly_ellipse(g, x, y, r, rx, rd32(g, M_COLOUR));
 }
 
 /* &25F68: ellipse at vertex 0, its height from vertex 1 and width from vertex 2,
  * both projected at the depth of vertex 0.
  */
-static void ellipse(void)
+static void ellipse(struct sr *g)
 {
   int32_t x;
   int32_t y;
   int32_t ry;
   int32_t rx;
 
-  project_div(rd32(FACEV + 24), rd32(FACEV + 4), rd32(FACEV + 32), &x, &y);
-  wr32(M_ELL_X, x);
-  project_div(rd32(FACEV + 12), rd32(FACEV + 4), rd32(FACEV + 20), &x, &y);
-  wr32(M_ELL_Y, y);
-  project_div(rd32(FACEV), rd32(FACEV + 4), rd32(FACEV + 8), &x, &y);
-  ry = rd32(M_ELL_Y) - y;
+  project_div(g, rd32(g, FACEV + 24), rd32(g, FACEV + 4), rd32(g, FACEV + 32), &x, &y);
+  wr32(g, M_ELL_X, x);
+  project_div(g, rd32(g, FACEV + 12), rd32(g, FACEV + 4), rd32(g, FACEV + 20), &x, &y);
+  wr32(g, M_ELL_Y, y);
+  project_div(g, rd32(g, FACEV), rd32(g, FACEV + 4), rd32(g, FACEV + 8), &x, &y);
+  ry = rd32(g, M_ELL_Y) - y;
   if (ry < 0)
     ry = -ry;
-  rx = rd32(M_ELL_X) - x;
+  rx = rd32(g, M_ELL_X) - x;
   if (rx >= 0)
     return;
-  poly_ellipse(x, y, ry, -rx, rd32(M_COLOUR));
+  poly_ellipse(g, x, y, ry, -rx, rd32(g, M_COLOUR));
 }
 
 /* &25470: a two-point face, clipped to the near plane. */
-static void line(int behind)
+static void line(struct sr *g, int behind)
 {
   int32_t v[6];
   int32_t x;
@@ -487,23 +489,23 @@ static void line(int behind)
     return;
   if (behind <= 0)
   {
-    project_at(PROJ, FACEV);
-    project_at(PROJ + 8, FACEV + 12);
+    project_at(g, PROJ, FACEV);
+    project_at(g, PROJ + 8, FACEV + 12);
   }
   else
   {
-    load6(v, FACEV);
+    load6(g, v, FACEV);
     if (v[1] > v[4])
-      clip_b(v, rd32(M_NEAR));
+      clip_b(v, rd32(g, M_NEAR));
     else
-      clip_a(v, rd32(M_NEAR));
-    store(FACEV, v, 6);
-    project_at(PROJ + 8, FACEV);
-    project(v[3], v[4], v[5], &x, &y);
-    wr32(PROJ, x);
-    wr32(PROJ + 4, y);
+      clip_a(v, rd32(g, M_NEAR));
+    store(g, FACEV, v, 6);
+    project_at(g, PROJ + 8, FACEV);
+    project(g, v[3], v[4], v[5], &x, &y);
+    wr32(g, PROJ, x);
+    wr32(g, PROJ + 4, y);
   }
-  model_poly(PROJ, rd32(M_COLOUR), 2);
+  model_poly(g, PROJ, rd32(g, M_COLOUR), 2);
 }
 
 /* Face vertex number i (0-7) of the face words w0, w1. */
@@ -513,7 +515,7 @@ static int face_vert(uint32_t w0, uint32_t w1, int i)
 }
 
 /* &251D0: faces with each vertex tested against the near plane. */
-static void faces_near(uint32_t f, int32_t nf)
+static void faces_near(struct sr *g, uint32_t f, int32_t nf)
 {
   int32_t  dist;
   int32_t  near;
@@ -528,13 +530,13 @@ static void faces_near(uint32_t f, int32_t nf)
 
   for (; nf >= 0; nf--, f += 16)
   {
-    w0 = (uint32_t)rd32(f);
-    w1 = (uint32_t)rd32(f + 4);
-    dist = rd32(M_DIST);
-    if (rd32(f + 12) < dist)
+    w0 = (uint32_t)rd32(g, f);
+    w1 = (uint32_t)rd32(g, f + 4);
+    dist = rd32(g, M_DIST);
+    if (rd32(g, f + 12) < dist)
       continue;
-    wr32(M_COLOUR, rd32(f + 8));
-    near = rd32(M_NEAR);
+    wr32(g, M_COLOUR, rd32(g, f + 8));
+    near = rd32(g, M_NEAR);
     behind = 0;
     o = FACEV;
     for (n = 0; n < 8; n++)
@@ -547,46 +549,46 @@ static void faces_near(uint32_t f, int32_t nf)
       if (n == 3 && idx == 0xF6)
         break;
       a = VERT1 + (uint32_t)idx * 16;
-      if (rd32(a + 4) < near)
+      if (rd32(g, a + 4) < near)
         behind++;
-      copy_words(o, a, 3);
+      copy_words(g, o, a, 3);
       o += 12;
     }
     if (n == 1)
     {
       if (behind == 0)
-        ball(face_vert(w0, w1, 2));
+        ball(g, face_vert(w0, w1, 2));
       continue;
     }
     if (n == 3 && face_vert(w0, w1, 3) == 0xF6)
     {
       if (behind == 0)
-        ellipse();
+        ellipse(g);
       continue;
     }
     if (n == 2)
     {
-      line(behind);
+      line(g, behind);
       continue;
     }
     if (behind > 0)
     {
-      n = clip_face(n, behind);
+      n = clip_face(g, n, behind);
       if (n < 0)
         continue;
     }
     for (i = 0; i < 3; i++)
-      project_at(PROJ + (uint32_t)i * 8, FACEV + (uint32_t)i * 12);
-    if (culls() && back_face(PROJ))
+      project_at(g, PROJ + (uint32_t)i * 8, FACEV + (uint32_t)i * 12);
+    if (culls(g) && back_face(g, PROJ))
       continue;
     for (i = 3; i < n && i < 8; i++)
-      project_at(PROJ + (uint32_t)i * 8, FACEV + (uint32_t)i * 12);
-    model_poly(PROJ, rd32(M_COLOUR), n);
+      project_at(g, PROJ + (uint32_t)i * 8, FACEV + (uint32_t)i * 12);
+    model_poly(g, PROJ, rd32(g, M_COLOUR), n);
   }
 }
 
 /* &25638: far away, all vertices are projected once and no face is clipped. */
-static void faces_far(uint32_t f, int32_t nf)
+static void faces_far(struct sr *g, uint32_t f, int32_t nf)
 {
   uint32_t w0;
   uint32_t w1;
@@ -596,31 +598,31 @@ static void faces_far(uint32_t f, int32_t nf)
   uint32_t a;
   uint32_t o;
 
-  for (i = rd32(M_NVERT), a = VERTS; i >= 0; i--, a += 16)
-    project_at(a, a);
+  for (i = rd32(g, M_NVERT), a = VERTS; i >= 0; i--, a += 16)
+    project_at(g, a, a);
   for (; nf >= 0; nf--, f += 16)
   {
-    w0 = (uint32_t)rd32(f);
-    w1 = (uint32_t)rd32(f + 4);
-    if (rd32(f + 12) < rd32(M_DIST))
+    w0 = (uint32_t)rd32(g, f);
+    w1 = (uint32_t)rd32(g, f + 4);
+    if (rd32(g, f + 12) < rd32(g, M_DIST))
       continue;
-    wr32(M_COLOUR, rd32(f + 8));
+    wr32(g, M_COLOUR, rd32(g, f + 8));
     o = FACEV;
     for (n = 0; n < 8; n++)
     {
       idx = face_vert(w0, w1, n);
       if (n >= 2 && idx == 0)
         break;
-      copy_words(o, VERT1 + (uint32_t)idx * 16, 2);
+      copy_words(g, o, VERT1 + (uint32_t)idx * 16, 2);
       o += 8;
     }
-    if (n != 2 && culls() && back_face(FACEV))
+    if (n != 2 && culls(g) && back_face(g, FACEV))
       continue;
-    model_poly(FACEV, rd32(M_COLOUR), n);
+    model_poly(g, FACEV, rd32(g, M_COLOUR), n);
   }
 }
 
-void model_draw(uint32_t e)
+void model_draw(struct sr *g, uint32_t e)
 {
   int32_t  dist;
   int32_t  type;
@@ -642,27 +644,27 @@ void model_draw(uint32_t e)
   int32_t  vz;
   int32_t  t;
 
-  dist = rd32(e + 0x10);
-  if (rd32(M_VIEW) == 0x1F)
+  dist = rd32(g, e + 0x10);
+  if (rd32(g, M_VIEW) == 0x1F)
     dist = asr(dist, 1);
-  wr32(M_DIST, dist);
-  type = rd32(e + 0xC);
-  wr32(M_TYPE, type);
-  h = (uint32_t)rd32(MODELS + (uint32_t)type * 4);
-  x = rd32(e) + rd32(h + 0x28);
-  y = rd32(e + 4) + rd32(h + 0x2C);
-  z = rd32(e + 8);
-  cam = (uint32_t)rd32(type >= 0 ? M_CAM : M_CAM_NEG);
-  dx = rd32(cam) - x;
-  dy = rd32(cam + 4) - y;
-  dz = rd32(cam + 8) - z;
-  nf = rd32(h + 4);
-  nv = rd32(h + 8);
-  wr32(M_NEAR, rd32(h + 0x18));
-  wr32(M_FACES, rd32(h + 0x20));
-  wr32(M_CULL, rd32(h + 0xC));
-  wr32(M_FAR, rd32(h + 0x10));
-  wr32(M_NVERT, nv);
+  wr32(g, M_DIST, dist);
+  type = rd32(g, e + 0xC);
+  wr32(g, M_TYPE, type);
+  h = (uint32_t)rd32(g, MODELS + (uint32_t)type * 4);
+  x = rd32(g, e) + rd32(g, h + 0x28);
+  y = rd32(g, e + 4) + rd32(g, h + 0x2C);
+  z = rd32(g, e + 8);
+  cam = (uint32_t)rd32(g, type >= 0 ? M_CAM : M_CAM_NEG);
+  dx = rd32(g, cam) - x;
+  dy = rd32(g, cam + 4) - y;
+  dz = rd32(g, cam + 8) - z;
+  nf = rd32(g, h + 4);
+  nv = rd32(g, h + 8);
+  wr32(g, M_NEAR, rd32(g, h + 0x18));
+  wr32(g, M_FACES, rd32(g, h + 0x20));
+  wr32(g, M_CULL, rd32(g, h + 0xC));
+  wr32(g, M_FAR, rd32(g, h + 0x10));
+  wr32(g, M_NVERT, nv);
 
   /* &25058: rotate into the view. */
   v = h + 0x30;
@@ -670,24 +672,24 @@ void model_draw(uint32_t e)
   m = M_MATRIX;
   for (; nv >= 0; nv--, v += 12, o += 16)
   {
-    wr32(M_COUNTER, rd32(M_COUNTER) + 1);
-    vx = rd32(v) - dx;
-    vy = rd32(v + 4) - dy;
-    t = mul12(vx, rd32(m + 12)) + mul12(vy, rd32(m + 8));
-    vx = mul12(vy, rd32(m)) + mul12(vx, rd32(m + 4));
-    vz = rd32(v + 8) - dz;
-    wr32(o + 4, mul12(vx, rd32(m + 28)) + mul12(vz, rd32(m + 24)));
-    vz = mul12(vz, rd32(m + 16)) + mul12(vx, rd32(m + 20));
-    wr32(o + 8, mul12(vz, rd32(m + 32)) + mul12(t, rd32(m + 36)));
-    wr32(o, mul12(t, rd32(m + 44)) + mul12(vz, rd32(m + 40)));
+    wr32(g, M_COUNTER, rd32(g, M_COUNTER) + 1);
+    vx = rd32(g, v) - dx;
+    vy = rd32(g, v + 4) - dy;
+    t = mul12(vx, rd32(g, m + 12)) + mul12(vy, rd32(g, m + 8));
+    vx = mul12(vy, rd32(g, m)) + mul12(vx, rd32(g, m + 4));
+    vz = rd32(g, v + 8) - dz;
+    wr32(g, o + 4, mul12(vx, rd32(g, m + 28)) + mul12(vz, rd32(g, m + 24)));
+    vz = mul12(vz, rd32(g, m + 16)) + mul12(vx, rd32(g, m + 20));
+    wr32(g, o + 8, mul12(vz, rd32(g, m + 32)) + mul12(t, rd32(g, m + 36)));
+    wr32(g, o, mul12(t, rd32(g, m + 44)) + mul12(vz, rd32(g, m + 40)));
   }
 
   if (type >= 0x118 && (nf == 0x46 || nf == 0x1A))
-    extra_verts();
-  if ((int64_t)dist + rd32(M_FAR) > 0 && type >= 0 && type != 0x81 && type != 0xD8)
-    faces_far((uint32_t)rd32(M_FACES), nf);
+    extra_verts(g);
+  if ((int64_t)dist + rd32(g, M_FAR) > 0 && type >= 0 && type != 0x81 && type != 0xD8)
+    faces_far(g, (uint32_t)rd32(g, M_FACES), nf);
   else
-    faces_near((uint32_t)rd32(M_FACES), nf);
+    faces_near(g, (uint32_t)rd32(g, M_FACES), nf);
 }
 
 /* Depth-sorted draw list (&23164-&23238). Nodes are (entry, key, offset to
@@ -702,20 +704,20 @@ void model_draw(uint32_t e)
 #define L_BUF 0x23238u
 
 /* &2313C */
-void model_sort_reset(void)
+void model_sort_reset(struct sr *g)
 {
-  wr32(L_USED, 0);
-  wr32(L_BUF + 4, 0);
-  wr32(L_MINNODE, 0);
-  wr32(L_HEAD, 0);
-  wr32(L_MAX, -1);
-  wr32(L_MIN, -1);
+  wr32(g, L_USED, 0);
+  wr32(g, L_BUF + 4, 0);
+  wr32(g, L_MINNODE, 0);
+  wr32(g, L_HEAD, 0);
+  wr32(g, L_MAX, -1);
+  wr32(g, L_MIN, -1);
 }
 
 /* &23164. A middle insert leaves the new node's offset in R10, which the
  * scene loop goes on to use (see model_scene), so it is passed back in *sl.
  */
-static void sort_insert(uint32_t e, int32_t key, int32_t *sl)
+static void sort_insert(struct sr *g, uint32_t e, int32_t key, int32_t *sl)
 {
   int32_t  used;
   uint32_t node;
@@ -724,58 +726,58 @@ static void sort_insert(uint32_t e, int32_t key, int32_t *sl)
   uint32_t p;
   uint32_t prev;
 
-  used = rd32(L_USED);
+  used = rd32(g, L_USED);
   node = L_BUF + (uint32_t)used;
-  min = rd32(L_MIN);
+  min = rd32(g, L_MIN);
   if (key <= min || min < 0)
   {
     if (min == -1)
     {
-      wr32(L_MAX, key);
-      wr32(L_HEAD, used);
+      wr32(g, L_MAX, key);
+      wr32(g, L_HEAD, used);
     }
-    wr32(L_MIN, key);
-    p = L_BUF + (uint32_t)rd32(L_MINNODE);
-    wr32(p + 8, (int32_t)(node - p));
-    wr32(L_MINNODE, used);
+    wr32(g, L_MIN, key);
+    p = L_BUF + (uint32_t)rd32(g, L_MINNODE);
+    wr32(g, p + 8, (int32_t)(node - p));
+    wr32(g, L_MINNODE, used);
     next = 0;
   }
-  else if (key >= rd32(L_MAX))
+  else if (key >= rd32(g, L_MAX))
   {
-    wr32(L_MAX, key);
-    next = rd32(L_HEAD) - used;
-    wr32(L_HEAD, used);
+    wr32(g, L_MAX, key);
+    next = rd32(g, L_HEAD) - used;
+    wr32(g, L_HEAD, used);
   }
   else
   {
-    p = L_BUF + (uint32_t)rd32(L_HEAD);
+    p = L_BUF + (uint32_t)rd32(g, L_HEAD);
     prev = p;
-    while (key < rd32(p + 4))
+    while (key < rd32(g, p + 4))
     {
       prev = p;
-      p += (uint32_t)rd32(p + 8);
+      p += (uint32_t)rd32(g, p + 8);
     }
-    next = (int32_t)(prev + (uint32_t)rd32(prev + 8) - node);
-    wr32(prev + 8, (int32_t)(node - prev));
+    next = (int32_t)(prev + (uint32_t)rd32(g, prev + 8) - node);
+    wr32(g, prev + 8, (int32_t)(node - prev));
     *sl = next;
   }
-  wr32(node, (int32_t)e);
-  wr32(node + 4, key);
-  wr32(node + 8, next);
-  wr32(L_USED, used + 12);
+  wr32(g, node, (int32_t)e);
+  wr32(g, node + 4, key);
+  wr32(g, node + 8, next);
+  wr32(g, L_USED, used + 12);
 }
 
 /* &25E3C: draw the list, furthest first. */
-static void sort_draw(void)
+static void sort_draw(struct sr *g)
 {
   uint32_t p;
   int32_t  next;
 
-  p = L_BUF + (uint32_t)rd32(L_HEAD);
+  p = L_BUF + (uint32_t)rd32(g, L_HEAD);
   for (;;)
   {
-    model_draw((uint32_t)rd32(p));
-    next = rd32(p + 8);
+    model_draw(g, (uint32_t)rd32(g, p));
+    next = rd32(g, p + 8);
     if (next == 0)
       break;
     p += (uint32_t)next;
@@ -783,13 +785,13 @@ static void sort_draw(void)
 }
 
 /* &25F38: the ball size counter bounces between 0 and 6. */
-static void ball_tick(void)
+static void ball_tick(struct sr *g)
 {
   int32_t n;
   int32_t step;
 
-  n = rd32(M_BALL);
-  step = rd32(M_BALL + 4);
+  n = rd32(g, M_BALL);
+  step = rd32(g, M_BALL + 4);
   n += step;
   if (n < 0)
   {
@@ -798,8 +800,8 @@ static void ball_tick(void)
   }
   if (n > 6)
     step = -1;
-  wr32(M_BALL, n);
-  wr32(M_BALL + 4, step);
+  wr32(g, M_BALL, n);
+  wr32(g, M_BALL + 4, step);
 }
 
 #define S_NOSKY 0x2499Cu
@@ -821,35 +823,36 @@ static void ball_tick(void)
 /* &24E88 (and &5D184 for the radar): rotate the (x, y, z) at out + 12 by the
  * matrix m into out as (x, depth, y).
  */
-void model_rotate(uint32_t m, uint32_t out)
+void model_rotate(struct sr *g, uint32_t m, uint32_t out)
 {
   int32_t x;
   int32_t y;
   int32_t z;
   int32_t t;
 
-  x = rd32(out + 12);
-  y = rd32(out + 16);
-  t = mul12(x, rd32(m + 12)) + mul12(y, rd32(m + 8));
-  wr32(out, t);
-  x = mul12(y, rd32(m)) + mul12(x, rd32(m + 4));
-  z = rd32(out + 20);
-  wr32(out + 4, mul12(x, rd32(m + 28)) + mul12(z, rd32(m + 24)));
-  z = mul12(z, rd32(m + 16)) + mul12(x, rd32(m + 20));
-  wr32(out + 8, mul12(z, rd32(m + 32)) + mul12(t, rd32(m + 36)));
-  wr32(out, mul12(t, rd32(m + 44)) + mul12(z, rd32(m + 40)));
+  x = rd32(g, out + 12);
+  y = rd32(g, out + 16);
+  t = mul12(x, rd32(g, m + 12)) + mul12(y, rd32(g, m + 8));
+  wr32(g, out, t);
+  x = mul12(y, rd32(g, m)) + mul12(x, rd32(g, m + 4));
+  z = rd32(g, out + 20);
+  wr32(g, out + 4, mul12(x, rd32(g, m + 28)) + mul12(z, rd32(g, m + 24)));
+  z = mul12(z, rd32(g, m + 16)) + mul12(x, rd32(g, m + 20));
+  wr32(g, out + 8, mul12(z, rd32(g, m + 32)) + mul12(t, rd32(g, m + 36)));
+  wr32(g, out, mul12(t, rd32(g, m + 44)) + mul12(z, rd32(g, m + 40)));
 }
 
-void model_scene(uint32_t screen,
-                 int32_t  a0,
-                 int32_t  a1,
-                 int32_t  a2,
-                 int32_t  cx,
-                 int32_t  cy,
-                 int32_t  cz,
-                 int32_t  sky,
-                 int32_t  w,
-                 int32_t  h)
+void model_scene(struct sr *g,
+                 uint32_t   screen,
+                 int32_t    a0,
+                 int32_t    a1,
+                 int32_t    a2,
+                 int32_t    cx,
+                 int32_t    cy,
+                 int32_t    cz,
+                 int32_t    sky,
+                 int32_t    w,
+                 int32_t    h)
 {
   int32_t  d;
   uint32_t src;
@@ -878,22 +881,22 @@ void model_scene(uint32_t screen,
   int32_t  t;
   int32_t  key;
 
-  poly_window(screen, w, h);
-  wr32(S_SKY, sky);
-  wr32(0x25E0C, h);
-  wr32(0x25E10, w);
-  wr32(0x25FF8, h);
-  wr32(0x25FFC, w);
-  wr32(S_FILL, (h + 1) * 160);
-  wr32(0x25E20, (int32_t)screen);
-  wr32(0x26004, (int32_t)screen);
-  wr32(S_SCREEN, (int32_t)screen);
-  wr32(M_ANGLES, a0);
-  wr32(M_ANGLES + 4, a1);
-  wr32(M_ANGLES + 8, a2);
-  wr32(S_CAMERA, cx);
-  wr32(S_CAMERA + 4, cy);
-  wr32(S_CAMERA + 8, cz);
+  poly_window(g, screen, w, h);
+  wr32(g, S_SKY, sky);
+  wr32(g, 0x25E0C, h);
+  wr32(g, 0x25E10, w);
+  wr32(g, 0x25FF8, h);
+  wr32(g, 0x25FFC, w);
+  wr32(g, S_FILL, (h + 1) * 160);
+  wr32(g, 0x25E20, (int32_t)screen);
+  wr32(g, 0x26004, (int32_t)screen);
+  wr32(g, S_SCREEN, (int32_t)screen);
+  wr32(g, M_ANGLES, a0);
+  wr32(g, M_ANGLES + 4, a1);
+  wr32(g, M_ANGLES + 8, a2);
+  wr32(g, S_CAMERA, cx);
+  wr32(g, S_CAMERA + 4, cy);
+  wr32(g, S_CAMERA + 8, cz);
 
   /* &24A88: sky, 40 bytes repeated over the window, 320 bytes a pass.
    * The level-view pattern is used when the pitch is near &1100.
@@ -901,31 +904,31 @@ void model_scene(uint32_t screen,
   d = a1 - 0x1100;
   if (d < 0)
     d = ~d;
-  src = (uint32_t)rd32(d < 0x280 ? S_SKY_LEVEL : S_SKY);
+  src = (uint32_t)rd32(g, d < 0x280 ? S_SKY_LEVEL : S_SKY);
   sl = sky;
-  if (rd32(S_NOSKY) == 0)
+  if (rd32(g, S_NOSKY) == 0)
   {
-    p = (uint32_t)rd32(0x25E20);
-    end = p + (uint32_t)rd32(S_FILL);
+    p = (uint32_t)rd32(g, 0x25E20);
+    end = p + (uint32_t)rd32(g, S_FILL);
     do
     {
       for (i = 0; i < 320; i++, p++)
-        *screen_at(p) = rd8(src + (uint32_t)(i % 40));
+        *screen_at(g, p) = rd8(g, src + (uint32_t)(i % 40));
     }
     while ((int32_t)p < (int32_t)end);
     sl = (int32_t)p;
   }
 
-  model_matrix();
-  model_horizon();
-  wr32(S_SORTED, 0);
-  e = (uint32_t)rd32(S_LIST);
-  n = rd32(S_COUNT);
-  cam = (uint32_t)rd32(M_CAM);
-  camx = rd32(cam);
-  camy = rd32(cam + 4);
-  camz = rd32(cam + 8);
-  wr32(M_VIEW, rd32(S_VIEW_SRC));
+  model_matrix(g);
+  model_horizon(g);
+  wr32(g, S_SORTED, 0);
+  e = (uint32_t)rd32(g, S_LIST);
+  n = rd32(g, S_COUNT);
+  cam = (uint32_t)rd32(g, M_CAM);
+  camx = rd32(g, cam);
+  camy = rd32(g, cam + 4);
+  camz = rd32(g, cam + 8);
+  wr32(g, M_VIEW, rd32(g, S_VIEW_SRC));
 
   /* &24B38: each display-list entry. Entries of negative type keep their
    * world position and are tested against R10 as the previous entry left
@@ -933,54 +936,54 @@ void model_scene(uint32_t screen,
    */
   do
   {
-    x = rd32(e);
-    y = rd32(e + 4);
-    z = rd32(e + 8);
-    type = rd32(e + 12);
-    hd = (uint32_t)rd32(MODELS + (uint32_t)type * 4);
-    x += rd32(hd + 0x28);
-    y += rd32(hd + 0x2C);
-    cull = rd32(hd + 0xC);
-    rad = rd32(hd);
+    x = rd32(g, e);
+    y = rd32(g, e + 4);
+    z = rd32(g, e + 8);
+    type = rd32(g, e + 12);
+    hd = (uint32_t)rd32(g, MODELS + (uint32_t)type * 4);
+    x += rd32(g, hd + 0x28);
+    y += rd32(g, hd + 0x2C);
+    cull = rd32(g, hd + 0xC);
+    rad = rd32(g, hd);
     if (camz >= 0x400 && cull < 4)
       continue;
     if (type < 0)
     {
-      wr32(S_RAW, x);
-      wr32(S_RAW + 4, y);
-      wr32(S_RAW + 8, z);
+      wr32(g, S_RAW, x);
+      wr32(g, S_RAW + 4, y);
+      wr32(g, S_RAW + 8, z);
     }
     else
     {
-      sh = rd32(M_VIEW) & 0xFF;
+      sh = rd32(g, M_VIEW) & 0xFF;
       rad -= asr(rad, sh > 31 ? 31 : sh);
-      sl = rd32(hd + 0x10);
+      sl = rd32(g, hd + 0x10);
       x -= camx;
-      wr32(S_RAW, x);
+      wr32(g, S_RAW, x);
       x = iabs(x);
       if (x > rad)
         continue;
       y -= camy;
-      wr32(S_RAW + 4, y);
+      wr32(g, S_RAW + 4, y);
       y = iabs(y);
       if (y > rad)
         continue;
       z -= camz;
-      wr32(S_RAW + 8, z);
+      wr32(g, S_RAW + 8, z);
       z = iabs(z);
     }
-    model_rotate(M_MATRIX, S_POS);
-    if (rd32(S_POS + 4) < sl)
+    model_rotate(g, M_MATRIX, S_POS);
+    if (rd32(g, S_POS + 4) < sl)
       continue;
 
     /* &24BD8: skip models wholly off the screen. */
-    project_div(rd32(S_POS), rd32(S_POS + 4), rd32(S_POS + 8), &px, &py);
+    project_div(g, rd32(g, S_POS), rd32(g, S_POS + 4), rd32(g, S_POS + 8), &px, &py);
     px = iabs(px);
     py = iabs(py);
-    sb = asr((int32_t)((uint32_t)iabs(sl) * (uint32_t)rd32(M_SCALE)), rd32(M_SHIFT));
+    sb = asr((int32_t)((uint32_t)iabs(sl) * (uint32_t)rd32(g, M_SCALE)), rd32(g, M_SHIFT));
     if (px - sb > 0xA0 || py - sb > 0x80)
     {
-      wr32(S_CULLED, rd32(S_CULLED) + 1);
+      wr32(g, S_CULLED, rd32(g, S_CULLED) + 1);
       continue;
     }
 
@@ -991,43 +994,43 @@ void model_scene(uint32_t screen,
       continue;
     if (x < z)
       x = z;
-    if (rd32(S_POS + 4) < 0)
+    if (rd32(g, S_POS + 4) < 0)
       x = (int32_t)(0u - (uint32_t)x);
     x += sl;
     /* &24E28 */
-    wr32(S_POS + 4, mul12(rd32(S_RAW + 4), rd32(M_MATRIX)) + mul12(rd32(S_RAW), rd32(M_MATRIX + 4)));
-    depth = rd32(S_POS + 4);
-    if (rd32(SIN + (uint32_t)rd32(M_ANGLES + 4)) < 0)
+    wr32(g, S_POS + 4, mul12(rd32(g, S_RAW + 4), rd32(g, M_MATRIX)) + mul12(rd32(g, S_RAW), rd32(g, M_MATRIX + 4)));
+    depth = rd32(g, S_POS + 4);
+    if (rd32(g, SIN + (uint32_t)rd32(g, M_ANGLES + 4)) < 0)
       depth = (int32_t)(0u - (uint32_t)depth);
-    t = asr((int32_t)((uint32_t)iabs(rd32(hd + 0x24)) * (uint32_t)iabs(rd32(SIN + (uint32_t)rd32(M_ANGLES)))), 12) +
-        asr((int32_t)((uint32_t)iabs(rd32(hd + 0x1C)) *
-                      (uint32_t)iabs(rd32(SIN + 0x5A0 + (uint32_t)rd32(M_ANGLES)))), 12);
+    t = asr((int32_t)((uint32_t)iabs(rd32(g, hd + 0x24)) * (uint32_t)iabs(rd32(g, SIN + (uint32_t)rd32(g, M_ANGLES)))), 12) +
+        asr((int32_t)((uint32_t)iabs(rd32(g, hd + 0x1C)) *
+                      (uint32_t)iabs(rd32(g, SIN + 0x5A0 + (uint32_t)rd32(g, M_ANGLES)))), 12);
     key = depth + iabs(t);
     if (camz <= 0 && cull == 5)
       continue;
-    wr32(e + 0x10, x);
+    wr32(g, e + 0x10, x);
     if (cull == 0 || cull == 2)
     {
       /* ponytail: R10 after a model is drawn is whatever its last
        * face left; kept as it was. Matters only to a following
        * negative-type entry.
        */
-      model_draw(e);
+      model_draw(g, e);
     }
     else
     {
-      wr32(S_SORTED, 0x24D24); /* str pc: any non-zero value */
-      sort_insert(e, key + 0x20000, &sl);
+      wr32(g, S_SORTED, 0x24D24); /* str pc: any non-zero value */
+      sort_insert(g, e, key + 0x20000, &sl);
     }
   }
   while (e += 0x14, --n >= 0);
 
-  n = rd32(S_FRAME) - 1;
-  wr32(S_FRAME, n < 0 ? 5 : n);
-  if (rd32(S_SORTED) != 0)
-    sort_draw();
+  n = rd32(g, S_FRAME) - 1;
+  wr32(g, S_FRAME, n < 0 ? 5 : n);
+  if (rd32(g, S_SORTED) != 0)
+    sort_draw(g);
   /* ponytail: OS_Word 4 reads the interval timer into &249E4; left 0. */
-  wr32(S_TIMER, 0);
-  wr32(S_TIMER + 4, 0);
-  ball_tick();
+  wr32(g, S_TIMER, 0);
+  wr32(g, S_TIMER + 4, 0);
+  ball_tick(g);
 }

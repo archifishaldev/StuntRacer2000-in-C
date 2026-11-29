@@ -10,7 +10,7 @@
 #include "../src/mem.h"
 
 /* Car records for the 6 slots at &60000 with nothing used. */
-static void cars(void)
+static void cars(struct sr *g)
 {
   uint32_t s;
   uint32_t car;
@@ -18,17 +18,18 @@ static void cars(void)
   for (s = 0; s < 6; s++)
   {
     car = 0x60000 + s * 0x200;
-    wr32(0x6ECF0 + s * 4, (int32_t)car);
-    wr32(car + 164, 13107);
-    wr32(car + 168, 78643);
-    wr32(car + 172, 0);
-    wr32(car + 140, 1024);
-    wr32(car + 252, 0);
+    wr32(g, 0x6ECF0 + s * 4, (int32_t)car);
+    wr32(g, car + 164, 13107);
+    wr32(g, car + 168, 78643);
+    wr32(g, car + 172, 0);
+    wr32(g, car + 140, 1024);
+    wr32(g, car + 252, 0);
   }
 }
 
 int main(void)
 {
+  struct sr    *g;
   struct driver d;
   struct driver e;
   struct result r;
@@ -40,42 +41,44 @@ int main(void)
   int         c;
   char        t[16];
 
+  g = sr_new();
+  assert(g != NULL);
   game_new(&d, "ACE");
   assert(game_refuse(&d, GAME_RACE) != NULL);
   assert(game_refuse(&d, GAME_QUALIFY) == NULL);
 
   /* qualify third: no bonus, grid 2 */
-  cars();
+  cars(g);
   for (i = 0; i < 6; i++)
-    wr32(0x7BCD8 + (uint32_t)i * 4, 400 + i * 10);
-  wr32(0x71094, 415);
-  game_finish(&d, GAME_QUALIFY, 1, 1, &r);
+    wr32(g, 0x7BCD8 + (uint32_t)i * 4, 400 + i * 10);
+  wr32(g, 0x71094, 415);
+  game_finish(g, &d, GAME_QUALIFY, 1, 1, &r);
   assert(r.n == 7 && r.place == 2 && r.award == 0);
   assert(d.qualified && d.grid == 2 && d.best == 415 && d.money == 2000);
   assert(d.grip == 79 && d.engine == 119 && d.nitro == 80); /* PROCSa */
   /* a slower lap later keeps the better grid */
-  wr32(0x71094, 455);
-  game_finish(&d, GAME_QUALIFY, 1, 1, &r);
+  wr32(g, 0x71094, 455);
+  game_finish(g, &d, GAME_QUALIFY, 1, 1, &r);
   assert(d.grid == 2 && d.best == 415 && d.qualifies == 2);
   /* pole while qualified: no bonus */
-  wr32(0x71094, 300);
-  game_finish(&d, GAME_QUALIFY, 1, 1, &r);
+  wr32(g, 0x71094, 300);
+  game_finish(g, &d, GAME_QUALIFY, 1, 1, &r);
   assert(d.grid == 0 && d.poles == 1 && d.money == 2000 && r.award == 0);
   /* no lap */
-  wr32(0x71094, 0);
-  game_finish(&d, GAME_QUALIFY, 1, 1, &r);
+  wr32(g, 0x71094, 0);
+  game_finish(g, &d, GAME_QUALIFY, 1, 1, &r);
   assert(r.incomplete && d.qualifies == 3);
 
   /* the race: second from the grid's first place */
-  cars();
-  wr32(0x5A7BC, 1000);
-  wr32(0x5A7C0, 600);
-  wr32(0x5A7C4, 300);
+  cars(g);
+  wr32(g, 0x5A7BC, 1000);
+  wr32(g, 0x5A7C0, 600);
+  wr32(g, 0x5A7C4, 300);
   for (i = 0; i < 6; i++)
-    wr32(0x7BCF0 + (uint32_t)i * 4, 3000 + i * 10);
-  wr32(0x71094, 300);
-  wr32(0x6FC38, 3015);
-  game_finish(&d, GAME_RACE, 1, 1, &r);
+    wr32(g, 0x7BCF0 + (uint32_t)i * 4, 3000 + i * 10);
+  wr32(g, 0x71094, 300);
+  wr32(g, 0x6FC38, 3015);
+  game_finish(g, &d, GAME_RACE, 1, 1, &r);
   assert(r.place == 1 && r.award == 600 && r.advance);
   assert(d.money == 2600 && d.places[1] == 1 && !d.qualified && d.track == 2);
 
@@ -83,24 +86,24 @@ int main(void)
   d.qualified = 1;
   d.grid = 0;
   d.best = 777;
-  wr32(0x6FC38, 3035);
-  game_finish(&d, GAME_RACE, 1, 2, &r);
+  wr32(g, 0x6FC38, 3035);
+  game_finish(g, &d, GAME_RACE, 1, 2, &r);
   assert(r.place == 3 && r.award == 0 && d.qualified && d.best == 777 && d.track == 2);
 
   /* four wrecks suspend the session */
   for (i = 1; i < 5; i++)
-    wr32(0x60000 + (uint32_t)i * 0x200 + 252, 1);
-  wr32(0x6FC38, 3005);
-  game_finish(&d, GAME_RACE, 1, 2, &r);
+    wr32(g, 0x60000 + (uint32_t)i * 0x200 + 252, 1);
+  wr32(g, 0x6FC38, 3005);
+  game_finish(g, &d, GAME_RACE, 1, 2, &r);
   assert(r.suspended && d.track == 2 && d.money == 2600);
 
   /* league 1 track 4 wins to league 2 */
-  cars();
+  cars(g);
   for (i = 0; i < 6; i++)
-    wr32(0x7BCF0 + (uint32_t)i * 4, 3000 + i * 10);
+    wr32(g, 0x7BCF0 + (uint32_t)i * 4, 3000 + i * 10);
   d.track = 4;
-  wr32(0x6FC38, 2000);
-  game_finish(&d, GAME_RACE, 1, 4, &r);
+  wr32(g, 0x6FC38, 2000);
+  game_finish(g, &d, GAME_RACE, 1, 4, &r);
   assert(r.place == 0 && d.league == 2 && d.track == 1 && d.money == 3600);
 
   /* the garage */

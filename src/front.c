@@ -10,7 +10,7 @@
 #include "world.h"
 
 #define FONT 0x71A54u   /* 8 by 8 pixels, one word a row, from ' ' */
-#define GLYPHS 96
+#define GLYPHS SR_GLYPHS
 
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
@@ -49,7 +49,6 @@ static const char *const detail_name[] = { "V.High", "High", "Medium", "Low" };
 static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
 static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
 
-static uint32_t font[GLYPHS][8];
 
 /* rows on each screen, with Back */
 static int rows(const struct front *f, int screen)
@@ -135,7 +134,7 @@ static int file_screen(struct front *f, int saving, int drivers)
  * (&59438-&59444); + and - zoom. jl%, kl% and ll% move the animated
  * parts after each key.
  */
-static int map_key(struct front *f, int key)
+static int map_key(struct sr *g, struct front *f, int key)
 {
   int32_t wk;
   int32_t xk;
@@ -150,17 +149,17 @@ static int map_key(struct front *f, int key)
     go(f, PRACTICE);
     return FRONT_MENU;
   }
-  wk = rd32(0x56C40);
-  xk = rd32(0x56C44);
+  wk = rd32(g, 0x56C40);
+  xk = rd32(g, 0x56C44);
   step = 2048 + 1024 * (f->map_zoom - 6);
-  lo_x = wk < rd32(0x59440) ? wk : rd32(0x59440); /* cl%: FNO */
-  lo_y = xk < rd32(0x59444) ? xk : rd32(0x59444); /* dl% */
-  hi_x = wk + rd32(0x59438) * 8192;   /* el%: FNP of Yk% and al% */
-  if (hi_x < wk + rd32(0x59438) * 16384)
-    hi_x = wk + rd32(0x59438) * 16384;
-  hi_y = xk + rd32(0x5943C) * 8192;   /* fl% */
-  if (hi_y < xk + rd32(0x5943C) * 16384)
-    hi_y = xk + rd32(0x5943C) * 16384;
+  lo_x = wk < rd32(g, 0x59440) ? wk : rd32(g, 0x59440); /* cl%: FNO */
+  lo_y = xk < rd32(g, 0x59444) ? xk : rd32(g, 0x59444); /* dl% */
+  hi_x = wk + rd32(g, 0x59438) * 8192;   /* el%: FNP of Yk% and al% */
+  if (hi_x < wk + rd32(g, 0x59438) * 16384)
+    hi_x = wk + rd32(g, 0x59438) * 16384;
+  hi_y = xk + rd32(g, 0x5943C) * 8192;   /* fl% */
+  if (hi_y < xk + rd32(g, 0x5943C) * 16384)
+    hi_y = xk + rd32(g, 0x5943C) * 16384;
   if (key == KEY_LEFT && f->map_x <= hi_x)
     f->map_x += step;
   else if (key == KEY_RIGHT && f->map_x >= lo_x)
@@ -175,7 +174,7 @@ static int map_key(struct front *f, int key)
     f->map_zoom++;
   else
     return FRONT_MENU;
-  world_animate();
+  world_animate(g);
   return FRONT_MENU;
 }
 
@@ -293,7 +292,7 @@ static int video_key(struct front *f, int key)
   return FRONT_MENU;
 }
 
-int front_key(struct front *f, int key)
+int front_key(struct sr *g, struct front *f, int key)
 {
   int n;
   int dir;
@@ -310,7 +309,7 @@ int front_key(struct front *f, int key)
     return FRONT_MENU;
   }
   if (f->screen == MAP)
-    return map_key(f, key);
+    return map_key(g, f, key);
   if (f->screen == SERIES)
   {
     if (key == KEY_OK || key == KEY_BACK)
@@ -530,18 +529,23 @@ void front_results(struct front *f)
   go(f, RESULTS);
 }
 
-void front_font(void)
+void front_font(struct sr *g)
 {
-  int g;
+  int glyph;
   int r;
 
-  for (g = 0; g < GLYPHS; g++)
+  for (glyph = 0; glyph < GLYPHS; glyph++)
     for (r = 0; r < 8; r++)
-      font[g][r] = (uint32_t)rd32(FONT + (uint32_t)(g * 32 + r * 4));
+      g->font[glyph][r] = (uint32_t)rd32(g, FONT + (uint32_t)(glyph * 32 + r * 4));
 }
 
 /* Text at pixel x, y in colour c, each glyph's pixels recoloured. */
-static void put(uint8_t *px, int x, int y, int c, const char *s)
+static void put(struct sr  *g,
+                uint8_t    *px,
+                int         x,
+                int         y,
+                int         c,
+                const char *s)
 {
   int      ch;
   int      r;
@@ -555,7 +559,7 @@ static void put(uint8_t *px, int x, int y, int c, const char *s)
       continue;
     for (r = 0; r < 8; r++)
     {
-      w = font[ch][r];
+      w = g->font[ch][r];
       for (b = 0; b < 8; b++)
         if (w >> (b * 4) & 15)
           px[(y + r) * FRONT_W + x + b] = (uint8_t)c;
@@ -563,13 +567,18 @@ static void put(uint8_t *px, int x, int y, int c, const char *s)
   }
 }
 
-static void centre(uint8_t *px, int y, int c, const char *s)
+static void centre(struct sr *g, uint8_t *px, int y, int c, const char *s)
 {
-  put(px, (FRONT_W - 8 * (int)strlen(s)) / 2, y, c, s);
+  put(g, px, (FRONT_W - 8 * (int)strlen(s)) / 2, y, c, s);
 }
 
 /* PROCd's text: "#nn" sets the colour; centred when x < 0. */
-static void coded(uint8_t *px, int x, int y, int c, const char *s)
+static void coded(struct sr  *g,
+                  uint8_t    *px,
+                  int         x,
+                  int         y,
+                  int         c,
+                  const char *s)
 {
   char        one[2];
   const char *p;
@@ -590,18 +599,18 @@ static void coded(uint8_t *px, int x, int y, int c, const char *s)
       continue;
     }
     one[0] = *p;
-    put(px, x, y, c, one);
+    put(g, px, x, y, c, one);
     x += 8;
   }
 }
 
 /* A string in memory up to a control character. */
-static void text_at(char *out, size_t size, uint32_t at)
+static void text_at(struct sr *g, char *out, size_t size, uint32_t at)
 {
   size_t i;
 
-  for (i = 0; i + 1 < size && rd8(at + (uint32_t)i) >= ' '; i++)
-    out[i] = (char)rd8(at + (uint32_t)i);
+  for (i = 0; i + 1 < size && rd8(g, at + (uint32_t)i) >= ' '; i++)
+    out[i] = (char)rd8(g, at + (uint32_t)i);
   out[i] = '\0';
 }
 
@@ -625,7 +634,7 @@ static void decimals(char *out, size_t size, double v)
  * colour 14, drawn on the game's screen by &C480 and gl% then copied, with
  * the compass, the zoom and the offsets (Tk% and Uk% / 81731) over it.
  */
-static void map(uint8_t *px, const struct front *f)
+static void map(struct sr *g, uint8_t *px, const struct front *f)
 {
   const uint32_t win = 0x1FEC000u + 160 * 78 + 16;
   const uint8_t *s;
@@ -636,12 +645,12 @@ static void map(uint8_t *px, const struct front *f)
 
   for (y = 0; y < 160; y++)
     for (x = 0; x < 129; x++)
-      *screen_at(win + (uint32_t)(y * 160 + x)) = 0xEE;
-  poly_window(win, 256, 159);
-  world_map(0, f->map_zoom, f->map_x, f->map_y, 0, 3);  /* F% = 0, G% as PROCda leaves it */
+      *screen_at(g, win + (uint32_t)(y * 160 + x)) = 0xEE;
+  poly_window(g, win, 256, 159);
+  world_map(g, 0, f->map_zoom, f->map_x, f->map_y, 0, 3);  /* F% = 0, G% as PROCda leaves it */
   for (y = 0; y < 160; y++)
   {
-    s = screen_at(win + (uint32_t)(y * 160));
+    s = screen_at(g, win + (uint32_t)(y * 160));
     for (x = 0; x < 128; x++)
     {
       px[(78 + y) * FRONT_W + 32 + 2 * x] = s[x] & 15;
@@ -649,22 +658,22 @@ static void map(uint8_t *px, const struct front *f)
     }
   }
   snprintf(line, sizeof line, "League %ld  Track %ld", (long)f->practice_league, (long)f->practice_track);
-  centre(px, 28, YELLOW, line);
-  text_at(text, sizeof text, 0x5A84Cu + 24);
+  centre(g, px, 28, YELLOW, line);
+  text_at(g, text, sizeof text, 0x5A84Cu + 24);
   snprintf(line, sizeof line, "'%s'", text);
-  centre(px, 44, WHITE, line);
+  centre(g, px, 44, WHITE, line);
   snprintf(line, sizeof line, "Zoom %d", (int)f->map_zoom - 6);
-  put(px, 34, 80, WHITE, line);
-  put(px, 157, 80, WHITE, "N");
-  put(px, 157, 228, WHITE, "S");
-  put(px, 34, 154, WHITE, "W");
-  put(px, 278, 154, WHITE, "E");
+  put(g, px, 34, 80, WHITE, line);
+  put(g, px, 157, 80, WHITE, "N");
+  put(g, px, 157, 228, WHITE, "S");
+  put(g, px, 34, 154, WHITE, "W");
+  put(g, px, 278, 154, WHITE, "E");
   snprintf(line, sizeof line, "%.1f  %.1f", fabs(f->map_x / 81731.0), fabs(f->map_y / 81731.0));
-  centre(px, 60, GREEN, line);
-  centre(px, 244, GREY, "Arrows move  +/- zoom  Escape back");
+  centre(g, px, 60, GREEN, line);
+  centre(g, px, 244, GREY, "Arrows move  +/- zoom  Escape back");
 }
 
-static void info(uint8_t *px)
+static void info(struct sr *g, uint8_t *px)
 {
   static const char *const rating[] =
   {
@@ -682,93 +691,94 @@ static void info(uint8_t *px)
   int     i;
   int     y;
 
-  text_at(text, sizeof text, 0x5A84Cu + 24);
+  text_at(g, text, sizeof text, 0x5A84Cu + 24);
   snprintf(line, sizeof line, "'%s'", text);
-  centre(px, 24, WHITE, line);
-  centre(px, 40, WHITE, "Advice for racers");
+  centre(g, px, 24, WHITE, line);
+  centre(g, px, 40, WHITE, "Advice for racers");
   for (i = 0, y = 54; i < 5; i++)
   {
-    text_at(text, sizeof text, 0x5A84Cu + 96 + (uint32_t)i * 48);
+    text_at(g, text, sizeof text, 0x5A84Cu + 96 + (uint32_t)i * 48);
     if (text[0] == '\0')
       continue;
-    coded(px, -1, y, YELLOW, text);
+    coded(g, px, -1, y, YELLOW, text);
     y += 10;
   }
   /* FNG(TRUE): the computer cars' mean distance in miles */
   for (i = 0, slowest = -1, total = 0, miles = 0; i < 6; i++)
   {
-    if (slowest == -1 || slowest < rd32(0x7BCD8u + (uint32_t)i * 4))
-      slowest = rd32(0x7BCD8u + (uint32_t)i * 4);
-    total += rd32(0x7BCF0u + (uint32_t)i * 4);
-    miles += rd32(0x7BE1Cu + (uint32_t)i * 4);
+    if (slowest == -1 || slowest < rd32(g, 0x7BCD8u + (uint32_t)i * 4))
+      slowest = rd32(g, 0x7BCD8u + (uint32_t)i * 4);
+    total += rd32(g, 0x7BCF0u + (uint32_t)i * 4);
+    miles += rd32(g, 0x7BE1Cu + (uint32_t)i * 4);
   }
   miles /= 600;
-  laps = rd8(0x5A84Cu + 13);
-  centre(px, 116, WHITE, "Track Information");
-  text_at(text, sizeof text, 0x6E05Cu + (uint32_t)rd8(0x5A84Cu + 4) * 16);  /* FN_: Yp% */
-  put(px, 8, 132, 8, "Track type");
-  put(px, 136, 132, WHITE, text);
-  put(px, 8, 142, 8, "Number of laps");
+  laps = rd8(g, 0x5A84Cu + 13);
+  centre(g, px, 116, WHITE, "Track Information");
+  text_at(g, text, sizeof text, 0x6E05Cu + (uint32_t)rd8(g, 0x5A84Cu + 4) * 16);  /* FN_: Yp% */
+  put(g, px, 8, 132, 8, "Track type");
+  put(g, px, 136, 132, WHITE, text);
+  put(g, px, 8, 142, 8, "Number of laps");
   snprintf(line, sizeof line, "%d", laps);
-  put(px, 136, 142, WHITE, line);
-  put(px, 8, 152, 8, "Track Length");
+  put(g, px, 136, 142, WHITE, line);
+  put(g, px, 8, 152, 8, "Track Length");
   decimals(text, sizeof text, laps > 0 ? miles / laps : 0);
   snprintf(line, sizeof line, "%s M", text);
-  put(px, 136, 152, WHITE, line);
-  put(px, 8, 162, 8, "Track Rating");
-  put(px, 136, 162, WHITE, rating[rd8(0x5A84Cu + 14) & 7]);
-  put(px, 248, 132, WHITE, "Awards");
+  put(g, px, 136, 152, WHITE, line);
+  put(g, px, 8, 162, 8, "Track Rating");
+  put(g, px, 136, 162, WHITE, rating[rd8(g, 0x5A84Cu + 14) & 7]);
+  put(g, px, 248, 132, WHITE, "Awards");
   for (i = 0; i < 3; i++)
   {
-    snprintf(line, sizeof line, "%s %ld", place[i], (long)rd32(0x5A7BCu + (uint32_t)i * 4));
-    put(px, 240, 142 + i * 10, GREEN, line);
+    snprintf(line, sizeof line, "%s %ld", place[i], (long)rd32(g, 0x5A7BCu + (uint32_t)i * 4));
+    put(g, px, 240, 142 + i * 10, GREEN, line);
   }
-  put(px, 8, 182, YELLOW, "Slowest Qual time");
+  put(g, px, 8, 182, YELLOW, "Slowest Qual time");
   game_time(t, slowest);
-  put(px, 176, 182, WHITE, t);
-  put(px, 8, 192, YELLOW, "Average race time");
+  put(g, px, 176, 182, WHITE, t);
+  put(g, px, 8, 192, YELLOW, "Average race time");
   game_time(t, total / 6);
-  put(px, 176, 192, WHITE, t);
-  put(px, 8, 202, YELLOW, "Average speed");
+  put(g, px, 176, 192, WHITE, t);
+  put(g, px, 8, 202, YELLOW, "Average speed");
   hours = total / 216000.0;
   decimals(text, sizeof text, miles / (hours == 0 ? 1 : hours));
   snprintf(line, sizeof line, "%s Mph", text);
-  put(px, 176, 202, RED, line);
+  put(g, px, 176, 202, RED, line);
 }
 
 /* A menu row: the highlighted one in yellow with a marker. */
-static void row(uint8_t            *px,
+static void row(struct sr          *g,
+                uint8_t            *px,
                 const struct front *f,
                 int                 i,
                 int                 y,
                 const char         *s)
 {
-  put(px, 24, y, f->row == i ? YELLOW : WHITE, s);
+  put(g, px, 24, y, f->row == i ? YELLOW : WHITE, s);
   if (f->row == i)
-    put(px, 12, y, YELLOW, ">");
+    put(g, px, 12, y, YELLOW, ">");
 }
 
-static void status(uint8_t *px, const struct driver *d)
+static void status(struct sr *g, uint8_t *px, const struct driver *d)
 {
   char line[48];
 
   snprintf(line, sizeof line, "%s  %ld cr", d->name, (long)d->money);
-  centre(px, 32, WHITE, line);
+  centre(g, px, 32, WHITE, line);
   if (d->league == 5 && d->track > 1)
     snprintf(line, sizeof line, "Season complete");
   else if (d->league == 5)
     snprintf(line, sizeof line, "The Final");
   else
     snprintf(line, sizeof line, "League %ld  Track %ld  Series %ld", (long)d->league, (long)d->track, (long)d->series);
-  centre(px, 44, GREEN, line);
+  centre(g, px, 44, GREEN, line);
   if (d->qualified)
     snprintf(line, sizeof line, "Qualified: grid %ld", (long)d->grid + 1);
   else
     snprintf(line, sizeof line, "Not qualified");
-  centre(px, 56, d->qualified ? GREEN : GREY, line);
+  centre(g, px, 56, d->qualified ? GREEN : GREY, line);
 }
 
-static void results(uint8_t *px, const struct front *f)
+static void results(struct sr *g, uint8_t *px, const struct front *f)
 {
   static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th" };
   const struct result *r;
@@ -778,10 +788,10 @@ static void results(uint8_t *px, const struct front *f)
   int y;
 
   r = &f->r;
-  centre(px, 24, YELLOW, kind_name[f->kind]);
+  centre(g, px, 24, YELLOW, kind_name[f->kind]);
   if (r->incomplete)
   {
-    centre(px, 100, RED, f->kind == GAME_QUALIFY ? "Qualify Incomplete" : "Race Incomplete");
+    centre(g, px, 100, RED, f->kind == GAME_QUALIFY ? "Qualify Incomplete" : "Race Incomplete");
     return;
   }
   for (i = 0, y = 56; i < r->n; i++, y += 14)
@@ -790,37 +800,36 @@ static void results(uint8_t *px, const struct front *f)
       snprintf(t, sizeof t, "%ld lives", (long)r->time[i]);
     else
       game_time(t, r->time[i]);
-    put(px, 24, y, i == r->place ? YELLOW : WHITE,
+    put(g, px, 24, y, i == r->place ? YELLOW : WHITE,
         f->kind == GAME_KILLER ? (i == r->place ? "Winner" : "") : f->kind == GAME_PRACTICE ? "Best lap" : nth[i]);
-    put(px, 72, y, i == r->place ? YELLOW : WHITE, r->name[i]);
-    put(px, 224, y, i == r->place ? YELLOW : WHITE, t);
+    put(g, px, 72, y, i == r->place ? YELLOW : WHITE, r->name[i]);
+    put(g, px, 224, y, i == r->place ? YELLOW : WHITE, t);
   }
   y += 14;
   if (r->suspended)
   {
-    centre(px, y, RED, "Race Marshalls have suspended");
-    centre(px, y + 10, RED, "this session for the casualties");
+    centre(g, px, y, RED, "Race Marshalls have suspended");
+    centre(g, px, y + 10, RED, "this session for the casualties");
     return;
   }
   if (r->award > 0)
   {
     snprintf(line, sizeof line, "%s %ld cr", f->kind == GAME_QUALIFY ? "Bonus" : "Prize", (long)r->award);
-    centre(px, y, GREEN, line);
+    centre(g, px, y, GREEN, line);
   }
   if (r->advance)
-    centre(px, y + 12, GREEN, f->d.track == 1 ? "League Advance" : "Track Advance");
+    centre(g, px, y + 12, GREEN, f->d.track == 1 ? "League Advance" : "Track Advance");
 }
 
 /* A CR-terminated name of up to 15 characters in memory. */
-static const char *name_at(uint32_t at)
+static const char *name_at(struct sr *g, uint32_t at)
 {
-  static char out[16];
-  int         i;
+  int i;
 
-  for (i = 0; i < 15 && rd8(at + (uint32_t)i) >= ' '; i++)
-    out[i] = (char)rd8(at + (uint32_t)i);
-  out[i] = '\0';
-  return out;
+  for (i = 0; i < 15 && rd8(g, at + (uint32_t)i) >= ' '; i++)
+    g->name[i] = (char)rd8(g, at + (uint32_t)i);
+  g->name[i] = '\0';
+  return g->name;
 }
 
 static void box(uint8_t *px, int x, int y, int w, int h, int c)
@@ -848,7 +857,7 @@ static void decimal(char *out, size_t n, int32_t hundredths)
  * qualified; then the driver statistics (the original shows them one page
  * after another).
  */
-static void series(uint8_t *px, const struct front *f)
+static void series(struct sr *g, uint8_t *px, const struct front *f)
 {
   static const int now[5] = { RED, GREEN, 8, WHITE, WHITE };
   static const int then[5] = { 0, 3, BLUE, YELLOW, GREY };
@@ -872,19 +881,19 @@ static void series(uint8_t *px, const struct front *f)
   int i;
 
   d = &f->d;
-  centre(px, 24, WHITE, "RACE SERIES TABLE");
+  centre(g, px, 24, WHITE, "RACE SERIES TABLE");
   for (i = 0; i < 4; i++)
   {
     snprintf(line, sizeof line, "L%d", i + 1);
-    put(px, 80 + i * 48, 40, GREY, line);
+    put(g, px, 80 + i * 48, 40, GREY, line);
   }
-  put(px, 272, 40, GREY, "F");
+  put(g, px, 272, 40, GREY, "F");
   for (n = 1; n <= 2; n++)
   {
     y = 40 + n * 14;
     game_season(d, n, s);
     snprintf(line, sizeof line, "Series %d", n);
-    put(px, 8, y, n == d->series ? WHITE : GREY, line);
+    put(g, px, 8, y, n == d->series ? WHITE : GREY, line);
     at = (s[0] - 1) * 4 + s[1];
     for (t = 1; t <= 17; t++)
     {
@@ -897,9 +906,9 @@ static void series(uint8_t *px, const struct front *f)
         box(px, x + 4, y - 3, 2, 3, s[3] ? YELLOW : WHITE);
     }
     if (s[3] && s[2] >= 0 && s[2] < 6)
-      put(px, 288, y, n == d->series ? YELLOW : GREY, nth[s[2]]);
+      put(g, px, 288, y, n == d->series ? YELLOW : GREY, nth[s[2]]);
   }
-  centre(px, 92, WHITE, "DRIVER STATISTICS");
+  centre(g, px, 92, WHITE, "DRIVER STATISTICS");
   v[0] = d->time;
   v[1] = d->distance;
   v[2] = d->crashes;
@@ -927,12 +936,12 @@ static void series(uint8_t *px, const struct front *f)
     else
       snprintf(num, sizeof num, "%ld", (long)v[i]);
     snprintf(line, sizeof line, "%s%s", num, i == 1 ? " M" : i == 3 ? " Mph" : i == 13 ? "%" : "");
-    put(px, 16, y, i < 4 ? WHITE : i < 11 ? YELLOW : GREEN, label[i]);
-    put(px, 208, y, i < 4 ? WHITE : i < 11 ? YELLOW : GREEN, line);
+    put(g, px, 16, y, i < 4 ? WHITE : i < 11 ? YELLOW : GREEN, label[i]);
+    put(g, px, 208, y, i < 4 ? WHITE : i < 11 ? YELLOW : GREEN, line);
   }
 }
 
-void front_scroll(uint8_t *px, int32_t up)
+void front_scroll(struct sr *g, uint8_t *px, int32_t up)
 {
   uint8_t  top[8 * FRONT_W];
   char     text[64];
@@ -942,22 +951,23 @@ void front_scroll(uint8_t *px, int32_t up)
   int      i;
 
   memcpy(top, px, sizeof top);  /* Zb% draws no glyph rows into the top 0x500 bytes */
-  p = 0x6C254u + (uint32_t)rd32(0x6C254u);
-  for (; rd8(p) != 0xFF; p += 3 + (uint32_t)n)
+  p = 0x6C254u + (uint32_t)rd32(g, 0x6C254u);
+  for (; rd8(g, p) != 0xFF; p += 3 + (uint32_t)n)
   {
-    n = rd8(p + 2);
-    y = rd8(p) * 8 - up;
+    n = rd8(g, p + 2);
+    y = rd8(g, p) * 8 - up;
     if (y < 0 || y >= 0xF6)
       continue;
     for (i = 0; i < n && i < 63; i++)
-      text[i] = (char)(rd8(p + 3 + (uint32_t)i) + 32);
+      text[i] = (char)(rd8(g, p + 3 + (uint32_t)i) + 32);
     text[i] = '\0';
-    put(px, rd8(p + 1) * 2, y, WHITE, text);
+    put(g, px, rd8(g, p + 1) * 2, y, WHITE, text);
   }
   memcpy(px, top, sizeof top);
 }
 
-void front_browse(uint8_t    *px,
+void front_browse(struct sr  *g,
+                  uint8_t    *px,
                   const char *name,
                   int         slot,
                   int         rating,
@@ -967,67 +977,69 @@ void front_browse(uint8_t    *px,
   char line[48];
 
   snprintf(line, sizeof line, "Entrant : %s", name);  /* line 13380 */
-  centre(px, 70, YELLOW, line);
+  centre(g, px, 70, YELLOW, line);
   snprintf(line, sizeof line, "POSITION %s", nth[slot]);
-  centre(px, 150, WHITE, line);
+  centre(g, px, 150, WHITE, line);
   snprintf(line, sizeof line, "RATING : %d (%s)", rating, word);
-  centre(px, 162, 4, line);
+  centre(g, px, 162, 4, line);
   /* PROCb's buttons, as keys */
-  put(px, 8, 220, WHITE, slot > 0 ? "< Previous" : "");
-  put(px, 264, 220, WHITE, slot < 5 ? "Next >" : "");
-  centre(px, 236, WHITE, "Return Play I Info P Perf A Advice");
+  put(g, px, 8, 220, WHITE, slot > 0 ? "< Previous" : "");
+  put(g, px, 264, 220, WHITE, slot < 5 ? "Next >" : "");
+  centre(g, px, 236, WHITE, "Return Play I Info P Perf A Advice");
 }
 
-void front_entrants(uint8_t             *px,
+void front_entrants(struct sr           *g,
+                    uint8_t             *px,
                     const struct driver *d,
                     int                  league,
                     int                  track,
                     int                  player)
 {
   static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th" };
-  char line[48];
-  char text[49];
+  char    line[48];
+  char    text[49];
   int32_t s[6][STATS];
   int32_t best_engine;
   int32_t best_grip;
-  int i;
-  int y;
+  int     i;
+  int     y;
 
   memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
-  text_at(text, sizeof text, 0x5A84Cu + 24);
+  text_at(g, text, sizeof text, 0x5A84Cu + 24);
   snprintf(line, sizeof line, "Track : %s", text);  /* line 13910 */
-  centre(px, 28, YELLOW, line);
+  centre(g, px, 28, YELLOW, line);
   best_engine = -1;
   best_grip = -1;
   for (i = 0; i < 6; i++)   /* u and v: the best engine / 3 and tyres / 2 */
   {
-    game_stats(d, i, player, s[i]);
+    game_stats(g, d, i, player, s[i]);
     if (s[i][0] / 3 > best_engine)
       best_engine = s[i][0] / 3;
     if (s[i][1] / 2 > best_grip)
       best_grip = s[i][1] / 2;
   }
-  put(px, 8, 76, GREY, "Pos Rating Engine Tyres Nitro");
-  put(px, 8, 88, GREY, "Red: the best engine and tyres");
-  put(px, 8, 100, GREY, "and nitro with a turbo boost");
+  put(g, px, 8, 76, GREY, "Pos Rating Engine Tyres Nitro");
+  put(g, px, 8, 88, GREY, "Red: the best engine and tyres");
+  put(g, px, 8, 100, GREY, "and nitro with a turbo boost");
   for (i = 0; i < 6; i++)
   {
     y = 124 + i * 16;
-    put(px, 8, y, WHITE, nth[i]);
-    snprintf(line, sizeof line, "%4d", game_rating(d, league, track, i, player));
-    put(px, 40, y, GREY, line);
+    put(g, px, 8, y, WHITE, nth[i]);
+    snprintf(line, sizeof line, "%4d", game_rating(g, d, league, track, i, player));
+    put(g, px, 40, y, GREY, line);
     snprintf(line, sizeof line, "%3d", (int)(s[i][0] / 3));
-    put(px, 96, y, s[i][0] / 3 >= best_engine ? RED : YELLOW, line);
+    put(g, px, 96, y, s[i][0] / 3 >= best_engine ? RED : YELLOW, line);
     snprintf(line, sizeof line, "%3d", (int)(s[i][1] / 2));
-    put(px, 144, y, s[i][1] / 2 >= best_grip ? RED : GREEN, line);
+    put(g, px, 144, y, s[i][1] / 2 >= best_grip ? RED : GREEN, line);
     snprintf(line, sizeof line, "%3d", (int)s[i][2]);
-    put(px, 192, y, s[i][3] == 1 ? RED : WHITE, line);
-    put(px, 232, y, WHITE, game_entrant(d, league, track, i, player));
+    put(g, px, 192, y, s[i][3] == 1 ? RED : WHITE, line);
+    put(g, px, 232, y, WHITE, game_entrant(g, d, league, track, i, player));
   }
-  centre(px, 236, WHITE, "Return or Escape: back");
+  centre(g, px, 236, WHITE, "Return or Escape: back");
 }
 
-void front_performance(uint8_t             *px,
+void front_performance(struct sr           *g,
+                       uint8_t             *px,
                        const struct driver *d,
                        int                  league,
                        int                  track,
@@ -1035,46 +1047,46 @@ void front_performance(uint8_t             *px,
                        int                  player)
 {
   static const char *const item[] = { "Engine", "Tyres", "Nitro", "Turbo boost", "Rating" };
-  char line[48];
+  char    line[48];
   int32_t s[STATS];
   int32_t v[5];
   struct gear_run run;
   int i;
 
   memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
-  game_stats(d, slot, player, s);
+  game_stats(g, d, slot, player, s);
   game_gear_run(s + 4, s[0], 1, &run);  /* FNq: N%!12 = 1 */
-  snprintf(line, sizeof line, "Entrant : %s", game_entrant(d, league, track, slot, player));
-  centre(px, 28, YELLOW, line);
+  snprintf(line, sizeof line, "Entrant : %s", game_entrant(g, d, league, track, slot, player));
+  centre(g, px, 28, YELLOW, line);
   v[0] = s[0] / 3;  /* line 14050 */
   v[1] = s[1] / 2;
   v[2] = s[2];
   v[3] = s[3];
-  v[4] = game_rating(d, league, track, slot, player);
+  v[4] = game_rating(g, d, league, track, slot, player);
   for (i = 0; i < 5; i++)
   {
-    put(px, 64, 64 + i * 16, GREY, item[i]);
+    put(g, px, 64, 64 + i * 16, GREY, item[i]);
     snprintf(line, sizeof line, "%4ld", (long)v[i]);
-    put(px, 208, 64 + i * 16, i == 0 ? WHITE : i == 1 ? 8 : i == 3 ? YELLOW : GREEN, line);
+    put(g, px, 208, 64 + i * 16, i == 0 ? WHITE : i == 1 ? 8 : i == 3 ? YELLOW : GREEN, line);
   }
   for (i = 0; i < 4; i++)
   {
     snprintf(line, sizeof line, "Gear %d at %3ld mph", i + 2, (long)s[4 + i]);
-    centre(px, 160 + i * 12, WHITE, line);
+    centre(g, px, 160 + i * 12, WHITE, line);
   }
   snprintf(line, sizeof line, "Top speed %ld mph", (long)run.top);
-  centre(px, 212, GREEN, line);
-  centre(px, 236, WHITE, "Return or Escape: back");
+  centre(g, px, 212, GREEN, line);
+  centre(g, px, 236, WHITE, "Return or Escape: back");
 }
 
-void front_advice(uint8_t *px)
+void front_advice(struct sr *g, uint8_t *px)
 {
   memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
-  info(px);
-  centre(px, 236, WHITE, "Return or Escape: back");
+  info(g, px);
+  centre(g, px, 236, WHITE, "Return or Escape: back");
 }
 
-void front_video(uint8_t *px, const char *date)
+void front_video(struct sr *g, uint8_t *px, const char *date)
 {
   char     line[48];
   char     type[16];
@@ -1083,9 +1095,9 @@ void front_video(uint8_t *px, const char *date)
   int32_t  n;
 
   /* FNK: the name at ap% (&715D8) + 16 * !pd%, up to a character below '0' */
-  at = 0x715D8u + (uint32_t)rd32(0x7BCD4) * 16;
-  for (i = 0; i < 15 && rd8(at + (uint32_t)i) > 47; i++)
-    type[i] = (char)rd8(at + (uint32_t)i);
+  at = 0x715D8u + (uint32_t)rd32(g, 0x7BCD4) * 16;
+  for (i = 0; i < 15 && rd8(g, at + (uint32_t)i) > 47; i++)
+    type[i] = (char)rd8(g, at + (uint32_t)i);
   type[i] = '\0';
   box(px, 37, 80, 250, 125, 1);
   box(px, 34, 77, 250, 125, 3);
@@ -1094,71 +1106,72 @@ void front_video(uint8_t *px, const char *date)
   box(px, 34, 77, 1, 125, BLACK);
   box(px, 283, 77, 1, 125, BLACK);
   snprintf(line, sizeof line, "Video type : %s", type);
-  centre(px, 85, YELLOW, line);
+  centre(g, px, 85, YELLOW, line);
   snprintf(line, sizeof line, "DATED %s", date);
-  centre(px, 110, WHITE, line);
-  snprintf(line, sizeof line, "Number of players : %d", (int)rd32(0x7BDE8));
-  centre(px, 123, YELLOW, line);
-  snprintf(line, sizeof line, "Player 1 : %s", name_at(0x7BDF4));
-  centre(px, 148, RED, line);
-  if (rd32(0x7BDE8) == 2)
+  centre(g, px, 110, WHITE, line);
+  snprintf(line, sizeof line, "Number of players : %d", (int)rd32(g, 0x7BDE8));
+  centre(g, px, 123, YELLOW, line);
+  snprintf(line, sizeof line, "Player 1 : %s", name_at(g, 0x7BDF4));
+  centre(g, px, 148, RED, line);
+  if (rd32(g, 0x7BDE8) == 2)
   {
-    snprintf(line, sizeof line, "Player 2 : %s", name_at(0x7BE04));
-    centre(px, 160, RED, line);
+    snprintf(line, sizeof line, "Player 2 : %s", name_at(g, 0x7BE04));
+    centre(g, px, 160, RED, line);
   }
-  snprintf(line, sizeof line, "(Series %d)", (int)rd32(0x7BD10));
-  centre(px, 175, YELLOW, line);
-  n = rd32(0x7BDF0);  /* FNn(!sd%) */
+  snprintf(line, sizeof line, "(Series %d)", (int)rd32(g, 0x7BD10));
+  centre(g, px, 175, YELLOW, line);
+  n = rd32(g, 0x7BDF0);  /* FNn(!sd%) */
   snprintf(line, sizeof line, "Recording Length %02d:%02d.%d", (int)(n / 600 % 60), (int)(n / 10 % 60), (int)(n % 10));
-  centre(px, 185, 8, line);
+  centre(g, px, 185, 8, line);
 }
 
-void front_draw(const struct front *f,
+void front_draw(struct sr          *g,
+                const struct front *f,
                 uint8_t            *px,
                 const char *const   bound[BINDINGS])
 {
   static const char *const gear_name[] = { "2nd gear", "3rd gear", "4th gear", "5th gear" };
   static const char *const optimise_name[] = { "High top speed", "Acceleration", "Mid range power", "Top range power" };
   const struct driver *d;
-  char line[48];
+  char    line[48];
   int32_t v[GARAGE_ITEMS];
-  int i;
-  int y;
+  int     i;
+  int     y;
   struct gear_run run;
 
   d = &f->d;
   memset(px, BLACK, FRONT_W * FRONT_H);
-  centre(px, 8, RED, "STUNT RACER 2000");
+  centre(g, px, 8, RED, "STUNT RACER 2000");
   switch (f->screen)
   {
   case MAIN:
-    status(px, d);
+    status(g, px, d);
     for (i = 0; i < rows(f, MAIN); i++)
-      row(px, f, i, 74 + i * 12, main_row[i]);
+      row(g, px, f, i, 74 + i * 12, main_row[i]);
     snprintf(line, sizeof line, "%d of 2", f->who + 1);
-    put(px, 152, 74 + 8 * 12, GREEN, line);
+    put(g, px, 152, 74 + 8 * 12, GREEN, line);
     break;
   case PRACTICE:
-    status(px, d);
+    status(g, px, d);
     for (i = 0; i < rows(f, PRACTICE); i++)
-      row(px, f, i, 80 + i * 14, f->two ? two_row[i] : practice_row[i]);
+      row(g, px, f, i, 80 + i * 14, f->two ? two_row[i] : practice_row[i]);
     if (f->two)
     {
       snprintf(line, sizeof line, "%2ld", (long)f->lives);
-      put(px, 232, 80 + 4 * 14, GREEN, line);
+      put(g, px, 232, 80 + 4 * 14, GREEN, line);
     }
     i = rows(f, PRACTICE) - 5;
     snprintf(line, sizeof line, "%ld", (long)f->practice_league);
-    put(px, 232, 80 + i * 14, GREEN, line);
+    put(g, px, 232, 80 + i * 14, GREEN, line);
     snprintf(line, sizeof line, "%ld", (long)f->practice_track);
-    put(px, 232, 80 + (i + 1) * 14, GREEN, line);
+    put(g, px, 232, 80 + (i + 1) * 14, GREEN, line);
     break;
   case RESULTS:
-    results(px, f);
-    centre(px, 236, GREY, "Return: menu  R: replay  S: save");
+    results(g, px, f);
+    centre(g, px, 236, GREY, "Return: menu  R: replay  S: save");
     break;
   case GARAGE:
-    status(px, d);
+    status(g, px, d);
     v[0] = d->grip;
     v[1] = d->engine;
     v[2] = d->nitro;
@@ -1168,90 +1181,90 @@ void front_draw(const struct front *f,
     v[6] = d->sabotage;
     for (i = 0, y = 80; i < GARAGE_ITEMS; i++, y += 14)
     {
-      row(px, f, i, y, garage_row[i]);
+      row(g, px, f, i, y, garage_row[i]);
       snprintf(line, sizeof line, "%4ld cr", (long)game_price[i]);
-      put(px, 152, y, GREY, line);
+      put(g, px, 152, y, GREY, line);
       snprintf(line, sizeof line, "%3ld", (long)v[i]);
-      put(px, 232, y, GREEN, line);
+      put(g, px, 232, y, GREEN, line);
     }
-    row(px, f, GARAGE_ITEMS, y, "Back");
-    centre(px, 220, GREY, "Right buys, left sells");
+    row(g, px, f, GARAGE_ITEMS, y, "Back");
+    centre(g, px, 220, GREY, "Right buys, left sells");
     break;
   case GEARS:
-    status(px, d);
+    status(g, px, d);
     for (i = 0, y = 72; i < 4; i++, y += 13)
     {
-      row(px, f, i, y, gear_name[i]);
+      row(g, px, f, i, y, gear_name[i]);
       snprintf(line, sizeof line, "%3ld", (long)d->gear[i]);
-      put(px, 232, y, GREEN, line);
+      put(g, px, 232, y, GREEN, line);
     }
     for (i = 0; i < 4; i++, y += 13)
-      row(px, f, 4 + i, y, optimise_name[i]);
-    row(px, f, 8, y, f->full ? "Nitro (Full)" : "Nitro (1/3)");
-    row(px, f, 9, y + 13, "Back");
+      row(g, px, f, 4 + i, y, optimise_name[i]);
+    row(g, px, f, 8, y, f->full ? "Nitro (Full)" : "Nitro (1/3)");
+    row(g, px, f, 9, y + 13, "Back");
     game_gear_run(d->gear, d->engine, f->full, &run);
     snprintf(line, sizeof line, "Top speed %ld mph", (long)run.top);
-    centre(px, 204, GREEN, line);
+    centre(g, px, 204, GREEN, line);
     if (f->row < 8)
-      centre(px, 220, GREY, f->row < 4 ? "Left and right change speed" : "Search for gears: 50 cr");
+      centre(g, px, 220, GREY, f->row < 4 ? "Left and right change speed" : "Search for gears: 50 cr");
     break;
   case KEYS:
     for (i = 0, y = 32; i < BINDINGS; i++, y += 14)
     {
       snprintf(line, sizeof line, "P%d %s", i / CONTROLS + 1, front_control[i % CONTROLS]);
-      row(px, f, i, y, line);
-      put(px, 152, y, f->bind == i ? YELLOW : GREEN, f->bind == i ? "Press a key" : bound[i]);
+      row(g, px, f, i, y, line);
+      put(g, px, 152, y, f->bind == i ? YELLOW : GREEN, f->bind == i ? "Press a key" : bound[i]);
     }
-    row(px, f, BINDINGS, y, "Back");
+    row(g, px, f, BINDINGS, y, "Back");
     break;
   case OPTIONS:
     /* line 15340: La$ and Ma$ for "Do not press" */
     for (i = 0, y = 66; i < 14; i++, y += 12)
-      row(px, f, i, y, i != 10 ? option_row[i] : f->pressed ? "Do not press again" : "Do not press");
-    put(px, 176, 66 + 12 * 10, GREEN, f->pressed ? "!!" : "!");
-    put(px, 176, 66 + 12 * 9, GREEN, f->fast ? "On" : "Off");
-    put(px, 176, 66 + 12 * 7, GREEN, volume_name[f->volume]);
-    put(px, 176, 66 + 12 * 8, GREEN, f->sound_fx ? "On" : "Off");
-    put(px, 176, 66 + 12 * 5, GREEN, detail_name[f->detail]);
-    put(px, 176, 66 + 12 * 6, GREEN, f->car_detail ? "High" : "Amiga");
+      row(g, px, f, i, y, i != 10 ? option_row[i] : f->pressed ? "Do not press again" : "Do not press");
+    put(g, px, 176, 66 + 12 * 10, GREEN, f->pressed ? "!!" : "!");
+    put(g, px, 176, 66 + 12 * 9, GREEN, f->fast ? "On" : "Off");
+    put(g, px, 176, 66 + 12 * 7, GREEN, volume_name[f->volume]);
+    put(g, px, 176, 66 + 12 * 8, GREEN, f->sound_fx ? "On" : "Off");
+    put(g, px, 176, 66 + 12 * 5, GREEN, detail_name[f->detail]);
+    put(g, px, 176, 66 + 12 * 6, GREEN, f->car_detail ? "High" : "Amiga");
     snprintf(line, sizeof line, "%d", (int)f->series);
-    put(px, 176, 66 + 12 * 4, GREEN, line);
-    put(px, 176, 66 + 12 * 3, GREEN, f->pictures ? "On" : "Off");
-    put(px, 176, 66, GREEN, f->menu_music ? "On" : "Off");
-    put(px, 176, 66 + 12, GREEN, f->drive_music ? "On" : "Off");
-    put(px, 176, 66 + 12 * 2, GREEN, tune_name[f->tune]);
+    put(g, px, 176, 66 + 12 * 4, GREEN, line);
+    put(g, px, 176, 66 + 12 * 3, GREEN, f->pictures ? "On" : "Off");
+    put(g, px, 176, 66, GREEN, f->menu_music ? "On" : "Off");
+    put(g, px, 176, 66 + 12, GREEN, f->drive_music ? "On" : "Off");
+    put(g, px, 176, 66 + 12 * 2, GREEN, tune_name[f->tune]);
     break;
   case NAME:
-    centre(px, 80, WHITE, "Enter your name");
+    centre(g, px, 80, WHITE, "Enter your name");
     snprintf(line, sizeof line, "%s_", f->name);
-    centre(px, 100, YELLOW, line);
+    centre(g, px, 100, YELLOW, line);
     break;
   case SERIES:
-    series(px, f);
+    series(g, px, f);
     break;
   case INFO:
-    info(px);
+    info(g, px);
     break;
   case MAP:
-    map(px, f);
+    map(g, px, f);
     break;
   case VIDEO:
     snprintf(line, sizeof line, f->saving ? "Save %s as" : "Load %s", f->drivers ? "driver" : "video");
-    centre(px, 80, WHITE, line);
+    centre(g, px, 80, WHITE, line);
     snprintf(line, sizeof line, "%s_", f->file);
-    centre(px, 100, YELLOW, line);
+    centre(g, px, 100, YELLOW, line);
     /* FNy: "n Videos On Disc" (saving) or "Available", four a row */
     if (f->listed > 0)
       snprintf(line, sizeof line, "%d %s%s %s", f->listed, f->drivers ? "Driver" : "Video",
                f->listed > 1 ? "s" : "", f->saving ? "On Disc" : "Available");
     else
       snprintf(line, sizeof line, "No Files %s", f->saving ? "On Disc" : "Available");
-    centre(px, 118, YELLOW, line);
+    centre(g, px, 118, YELLOW, line);
     for (i = 0; i < f->listed; i++)
-      put(px, i % 4 * 80, 132 + i / 4 * 9, WHITE, f->list[i]);
-    centre(px, 228, GREY, "Return: OK   Escape: back");
+      put(g, px, i % 4 * 80, 132 + i / 4 * 9, WHITE, f->list[i]);
+    centre(g, px, 228, GREY, "Return: OK   Escape: back");
     break;
   }
   if (f->note != NULL)
-    centre(px, 236, RED, f->note);
+    centre(g, px, 236, RED, f->note);
 }

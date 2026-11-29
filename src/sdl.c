@@ -82,45 +82,113 @@ static const struct
  * redefinable table in its input driver (&7555C). Player 2 has the second
  * game controller.
  */
-static int bind_key[BINDINGS] =
+static const int default_key[BINDINGS] =
 {
   SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_APOSTROPHE,
   SDL_SCANCODE_SLASH, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE,
   SDL_SCANCODE_N, SDL_SCANCODE_M, SDL_SCANCODE_A,
   SDL_SCANCODE_Q, SDL_SCANCODE_TAB, SDL_SCANCODE_LSHIFT,
 };
-static int bind_pad[BINDINGS] =
+static const int default_pad[BINDINGS] =
 {
   SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH,
   SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH,
   SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH,
   SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH,
 };
-static SDL_Gamepad *pad[2];
+
+/* PROClb's wipe (lb_frame). */
+struct lb
+{
+  Uint32   at;
+  int      times;
+  int      done;   /* the steps shown, up to 128 times `times` */
+  uint32_t src[W * H];
+  uint32_t dst[W * H];
+};
+
+/* FNk (line 13140): the entrant browser before a race, from the camera car
+ * (Qf%!24) over the grid. vn%'s flight from one car to another is a path
+ * of 24 frames, one each pass of the main loop.
+ */
+enum { FLIGHT = 24 };
+struct browse
+{
+  int     on;
+  int     info;   /* 1: PROCib's table is showing, 2: the advice, 3: PROCjb */
+  int     slot;   /* J%: the car looked at */
+  int     to;     /* sn%: the car the flight goes to */
+  int     step;   /* the flight's frame, or -1 */
+  int     player;   /* a%(i%, 25): the player's grid slot */
+  int     league;
+  int     track;
+  int32_t path[FLIGHT][5];  /* Ac%: w%!56, !100, !104, !60 and !240 */
+  int32_t saved[4];   /* PROChb: wn%, xn%, yn% and zn% */
+};
+
+/* FNk(TRUE) (lines 13170-13260): the view behind a screen such as Track
+ * information. Car 0 is the camera, turned to 180 * 16 on the grid, and it
+ * zooms in over 17 frames, its distance (w%!240) from 3 + 16 * 16 to 3 and
+ * its height (w%!60) from 200 + 16 * 16 to 200.
+ */
+struct backdrop
+{
+  int on;
+  int step;   /* on%: 16 down to 0, then -1 */
+};
+
+/* The platform's state, apart from the game's. */
+struct platform
+{
+  struct sr       *g;
+  const char      *dir;  /* GAMEDIR */
+  SDL_Renderer    *ren;
+  SDL_Texture     *tex;
+  SDL_AudioStream *dev;
+  uint32_t         pal[16];
+  char             pref_dir[1024];
+  int              bind_key[BINDINGS];
+  int              bind_pad[BINDINGS];
+  SDL_Gamepad     *pad[2];
+  uint8_t          pic[9][W * H]; /* picture's */
+  int              pic_state[9];  /* 0 not tried, 1 loaded, -1 failed */
+  struct lb        lb;
+  uint32_t         px[W * H];  /* the screen last shown */
+  int              playing;    /* the tune playing */
+  struct intro     intro;
+  uint8_t          intro_px[INTRO_W * INTRO_H];
+  uint32_t         intro_argb[INTRO_W * INTRO_H];
+  int32_t          attract_frames;
+  struct browse    browse;
+  struct backdrop  backdrop;
+  struct front     f;
+  uint8_t          menu[W * H];
+  uint8_t          text[W * H]; /* the menu's text, to outline over the view */
+};
 
 #define STICK 12000   /* the left stick steers past this */
 
-static void read_keys(void)
+static void read_keys(struct platform *p)
 {
   const bool  *ks;
   size_t       i;
-  int          p;
+  int          n;
   int32_t      bits;
-  int          b;
   SDL_Gamepad *c;
+  int          b;
   int          x;
 
   ks = SDL_GetKeyboardState(NULL);
   for (i = 0; i < sizeof keymap / sizeof keymap[0]; i++)
-    key_state[keymap[i].key] = ks[keymap[i].sc];
-  for (p = 0; p < 2; p++)
+    p->g->key_state[keymap[i].key] = ks[keymap[i].sc];
+  for (n = 0; n < 2; n++)
   {
     bits = 0;
-    c = pad[p];
+    c = p->pad[n];
     for (i = 0; i < CONTROLS; i++)
     {
-      b = p * CONTROLS + (int)i;
-      if (ks[bind_key[b]] || (c != NULL && SDL_GetGamepadButton(c, (SDL_GamepadButton)bind_pad[b])))
+      b = n * CONTROLS + (int)i;
+      if (ks[p->bind_key[b]] || (c != NULL && SDL_GetGamepadButton(c, (SDL_GamepadButton)p->bind_pad[b])))
         bits |= front_bit[i];
     }
     if (c != NULL)
@@ -128,11 +196,11 @@ static void read_keys(void)
       x = SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_LEFTX);
       bits |= x < -STICK ? 1 : x > STICK ? 2 : 0;
     }
-    race_input[p] = bits;
+    p->g->race_input[n] = bits;
   }
 }
 
-static void save_keys(const char *path)
+static void save_keys(const struct platform *p, const char *path)
 {
   FILE *f;
   int   i;
@@ -141,11 +209,11 @@ static void save_keys(const char *path)
   if (f == NULL)
     return;
   for (i = 0; i < BINDINGS; i++)
-    fprintf(f, "%d %d\n", bind_key[i], bind_pad[i]);
+    fprintf(f, "%d %d\n", p->bind_key[i], p->bind_pad[i]);
   fclose(f);
 }
 
-static void load_keys(const char *path)
+static void load_keys(struct platform *p, const char *path)
 {
   FILE *f;
   int   i;
@@ -158,8 +226,8 @@ static void load_keys(const char *path)
   for (i = 0; i < BINDINGS && fscanf(f, "%d %d", &k, &b) == 2; i++)
     if (k > 0 && k < SDL_SCANCODE_COUNT && b >= 0 && b < SDL_GAMEPAD_BUTTON_COUNT)
     {
-      bind_key[i] = k;
-      bind_pad[i] = b;
+      p->bind_key[i] = k;
+      p->bind_pad[i] = b;
     }
   fclose(f);
 }
@@ -264,20 +332,18 @@ static uint32_t mode13(int c)
 /* Pictures/Pic2-8 and Intro/Pic1 (picture 1), loaded when first shown;
  * NULL if missing.
  */
-static const uint8_t *picture(const char *dir, int n)
+static const uint8_t *picture(struct platform *p, int n)
 {
-  static uint8_t pic[9][W * H];
-  static int     state[9];  /* 0 not tried, 1 loaded, -1 failed */
-  char           name[32];
+  char name[32];
 
   if (n < 1 || n > 8)
     return NULL;
-  if (state[n] == 0)
+  if (p->pic_state[n] == 0)
   {
     snprintf(name, sizeof name, n == 1 ? "Intro/Pic%d" : "Pictures/Pic%d", n);
-    state[n] = load_unpacked(dir, name, pic[n], W * H) == 0 ? 1 : -1;
+    p->pic_state[n] = load_unpacked(p->dir, name, p->pic[n], W * H) == 0 ? 1 : -1;
   }
-  return state[n] == 1 ? pic[n] : NULL;
+  return p->pic_state[n] == 1 ? p->pic[n] : NULL;
 }
 
 /* Vb% (&7460C) and its step &746E4: the screen squeezed to its middle row,
@@ -348,118 +414,103 @@ static void wipe(uint32_t *dst, const uint32_t *src, int step, uint32_t fill)
  * not press" pressed again, does it five times. `at` is when it started,
  * or 0.
  */
-static struct
+static void lb_frame(struct platform *p)
 {
-  Uint32 at;
-  int times;
-  int done;   /* the steps shown, up to 128 times `times` */
-  uint32_t src[W * H];
-  uint32_t dst[W * H];
-} lb;
+  struct lb *lb;
+  uint32_t   row[W];
+  int        target;
+  int        i;
 
-static void lb_frame(uint32_t *px, uint32_t fill)
-{
-  uint32_t row[W];
-  int      target;
-  int      i;
-
-  if (lb.done == 0)
+  lb = &p->lb;
+  if (lb->done == 0)
   {
-    memcpy(lb.src, px, sizeof lb.src);
-    memcpy(lb.dst, px, sizeof lb.dst);
+    memcpy(lb->src, p->px, sizeof lb->src);
+    memcpy(lb->dst, p->px, sizeof lb->dst);
   }
-  target = (int)((ticks() - lb.at) / 20);
-  for (; lb.done <= target && lb.done < 128 * lb.times; lb.done++)
+  target = (int)((ticks() - lb->at) / 20);
+  for (; lb->done <= target && lb->done < 128 * lb->times; lb->done++)
   {
-    if (lb.done % 64 == 32)
+    if (lb->done % 64 == 32)
       for (i = 0; i < H / 2; i++)   /* h% A%=7 (&74CB4) */
       {
-        memcpy(row, lb.src + i * W, sizeof row);
-        memcpy(lb.src + i * W, lb.src + (H - 1 - i) * W, sizeof row);
-        memcpy(lb.src + (H - 1 - i) * W, row, sizeof row);
+        memcpy(row, lb->src + i * W, sizeof row);
+        memcpy(lb->src + i * W, lb->src + (H - 1 - i) * W, sizeof row);
+        memcpy(lb->src + (H - 1 - i) * W, row, sizeof row);
       }
-    wipe(lb.dst, lb.src, lb.done & 32 ? 31 - (lb.done & 31) : lb.done & 31, fill);
+    wipe(lb->dst, lb->src, lb->done & 32 ? 31 - (lb->done & 31) : lb->done & 31, p->pal[FRONT_CLEAR]);
   }
-  memcpy(px, lb.dst, sizeof lb.dst);
+  memcpy(p->px, lb->dst, sizeof lb->dst);
 }
-
-static uint32_t px[W * H];  /* the screen last shown */
 
 /* Vb% with A%=1 (line 3940 before a session, 2940 after a video's panel,
  * 14560 before PROCmb's replay): the screen last shown wiped away, 32
  * vsyncs while keys wait. With A%=2 (`back`) the steps run the other way and
  * bring px back.
  */
-static void wipe_run(SDL_Renderer *r,
-                     SDL_Texture  *t,
-                     uint32_t      fill,
-                     int           back)
+static void wipe_run(struct platform *p, int back)
 {
   int step;
 
-  memcpy(lb.src, px, sizeof lb.src);
+  memcpy(p->lb.src, p->px, sizeof p->lb.src);
   for (step = 0; step < 32; step++)
   {
-    wipe(px, lb.src, back ? 31 - step : step, fill);
-    show(r, t, px, W, 0);
+    wipe(p->px, p->lb.src, back ? 31 - step : step, p->pal[FRONT_CLEAR]);
+    show(p->ren, p->tex, p->px, W, 0);
     SDL_Delay(20);
   }
 }
 
-static void wipe_away(SDL_Renderer *r, SDL_Texture *t, uint32_t fill)
+static void wipe_away(struct platform *p)
 {
-  wipe_run(r, t, fill, 0);
+  wipe_run(p, 0);
 }
 
 /* The race screen, or the front end's screen `menu` over the picture `pic`
  * (or none), into px.
  */
-static void paint(const uint32_t *pal,
-                  const uint8_t  *menu,
-                  const uint8_t  *pic)
+static void paint(struct platform *p,
+                  const uint8_t   *menu,
+                  const uint8_t   *pic)
 {
   const uint8_t *src;
   int            i;
 
-  src = screen_at((uint32_t)rd32(SCREEN_BASE) + (uint32_t)rd32(BANK) * 0xA000);
+  src = screen_at(p->g, (uint32_t)rd32(p->g, SCREEN_BASE) + (uint32_t)rd32(p->g, BANK) * 0xA000);
   for (i = 0; i < W * H / 2; i++)
   {
-    px[2 * i] = pal[menu != NULL ? menu[2 * i] : src[i] & 15];
-    px[2 * i + 1] = pal[menu != NULL ? menu[2 * i + 1] : src[i] >> 4];
+    p->px[2 * i] = p->pal[menu != NULL ? menu[2 * i] : src[i] & 15];
+    p->px[2 * i + 1] = p->pal[menu != NULL ? menu[2 * i + 1] : src[i] >> 4];
   }
   for (i = 0; pic != NULL && i < W * H; i++)
     if (menu[i] == FRONT_CLEAR)
-      px[i] = mode13(pic[i]);
+      p->px[i] = mode13(pic[i]);
 }
 
 /* Show the race screen, or the front end's screen `menu` over the picture
  * `pic` (or none).
  */
-static void present(SDL_Renderer   *r,
-                    SDL_Texture    *t,
-                    const uint32_t *pal,
-                    int             save,
-                    const uint8_t  *menu,
-                    const uint8_t  *pic)
+static void present(struct platform *p,
+                    int              save,
+                    const uint8_t   *menu,
+                    const uint8_t   *pic)
 {
-  paint(pal, menu, pic);
-  if (lb.at && menu != NULL)
-    lb_frame(px, pal[FRONT_CLEAR]);
-  show(r, t, px, W, save);
+  paint(p, menu, pic);
+  if (p->lb.at && menu != NULL)
+    lb_frame(p);
+  show(p->ren, p->tex, p->px, W, save);
 }
 
 /* The stream's callback, called with the stream locked. */
 static void audio(void *user, SDL_AudioStream *stream, int more, int total)
 {
-  static int16_t buf[512 * 2];
-  int            frames;
+  int16_t buf[512 * 2];
+  int     frames;
 
-  (void)user;
   (void)total;
   while (more > 0)
   {
     frames = more / 4 < 512 ? (more + 3) / 4 : 512;
-    snd_mix(buf, frames);
+    snd_mix(user, buf, frames);
     SDL_PutAudioStreamData(stream, buf, frames * 4);
     more -= frames * 4;
   }
@@ -513,59 +564,57 @@ static int menu_key(const SDL_Event *ev)
 }
 
 /* Redefine control f->bind from a key or button event; 1 when done. */
-static int bind(struct front *f, const SDL_Event *ev)
+static int bind(struct platform *p, const SDL_Event *ev)
 {
   if (ev->type == SDL_EVENT_KEY_DOWN && ev->key.scancode != SDL_SCANCODE_ESCAPE)
-    bind_key[f->bind] = ev->key.scancode;
+    p->bind_key[p->f.bind] = ev->key.scancode;
   else if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
-    bind_pad[f->bind] = ev->gbutton.button;
+    p->bind_pad[p->f.bind] = ev->gbutton.button;
   else if (ev->type != SDL_EVENT_KEY_DOWN)
     return 0;
-  f->bind = -1;
+  p->f.bind = -1;
   return 1;
 }
-
-static int playing = NO_TUNE; /* the tune playing */
 
 /* Play tune (-1 the intro's, NO_TUNE: stop), from the top unless it already plays: runimage's
  * PROCJ attaches ExtensionMod to channels 1-4 and loads the tune.
  */
-static void play(SDL_AudioStream *dev, const char *dir, int tune)
+static void play(struct platform *p, int tune)
 {
   int32_t ch;
 
-  SDL_LockAudioStream(dev);
+  SDL_LockAudioStream(p->dev);
   if (tune == NO_TUNE)
   {
-    music_stop();
+    music_stop(p->g);
   }
-  else if (tune != playing || !music_playing())
+  else if (tune != p->playing || !music_playing(p->g))
   {
     for (ch = 1; ch <= 4; ch++)
-      snd_attach(ch, "ExtensionMod");
-    if (music_load(dir, tune) != 0)
+      snd_attach(p->g, ch, "ExtensionMod");
+    if (music_load(p->g, p->dir, tune) != 0)
       tune = NO_TUNE;
   }
-  SDL_UnlockAudioStream(dev);
-  playing = tune;
+  SDL_UnlockAudioStream(p->dev);
+  p->playing = tune;
 }
 
 /* Open a game controller as it arrives. */
-static void add_pad(const SDL_Event *ev)
+static void add_pad(struct platform *p, const SDL_Event *ev)
 {
   int i;
 
   if (ev->type == SDL_EVENT_GAMEPAD_ADDED)
     for (i = 0; i < 2; i++)
-      if (pad[i] == NULL)
+      if (p->pad[i] == NULL)
       {
-        pad[i] = SDL_OpenGamepad(ev->gdevice.which);
+        p->pad[i] = SDL_OpenGamepad(ev->gdevice.which);
         break;
       }
 }
 
 /* Events while the intro shows: 1 for a key or button, *quit for the window. */
-static int skip_key(int *quit)
+static int skip_key(struct platform *p, int *quit)
 {
   SDL_Event ev;
   int       skip;
@@ -573,7 +622,7 @@ static int skip_key(int *quit)
   skip = 0;
   while (SDL_PollEvent(&ev))
   {
-    add_pad(&ev);
+    add_pad(p, &ev);
     if (ev.type == SDL_EVENT_QUIT)
       *quit = 1;
     if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
@@ -586,80 +635,70 @@ static int skip_key(int *quit)
  * runimage would load the game. Returns 1 to quit (the window closed or
  * the shot taken).
  */
-static int intro(SDL_Renderer    *ren,
-                 SDL_Texture     *tex,
-                 SDL_AudioStream *dev,
-                 const char      *dir,
-                 int              shot_at,
-                 int             *frame)
+static int intro(struct platform *p, int shot_at, int *frame)
 {
-  static struct intro t;
-  static uint8_t  px[INTRO_W * INTRO_H];
-  static uint32_t argb[INTRO_W * INTRO_H];
-  SDL_Texture    *wide;
-  int             run;
-  int             quit;
-  int             skip;
-  int             i;
-  const uint8_t  *pic;
-  uint32_t        end;
+  SDL_Texture   *wide;
+  int            run;
+  int            quit;
+  int            skip;
+  int            i;
+  const uint8_t *pic;
+  uint32_t       end;
 
-  wide = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, INTRO_W, INTRO_H);
-  SDL_LockAudioStream(dev);
-  run = wide != NULL && intro_init(&t, dir) == 0;
-  SDL_UnlockAudioStream(dev);
+  wide = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, INTRO_W, INTRO_H);
+  SDL_LockAudioStream(p->dev);
+  run = wide != NULL && intro_init(p->g, &p->intro, p->dir) == 0;
+  SDL_UnlockAudioStream(p->dev);
   quit = 0;
   skip = 0;
   while (run && !skip && !quit)
   {
-    SDL_LockAudioStream(dev);
-    run = intro_step(&t);
-    SDL_UnlockAudioStream(dev);
-    intro_pixels(&t, px);
+    SDL_LockAudioStream(p->dev);
+    run = intro_step(p->g, &p->intro);
+    SDL_UnlockAudioStream(p->dev);
+    intro_pixels(&p->intro, p->intro_px);
     for (i = 0; i < INTRO_W * INTRO_H; i++)
-      argb[i] = 0xFF000000u | intro_rgb[px[i]];
-    show(ren, wide, argb, INTRO_W, *frame == shot_at);
+      p->intro_argb[i] = 0xFF000000u | intro_rgb[p->intro_px[i]];
+    show(p->ren, wide, p->intro_argb, INTRO_W, *frame == shot_at);
     quit = (*frame)++ == shot_at;
-    skip = skip_key(&quit);
+    skip = skip_key(p, &quit);
     SDL_Delay(20);
   }
   if (wide != NULL)
     SDL_DestroyTexture(wide);
-  SDL_LockAudioStream(dev);
-  snd_control(1, 0, 0x100, 0);  /* the Fuzz off, if skipped */
-  snd_voices(4);  /* PROCp: VOICES 4 for the menus */
-  SDL_UnlockAudioStream(dev);
+  SDL_LockAudioStream(p->dev);
+  snd_control(p->g, 1, 0, 0x100, 0);  /* the Fuzz off, if skipped */
+  snd_voices(p->g, 4);  /* PROCp: VOICES 4 for the menus */
+  SDL_UnlockAudioStream(p->dev);
   if (quit)
     return 1;
-  play(dev, dir, -1);   /* line 420: ExS_MusicStart */
-  pic = picture(dir, 1);
+  play(p, -1);   /* line 420: ExS_MusicStart */
+  pic = picture(p, 1);
   end = ticks() + PIC1_MS;
   skip = 0;
   while (pic != NULL && !skip && !quit && (int32_t)(end - ticks()) > 0)
   {
     for (i = 0; i < W * H; i++)
-      argb[i] = mode13(pic[i]);
-    show(ren, tex, argb, W, *frame == shot_at);
+      p->intro_argb[i] = mode13(pic[i]);
+    show(p->ren, p->tex, p->intro_argb, W, *frame == shot_at);
     quit = (*frame)++ == shot_at;
-    skip = skip_key(&quit);
+    skip = skip_key(p, &quit);
     SDL_Delay(FRAME_MS);
   }
   return quit;
 }
-
-static char pref_dir[1024];
 
 /* PROCL's !Ba% (&230DC): the scene's detail, 31 V.High, 30 High, 2 Medium
  * or 1 Low (a model's radius less radius >> it; at 31 the models' distance
  * is halved), and PROCq's !rk% (&6E9F4): 10 more on the cars' models for
  * the Amiga ones. The track's load leaves the words as the files have them.
  */
-static void detail(int na, int oa)
+static void detail(struct sr *g, int na, int oa)
 {
   static const int32_t level[4] = { 31, 30, 2, 1 };
 
-  wr32(0x230DC, level[na]);
-  wr32(0x6E9F4, (1 - oa) * 10);
+  wr32(g, 0x230DC, level[na]);
+  wr32(g, 0x6E9F4, (1 - oa) * 10);
 }
 
 /* A file's date as OS_ConvertStandardDateAndTime gives it. */
@@ -711,12 +750,12 @@ static int by_name(const void *a, const void *b)
  * `name` is given find the file with that name, any case, in `out`. A new
  * file goes in the preference directory.
  */
-static void files(const char   *dir,
-                  struct front *f,
-                  const char   *name,
-                  char         *out,
-                  size_t        size)
+static void files(struct platform *p,
+                  const char      *name,
+                  char            *out,
+                  size_t           size)
 {
+  struct front *f;
   const char *sub;
   char        where[1024];
   char        got[11];
@@ -725,17 +764,18 @@ static void files(const char   *dir,
   int  game;
   int  found;
 
+  f = &p->f;
   sub = f->drivers ? "Drivers" : "Recorder";
   f->listed = 0;
   found = 0;
   if (name != NULL)
-    snprintf(out, size, "%s%s.%s", pref_dir, sub, name);
+    snprintf(out, size, "%s%s.%s", p->pref_dir, sub, name);
   for (game = 0; game < 2; game++)
   {
     if (game)
-      snprintf(where, sizeof where, "%s/%s/", dir, sub);
+      snprintf(where, sizeof where, "%s/%s/", p->dir, sub);
     else
-      snprintf(where, sizeof where, "%s", pref_dir[0] != '\0' ? pref_dir : "./");
+      snprintf(where, sizeof where, "%s", p->pref_dir[0] != '\0' ? p->pref_dir : "./");
     d = opendir(where);
     while (d != NULL && (e = readdir(d)) != NULL)
     {
@@ -756,140 +796,115 @@ static void files(const char   *dir,
   qsort(f->list, (size_t)f->listed, sizeof f->list[0], by_name);
 }
 
-static int32_t attract_frames;
-
 /* PROCmb's loop, after each frame of the attract mode: the next camera
  * every 32 frames, the replay from the start again at its end. Returns 0
  * after 2000 frames.
  */
-static int attract_step(void)
+static int attract_step(struct platform *p)
 {
+  struct sr *g;
   uint32_t car;
   int32_t  v;
   int32_t  slot;
 
+  g = p->g;
   /* every 32 frames the next camera (0, 2 or 3) for player 1, or in
    * a two-player replay alternately for player 2
    */
-  if ((attract_frames & 31) == 31)
+  if ((p->attract_frames & 31) == 31)
   {
-    slot = (attract_frames & 32) == 32 || rd32(0x7BDE8) == 1 ? rd32(0x7BDE0) : rd32(0x7BDE4);
-    car = (uint32_t)rd32(0x6ECF0 + (uint32_t)slot * 4);
-    v = (rd32(car + 0x18) + 1) % 4;
-    wr32(car + 0x18, v == 1 ? 2 : v);
+    slot = (p->attract_frames & 32) == 32 || rd32(g, 0x7BDE8) == 1 ? rd32(g, 0x7BDE0) : rd32(g, 0x7BDE4);
+    car = (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)slot * 4);
+    v = (rd32(g, car + 0x18) + 1) % 4;
+    wr32(g, car + 0x18, v == 1 ? 2 : v);
   }
-  attract_frames++;
+  p->attract_frames++;
   /* at the end of the recording, from the start again */
-  if (rd32(0x75054) == 1 && rd32(0x75058) >= rd32(0x7BDF0))
+  if (rd32(g, 0x75054) == 1 && rd32(g, 0x75058) >= rd32(g, 0x7BDF0))
   {
-    race_rewind();
-    wr32(0x75054, 0);
+    race_rewind(g);
+    wr32(g, 0x75054, 0);
   }
-  return attract_frames <= 2000;
+  return p->attract_frames <= 2000;
 }
 
 /* The car sounds, then race_start. */
-static int start(SDL_AudioStream *dev, const struct front *f)
+static int start(struct platform *p, const struct front *f)
 {
+  struct sr *g;
   int32_t base;
   int ok;
 
+  g = p->g;
   /* runimage 10510: with music while driving the car sounds move to
    * channels 5-8 (Ok% = 4)
    */
   base = f->drive_music ? 4 : 0;
-  wr32(0x70D8C, base);
-  wr32(0x5ACDC, base);
-  SDL_LockAudioStream(dev);
-  snd_attach(base + 1, "Engine");
-  snd_attach(base + 3, "Engine");
-  snd_attach(base + 2, "WHEELMD");
-  snd_attach(base + 4, "Start");
-  snd_stereo(base + 3, 90);
-  snd_stereo(base + 1, -90);
+  wr32(g, 0x70D8C, base);
+  wr32(g, 0x5ACDC, base);
+  SDL_LockAudioStream(p->dev);
+  snd_attach(g, base + 1, "Engine");
+  snd_attach(g, base + 3, "Engine");
+  snd_attach(g, base + 2, "WHEELMD");
+  snd_attach(g, base + 4, "Start");
+  snd_stereo(g, base + 3, 90);
+  snd_stereo(g, base + 1, -90);
   /* FNZ (line 10600): VOICES 4, so the car sounds on 5-8 go unheard
    * unless Sound FX gives VOICES 8; with neither music nor Sound FX,
    * *VOLUME 1
    */
-  snd_voices(f->drive_music && f->sound_fx ? 8 : 4);
+  snd_voices(g, f->drive_music && f->sound_fx ? 8 : 4);
   if (!f->drive_music && !f->sound_fx)
-    snd_volume(1);
+    snd_volume(g, 1);
   /* 2: a loaded video (state 4), its panel to show before race_resume (ud%) */
-  detail(f->detail, f->car_detail);
-  ok = race_start() ? 1 : rd32(0x6FC8C) == 4 ? 2 : 0;
-  SDL_UnlockAudioStream(dev);
+  detail(g, f->detail, f->car_detail);
+  ok = race_start(g) ? 1 : rd32(g, 0x6FC8C) == 4 ? 2 : 0;
+  SDL_UnlockAudioStream(p->dev);
   return ok;
 }
 
-/* FNk (line 13140): the entrant browser before a race, from the camera car
- * (Qf%!24) over the grid. vn%'s flight from one car to another is a path
- * of 24 frames, one each pass of the main loop.
- */
-enum { FLIGHT = 24 };
-static struct
+static uint32_t grid_car(struct sr *g, int slot)
 {
-  int on;
-  int info;   /* 1: PROCib's table is showing, 2: the advice, 3: PROCjb */
-  int slot;   /* J%: the car looked at */
-  int to;     /* sn%: the car the flight goes to */
-  int step;   /* the flight's frame, or -1 */
-  int player;   /* a%(i%, 25): the player's grid slot */
-  int league;
-  int track;
-  int32_t path[FLIGHT][5];  /* Ac%: w%!56, !100, !104, !60 and !240 */
-  int32_t saved[4];   /* PROChb: wn%, xn%, yn% and zn% */
-} browse;
-
-static uint32_t grid_car(int slot)
-{
-  return (uint32_t)rd32(0x6ECF0 + (uint32_t)slot * 4);
+  return (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)slot * 4);
 }
 
 /* Lines 13180-13190: PROCq's grid with !Qk% = 1, so od% stops after placing
  * the cars, and the camera on the player's car.
  */
-static void browse_begin(const struct front *f, int league, int track)
+static void browse_begin(struct platform *p, int league, int track)
 {
-  uint32_t cam;
-  int i;
+  struct sr     *g;
+  struct browse *b;
+  uint32_t       cam;
+  int            i;
 
-  cam = grid_car(6);
-  detail(f->detail, 1); /* !rk% = 0 */
-  wr32(0x6FC5C, 1);
-  race_start();
-  wr32(0x6FC5C, 0);
-  wr32(0x5ACBC, rd32((uint32_t)rd32(0x703EC))); /* the screen, as a race leaves it */
-  wr32(cam + 0x38, 130 * 16);
-  wr32(cam + 0x3C, 120);
+  g = p->g;
+  b = &p->browse;
+  cam = grid_car(g, 6);
+  detail(g, p->f.detail, 1); /* !rk% = 0 */
+  wr32(g, 0x6FC5C, 1);
+  race_start(g);
+  wr32(g, 0x6FC5C, 0);
+  wr32(g, 0x5ACBC, rd32(g, (uint32_t)rd32(g, 0x703EC))); /* the screen, as a race leaves it */
+  wr32(g, cam + 0x38, 130 * 16);
+  wr32(g, cam + 0x3C, 120);
   for (i = 0; i <= 6; i++)
-    wr32(grid_car(i) + 0xF0, 3);
-  browse.slot = browse.player;
-  wr32(cam + 0x64, rd32(grid_car(browse.slot) + 0x64));
-  wr32(cam + 0x68, rd32(grid_car(browse.slot) + 0x68));
-  browse.league = league;
-  browse.track = track;
-  browse.step = -1;
-  browse.on = 1;
-  browse.info = 0;
-  race_view(cam);
+    wr32(g, grid_car(g, i) + 0xF0, 3);
+  b->slot = b->player;
+  wr32(g, cam + 0x64, rd32(g, grid_car(g, b->slot) + 0x64));
+  wr32(g, cam + 0x68, rd32(g, grid_car(g, b->slot) + 0x68));
+  b->league = league;
+  b->track = track;
+  b->step = -1;
+  b->on = 1;
+  b->info = 0;
+  race_view(g, cam);
 }
 
-/* FNk(TRUE) (lines 13170-13260): the view behind a screen such as Track
- * information. Car 0 is the camera, turned to 180 * 16 on the grid, and it
- * zooms in over 17 frames, its distance (w%!240) from 3 + 16 * 16 to 3 and
- * its height (w%!60) from 200 + 16 * 16 to 200.
- */
-static struct
-{
-  int on;
-  int step;   /* on%: 16 down to 0, then -1 */
-} backdrop;
-
-static void click(SDL_AudioStream    *dev,
-                  const struct front *f,
-                  const char         *name,
-                  int32_t             amp,
-                  int32_t             pitch);
+static void click(struct platform *p,
+                  const char      *name,
+                  int32_t          amp,
+                  int32_t          pitch);
 
 /* A pixel next to the text, across or diagonally. */
 static int near_text(const uint8_t *text, int i)
@@ -908,39 +923,45 @@ static int near_text(const uint8_t *text, int i)
   return 0;
 }
 
-static void backdrop_begin(const struct front *f)
+static void backdrop_begin(struct platform *p)
 {
-  int i;
+  struct sr *g;
+  int        i;
 
-  detail(f->detail, 1);
-  wr32(0x6FC5C, 1); /* !Qk% = 1: CALL od% */
-  race_start();
-  wr32(0x6FC5C, 0);
-  wr32(0x5ACBC, rd32((uint32_t)rd32(0x703EC)));
+  g = p->g;
+  detail(g, p->f.detail, 1);
+  wr32(g, 0x6FC5C, 1); /* !Qk% = 1: CALL od% */
+  race_start(g);
+  wr32(g, 0x6FC5C, 0);
+  wr32(g, 0x5ACBC, rd32(g, (uint32_t)rd32(g, 0x703EC)));
   for (i = 0; i <= 6; i++)
-    wr32(grid_car(i) + 0xF0, 3);
-  wr32(grid_car(0) + 0x38, 180 * 16);
-  backdrop.step = f->fast ? 0 : 16; /* ma% = 1: nn% = 0, one frame */
-  backdrop.on = 1;
+    wr32(g, grid_car(g, i) + 0xF0, 3);
+  wr32(g, grid_car(g, 0) + 0x38, 180 * 16);
+  p->backdrop.step = p->f.fast ? 0 : 16; /* ma% = 1: nn% = 0, one frame */
+  p->backdrop.on = 1;
 }
 
-static void backdrop_frame(SDL_AudioStream *dev, const struct front *f)
+static void backdrop_frame(struct platform *p)
 {
-  uint32_t cam;
+  struct sr *g;
+  uint32_t   cam;
 
-  cam = grid_car(0);
-  wr32(cam + 0xF0, 3 + backdrop.step * 16);
-  wr32(cam + 0x3C, 200 + (backdrop.step << 4));
-  race_view(cam);
-  if (backdrop.step-- == 0 && !f->fast)
-    click(dev, f, "Finished", -15, 5376);
+  g = p->g;
+  cam = grid_car(g, 0);
+  wr32(g, cam + 0xF0, 3 + p->backdrop.step * 16);
+  wr32(g, cam + 0x3C, 200 + (p->backdrop.step << 4));
+  race_view(g, cam);
+  if (p->backdrop.step-- == 0 && !p->f.fast)
+    click(p, "Finished", -15, 5376);
 }
 
 /* Lines 13290-13330: the path to car `to`, a straight line on the ground
  * while the camera turns 15 degrees a frame, pulls in and rises then falls.
  */
-static void browse_fly(int to)
+static void browse_fly(struct platform *p, int to)
 {
+  struct sr     *g;
+  struct browse *b;
   uint32_t cam;
   uint32_t from;
   uint32_t dest;
@@ -954,19 +975,21 @@ static void browse_fly(int to)
   int      n;
   int32_t *e;
 
-  cam = grid_car(6);
-  from = grid_car(browse.slot);
-  dest = grid_car(to);
-  dz = (rd32(dest + 0x68) - rd32(from + 0x68)) / (double)FLIGHT;
-  dx = (rd32(dest + 0x64) - rd32(from + 0x64)) / (double)FLIGHT;
-  z = rd32(from + 0x68);
-  x = rd32(from + 0x64);
-  t = rd32(cam + 0x38);
+  g = p->g;
+  b = &p->browse;
+  cam = grid_car(g, 6);
+  from = grid_car(g, b->slot);
+  dest = grid_car(g, to);
+  dz = (rd32(g, dest + 0x68) - rd32(g, from + 0x68)) / (double)FLIGHT;
+  dx = (rd32(g, dest + 0x64) - rd32(g, from + 0x64)) / (double)FLIGHT;
+  z = rd32(g, from + 0x68);
+  x = rd32(g, from + 0x64);
+  t = rd32(g, cam + 0x38);
   ea = t;
   for (n = 1; n <= FLIGHT; n++)
   {
     m = fabs((n - FLIGHT / 2) / (double)FLIGHT * 1000);
-    e = browse.path[n - 1];
+    e = b->path[n - 1];
     e[3] = ((int32_t)(700 - m) >> 3) << 2;
     if (n < FLIGHT)
     {
@@ -978,36 +1001,40 @@ static void browse_fly(int to)
     else
     {
       e[0] = ea;
-      e[1] = rd32(dest + 0x64);
-      e[2] = rd32(dest + 0x68);
+      e[1] = rd32(g, dest + 0x64);
+      e[2] = rd32(g, dest + 0x68);
       e[4] = 3;
     }
     t = (t + 240) % 5760;
     x += dx;
     z += dz;
   }
-  browse.to = to;
-  browse.step = 0;
+  b->to = to;
+  b->step = 0;
 }
 
 /* vn% (&6EE54): one frame of the flight. */
-static void browse_frame(void)
+static void browse_frame(struct platform *p)
 {
-  uint32_t       cam;
-  const int32_t *e;
+  struct sr      *g;
+  struct browse  *b;
+  uint32_t        cam;
+  const int32_t  *e;
 
-  cam = grid_car(6);
-  e = browse.path[browse.step];
-  wr32(cam + 0x38, e[0]);
-  wr32(cam + 0x64, e[1]);
-  wr32(cam + 0x68, e[2]);
-  wr32(cam + 0x3C, e[3]);
-  wr32(cam + 0xF0, e[4]);
-  race_view(cam);
-  if (++browse.step == FLIGHT)
+  g = p->g;
+  b = &p->browse;
+  cam = grid_car(g, 6);
+  e = b->path[b->step];
+  wr32(g, cam + 0x38, e[0]);
+  wr32(g, cam + 0x64, e[1]);
+  wr32(g, cam + 0x68, e[2]);
+  wr32(g, cam + 0x3C, e[3]);
+  wr32(g, cam + 0xF0, e[4]);
+  race_view(g, cam);
+  if (++b->step == FLIGHT)
   {
-    browse.step = -1;
-    browse.slot = browse.to;
+    b->step = -1;
+    b->slot = b->to;
   }
 }
 
@@ -1016,96 +1043,99 @@ static void browse_frame(void)
  * the trailer's ?Va% (&5A85B); or after it the same back to the car looked
  * at (PROCkb).
  */
-static void browse_info(SDL_Renderer    *r,
-                        SDL_Texture     *t,
-                        const uint32_t  *pal,
-                        SDL_AudioStream *dev,
-                        int              open)
+static void browse_info(struct platform *p, int open)
 {
   static const uint32_t field[4] = {0x38, 0x3C, 0x64, 0x68};
+  struct sr            *g;
+  struct browse        *b;
   uint32_t              cam;
   int32_t               x;
   int                   i;
 
-  cam = grid_car(6);
-  wipe_away(r, t, pal[FRONT_CLEAR]);
+  g = p->g;
+  b = &p->browse;
+  cam = grid_car(g, 6);
+  wipe_away(p);
   if (open)
   {
     for (i = 0; i < 4; i++)   /* PROChb */
-      browse.saved[i] = rd32(cam + field[i]);
-    x = rd8(0x5A85B) == 0 ? -256000 * 15 : rd8(0x5A85B) == 2 ? 256000 * 15 : 0;
-    wr32(cam + 0x38, 0);
-    wr32(cam + 0x64, x);
-    wr32(cam + 0x68, 0);
-    wr32(cam + 0x3C, 120);
+      b->saved[i] = rd32(g, cam + field[i]);
+    x = rd8(g, 0x5A85B) == 0 ? -256000 * 15 : rd8(g, 0x5A85B) == 2 ? 256000 * 15 : 0;
+    wr32(g, cam + 0x38, 0);
+    wr32(g, cam + 0x64, x);
+    wr32(g, cam + 0x68, 0);
+    wr32(g, cam + 0x3C, 120);
   }
   else
   {
     for (i = 0; i < 4; i++)   /* PROCkb */
-      wr32(cam + field[i], browse.saved[i]);
+      wr32(g, cam + field[i], b->saved[i]);
   }
-  SDL_LockAudioStream(dev);
-  race_view(cam);
-  SDL_UnlockAudioStream(dev);
-  paint(pal, NULL, NULL);
-  wipe_run(r, t, pal[FRONT_CLEAR], 1);
-  browse.info = open;
+  SDL_LockAudioStream(p->dev);
+  race_view(g, cam);
+  SDL_UnlockAudioStream(p->dev);
+  paint(p, NULL, NULL);
+  wipe_run(p, 1);
+  b->info = open;
 }
 
 /* PROCp (line 15260): VOICES 4 and PROCB(0)'s *VOLUME, 1 for Sound Off or
  * 95 + cb% * 8.
  */
-static void menu_sound(SDL_AudioStream *dev, const struct front *f)
+static void menu_sound(struct platform *p)
 {
-  SDL_LockAudioStream(dev);
-  snd_voices(4);
-  snd_volume(f->volume == 0 ? 1 : 95 + (f->volume << 3));
-  SDL_UnlockAudioStream(dev);
+  SDL_LockAudioStream(p->dev);
+  snd_voices(p->g, 4);
+  snd_volume(p->g, p->f.volume == 0 ? 1 : 95 + (p->f.volume << 3));
+  SDL_UnlockAudioStream(p->dev);
 }
 
 /* PROCx (line 15120): a menu sound on channel 1, only with no menu music
  * (M% = 0) and Sound FX on (la% = 1).
  */
-static void click(SDL_AudioStream    *dev,
-                  const struct front *f,
-                  const char         *name,
-                  int32_t             amp,
-                  int32_t             pitch)
+static void click(struct platform *p,
+                  const char      *name,
+                  int32_t          amp,
+                  int32_t          pitch)
 {
-  if (f->menu_music || !f->sound_fx)
+  if (p->f.menu_music || !p->f.sound_fx)
     return;
-  SDL_LockAudioStream(dev);
-  snd_attach(1, name);  /* CHANNELVOICE 1 */
-  snd_control(1, amp, pitch, -1);
-  SDL_UnlockAudioStream(dev);
+  SDL_LockAudioStream(p->dev);
+  snd_attach(p->g, 1, name);  /* CHANNELVOICE 1 */
+  snd_control(p->g, 1, amp, pitch, -1);
+  SDL_UnlockAudioStream(p->dev);
 }
 
 /* Load the track and the session's settings: 4 when the session is ready
  * to start, 3 when a race goes to the entrant browser first, 0 when the
  * track is missing.
  */
-static int session(SDL_AudioStream *dev, const char *dir, struct front *f)
+static int session(struct platform *p)
 {
-  int league;
-  int track;
+  struct sr    *g;
+  struct front *f;
+  int           league;
+  int           track;
 
+  g = p->g;
+  f = &p->f;
   /* practice is of the league and track chosen (O% and `a%) */
   league = f->killer ? 9 : f->kind == GAME_PRACTICE ? f->practice_league : f->d.league;
   track = f->killer ? 6 + f->killer : f->kind == GAME_PRACTICE ? f->practice_track : f->d.track;
-  if (load_race(dir, f->d.series, league, track) != 0)
+  if (load_race(g, p->dir, f->d.series, league, track) != 0)
   {
     f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present"; /* FNl, line 12410 */
     return 0;
   }
   if (f->two)
-    game_setup2(&f->d, &f->other, f->kind, league, track, f->others, f->lives);
+    game_setup2(g, &f->d, &f->other, f->kind, league, track, f->others, f->lives);
   else
-    browse.player = game_setup(&f->d, f->kind, league, track, f->others);
+    p->browse.player = game_setup(g, &f->d, f->kind, league, track, f->others);
   if (f->kind == GAME_RACE && !f->two)
   {
-    SDL_LockAudioStream(dev);
-    browse_begin(f, league, track);
-    SDL_UnlockAudioStream(dev);
+    SDL_LockAudioStream(p->dev);
+    browse_begin(p, league, track);
+    SDL_UnlockAudioStream(p->dev);
     return 3;
   }
   return 4;
@@ -1113,19 +1143,19 @@ static int session(SDL_AudioStream *dev, const char *dir, struct front *f)
 
 int main(int argc, char **argv)
 {
-  uint32_t      pal[16];
-  int           i;
-  SDL_Window   *win;
-  SDL_Renderer *ren;
-  SDL_Texture  *tex;
-  char         *pref;
-  char          driver_path[1024];
-  char          keys_path[1024];
-  char          options_path[1024];
-  char          path[1100];
-  static struct front f;
+  struct platform *p;
+  struct sr       *g;
+  struct front    *f;
+  uint8_t    *menu;
+  uint8_t    *text;
+  int         i;
+  SDL_Window *win;
+  char       *pref;
+  char        driver_path[1024];
+  char        keys_path[1024];
+  char        options_path[1024];
+  char        path[1100];
   struct driver loaded; /* a driver from a Drivers file */
-  static uint8_t menu[W * H];
   char           driver2_path[1024];
   char           names[BINDINGS][48];
   const char    *bound[BINDINGS];
@@ -1140,34 +1170,44 @@ int main(int argc, char **argv)
   Uint32         scroll_at; /* PROCnb's scroll started, or 0 */
   uint32_t       idle;
   struct front quiet;
-  static uint8_t   text[W * H]; /* the menu's text, to outline over the view */
-  int              was_main;   /* the main menu showed before the key */
-  int              quit;
-  uint32_t         next;
-  SDL_Event        ev;
-  const char      *env;
-  int              shot_at;
-  int              frame;
-  int              k;
-  int              act;
-  int              league;
-  int              track;
-  uint32_t         now;
-  SDL_AudioSpec    want;
-  SDL_AudioStream *dev;
+  int           was_main;   /* the main menu showed before the key */
+  int           quit;
+  uint32_t      next;
+  SDL_Event     ev;
+  const char   *env;
+  int           shot_at;
+  int           frame;
+  int           k;
+  int           act;
+  int           league;
+  int           track;
+  uint32_t      now;
+  SDL_AudioSpec want;
 
   if (argc != 2 && argc != 4)
   {
     fprintf(stderr, "usage: %s GAMEDIR [LEAGUE TRACK]\n", argv[0]);
     return 1;
   }
-  for (i = 0; i < 16; i++)
-    pal[i] = 0xFF000000u | (vidc[i] & 15u) * 0x110000u | (vidc[i] >> 4 & 15u) * 0x1100u |
-             (vidc[i] >> 8 & 15u) * 0x11u;
-  if (snd_load(argv[1]) != 0 || load_names(argv[1], game_names, LOAD_NAMES) != 0 ||
-      load_race(argv[1], 1, 1, 1) != 0)
+  p = calloc(1, sizeof *p);
+  g = sr_new();
+  if (p == NULL || g == NULL)
     return 1;
-  front_font();
+  p->g = g;
+  p->dir = argv[1];
+  memcpy(p->bind_key, default_key, sizeof p->bind_key);
+  memcpy(p->bind_pad, default_pad, sizeof p->bind_pad);
+  p->playing = NO_TUNE;
+  f = &p->f;
+  menu = p->menu;
+  text = p->text;
+  for (i = 0; i < 16; i++)
+    p->pal[i] = 0xFF000000u | (vidc[i] & 15u) * 0x110000u | (vidc[i] >> 4 & 15u) * 0x1100u |
+             (vidc[i] >> 8 & 15u) * 0x11u;
+  if (snd_load(g, argv[1]) != 0 || load_names(argv[1], g->names, sizeof g->names) != 0 ||
+      load_race(g, argv[1], 1, 1, 1) != 0)
+    return 1;
+  front_font(g);
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
   {
     fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
@@ -1178,45 +1218,45 @@ int main(int argc, char **argv)
   snprintf(driver2_path, sizeof driver2_path, "%sdriver2.txt", pref != NULL ? pref : "");
   snprintf(keys_path, sizeof keys_path, "%skeys.txt", pref != NULL ? pref : "");
   snprintf(options_path, sizeof options_path, "%soptions.txt", pref != NULL ? pref : "");
-  snprintf(pref_dir, sizeof pref_dir, "%s", pref != NULL ? pref : "");
+  snprintf(p->pref_dir, sizeof p->pref_dir, "%s", pref != NULL ? pref : "");
   SDL_free(pref);
-  load_keys(keys_path);
-  front_init(&f, game_load(&f.d, driver_path) == 0);
-  if (game_load(&f.other, driver2_path) != 0)
-    game_new(&f.other, "Player 2");
-  load_options(options_path, &f);
-  front_series(&f);
+  load_keys(p, keys_path);
+  front_init(f, game_load(&f->d, driver_path) == 0);
+  if (game_load(&f->other, driver2_path) != 0)
+    game_new(&f->other, "Player 2");
+  load_options(options_path, f);
+  front_series(f);
   win = SDL_CreateWindow("Stunt Racer 2000", W * SCALE, H * SCALE, SDL_WINDOW_RESIZABLE);
-  ren = win != NULL ? SDL_CreateRenderer(win, NULL) : NULL;
-  if (win == NULL || ren == NULL)
+  p->ren = win != NULL ? SDL_CreateRenderer(win, NULL) : NULL;
+  if (win == NULL || p->ren == NULL)
   {
     fprintf(stderr, "SDL: %s\n", SDL_GetError());
     return 1;
   }
-  SDL_SetRenderVSync(ren, 1);
-  SDL_SetRenderLogicalPresentation(ren, W, H, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+  SDL_SetRenderVSync(p->ren, 1);
+  SDL_SetRenderLogicalPresentation(p->ren, W, H, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
   SDL_StartTextInput(win);  /* the front end's typed names */
-  tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, W, H);
+  p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, W, H);
   SDL_zero(want);
   want.freq = SND_RATE;
   want.format = SDL_AUDIO_S16;
   want.channels = 2;
   SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
-  dev = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, audio, NULL); /* SDL resamples */
-  if (dev == NULL)
+  p->dev = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, audio, g); /* SDL resamples */
+  if (p->dev == NULL)
     fprintf(stderr, "SDL audio: %s\n", SDL_GetError());
-  SDL_ResumeAudioStreamDevice(dev);
+  SDL_ResumeAudioStreamDevice(p->dev);
   env = getenv("SR_SHOT");
   shot_at = env != NULL ? atoi(env) : -1;
   frame = 0;
   if (argc == 2)
   {
-    if (intro(ren, tex, dev, argv[1], shot_at, &frame))
+    if (intro(p, shot_at, &frame))
     {
       SDL_Quit();
       return 0;
     }
-    play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+    play(p, f->menu_music ? f->tune : NO_TUNE);
   }
   /* LEAGUE TRACK: a practice there, without the front end */
   racing = 0;
@@ -1227,10 +1267,10 @@ int main(int argc, char **argv)
   {
     league = atoi(argv[2]);
     track = atoi(argv[3]);
-    if (load_race(argv[1], 1, league, track) != 0)
+    if (load_race(g, argv[1], 1, league, track) != 0)
       return 1;
-    detail(0, 1);
-    if (!race_start())
+    detail(g, 0, 1);
+    if (!race_start(g))
       return 1;
     racing = 1;
   }
@@ -1246,12 +1286,12 @@ int main(int argc, char **argv)
     {
       if (ev.type == SDL_EVENT_QUIT)
         quit = 1;
-      add_pad(&ev);
+      add_pad(p, &ev);
       if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
       {
         idle = ticks();
         panel_at -= 5000; /* PROCg(5): a key ends the panel */
-        if (lb.at)    /* PROClb: keys wait */
+        if (p->lb.at)    /* PROClb: keys wait */
           continue;
         if (scroll_at)    /* PROCnb: a key ends it */
         {
@@ -1266,46 +1306,46 @@ int main(int argc, char **argv)
           continue;
         }
       }
-      if (browse.on)
+      if (p->browse.on)
       {
         k = menu_key(&ev);
-        if (browse.step >= 0)
+        if (p->browse.step >= 0)
           continue;
-        if (browse.info == 1 && (k == KEY_OK || k == KEY_BACK))
+        if (p->browse.info == 1 && (k == KEY_OK || k == KEY_BACK))
         {
-          browse_info(ren, tex, pal, dev, 0);
+          browse_info(p, 0);
           continue;
         }
-        if (browse.info)
+        if (p->browse.info)
         {
-          browse.info = k != KEY_OK && k != KEY_BACK ? browse.info : 0;
+          p->browse.info = k != KEY_OK && k != KEY_BACK ? p->browse.info : 0;
           continue;
         }
         if (k == 'i' || k == 'I') /* Information: PROCib */
         {
-          browse_info(ren, tex, pal, dev, 1);
+          browse_info(p, 1);
         }
         else if (k == 'a' || k == 'A')  /* Advice for Racers: PROCMa */
         {
-          browse.info = 2;
+          p->browse.info = 2;
         }
         else if (k == 'p' || k == 'P')  /* Performance: PROCjb */
         {
-          browse.info = 3;
+          p->browse.info = 3;
         }
-        else if (k == KEY_LEFT && browse.slot > 0)
+        else if (k == KEY_LEFT && p->browse.slot > 0)
         {
-          browse_fly(browse.slot - 1);
+          browse_fly(p, p->browse.slot - 1);
         }
-        else if (k == KEY_RIGHT && browse.slot < 5)
+        else if (k == KEY_RIGHT && p->browse.slot < 5)
         {
-          browse_fly(browse.slot + 1);
+          browse_fly(p, p->browse.slot + 1);
         }
         else if (k == KEY_OK)   /* Play: PROCq again, then the race */
         {
-          browse.on = 0;
-          game_setup(&f.d, f.kind, browse.league, browse.track, f.others);
-          if (start(dev, &f))
+          p->browse.on = 0;
+          game_setup(g, &f->d, f->kind, p->browse.league, p->browse.track, f->others);
+          if (start(p, f))
           {
             racing = 1;
             break;
@@ -1313,114 +1353,114 @@ int main(int argc, char **argv)
         }
         if (k == KEY_BACK || (k == KEY_OK && !racing))    /* INKEY-113: Escape */
         {
-          browse.on = 0;
+          p->browse.on = 0;
           recorded = 0;
-          play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+          play(p, f->menu_music ? f->tune : NO_TUNE);
         }
         continue;
       }
       if (racing)
         continue;
-      if (f.bind >= 0)
+      if (f->bind >= 0)
       {
-        if (bind(&f, &ev))
-          save_keys(keys_path);
+        if (bind(p, &ev))
+          save_keys(p, keys_path);
         continue;
       }
       k = menu_key(&ev);
-      was_main = front_main(&f);
-      act = k != 0 ? front_key(&f, k) : FRONT_MENU;
+      was_main = front_main(f);
+      act = k != 0 ? front_key(g, f, k) : FRONT_MENU;
       if (k == KEY_OK)  /* FNm's choice (line 1120) */
-        click(dev, &f, "Start", -13, 16640);
-      if (!was_main && front_main(&f))  /* PROCha's first drawing, tb% (line 820) */
-        click(dev, &f, "Finished", -15, 5376);
+        click(p, "Start", -13, 16640);
+      if (!was_main && front_main(f))  /* PROCha's first drawing, tb% (line 820) */
+        click(p, "Finished", -15, 5376);
       if (act == FRONT_QUIT)
       {
         quit = 1;
       }
       else if (act == FRONT_SAVE)
       {
-        save_drivers(&f, driver_path, driver2_path);
+        save_drivers(f, driver_path, driver2_path);
       }
       else if (act == FRONT_MUSIC || act == FRONT_OPTION)
       {
-        play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
-        save_options(options_path, &f);
+        play(p, f->menu_music ? f->tune : NO_TUNE);
+        save_options(options_path, f);
       }
       else if (act == FRONT_WIPE)
       {
-        lb.at = ticks();
-        lb.times = 5;
-        lb.done = 0;
+        p->lb.at = ticks();
+        p->lb.times = 5;
+        p->lb.done = 0;
       }
       else if (act == FRONT_INFO)     /* FNi and FNj: the track and its Rec file */
       {
         recorded = 0;
-        if (load_race(argv[1], f.d.series, f.practice_league, f.practice_track) != 0)
+        if (load_race(g, argv[1], f->d.series, f->practice_league, f->practice_track) != 0)
         {
-          front_key(&f, KEY_BACK);
-          f.note = f.d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
+          front_key(g, f, KEY_BACK);
+          f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
         }
-        else if (front_backdrop(&f))      /* PROCMa(TRUE) */
+        else if (front_backdrop(f))      /* PROCMa(TRUE) */
         {
-          backdrop_begin(&f);
-          if (!f.fast)
-            click(dev, &f, "Zoom", -15, 2560);
+          backdrop_begin(p);
+          if (!f->fast)
+            click(p, "Zoom", -15, 2560);
         }
       }
       else if (act == FRONT_LIST)
       {
-        files(argv[1], &f, NULL, NULL, 0);
+        files(p, NULL, NULL, 0);
       }
       else if (act == FRONT_SAVE_DRIVER)    /* PROCP */
       {
-        snprintf(path, sizeof path, "%sDrivers.%s", pref_dir, f.file);
-        f.note = game_save_original(&f.d, path) == 0 ? "Driver saved" : "Cannot save the driver";
+        snprintf(path, sizeof path, "%sDrivers.%s", p->pref_dir, f->file);
+        f->note = game_save_original(&f->d, path) == 0 ? "Driver saved" : "Cannot save the driver";
       }
       else if (act == FRONT_LOAD_DRIVER)    /* PROCO */
       {
-        files(argv[1], &f, f.file, path, sizeof path);
+        files(p, f->file, path, sizeof path);
         k = game_load_original(&loaded, path);
         if (k == 0)
         {
-          f.d = loaded;
-          game_series(&f.d, f.series);
-          f.have = 1;
-          save_drivers(&f, driver_path, driver2_path);
+          f->d = loaded;
+          game_series(&f->d, f->series);
+          f->have = 1;
+          save_drivers(f, driver_path, driver2_path);
         }
-        f.note = k == 0 ? "Driver loaded" : k == -2 ? "Suspended: suspect Track I.D Card" : "Cannot load the driver";
+        f->note = k == 0 ? "Driver loaded" : k == -2 ? "Suspended: suspect Track I.D Card" : "Cannot load the driver";
       }
       else if (act == FRONT_SAVE_VIDEO)
       {
-        snprintf(path, sizeof path, "%sRecorder.%s", pref_dir, f.file);
-        f.note = game_save_video(path) == 0 ? "Video saved" : "Cannot save the video";
+        snprintf(path, sizeof path, "%sRecorder.%s", p->pref_dir, f->file);
+        f->note = game_save_video(g, path) == 0 ? "Video saved" : "Cannot save the video";
       }
       else if (act == FRONT_REPLAY || act == FRONT_DEMO || act == FRONT_LOAD_VIDEO)
       {
-        play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);
-        f.drivers = 0;
-        files(argv[1], &f, f.file, path, sizeof path);
+        play(p, f->drive_music ? f->tune : NO_TUNE);
+        f->drivers = 0;
+        files(p, f->file, path, sizeof path);
         if (act != FRONT_REPLAY)
           recorded = 0; /* kb% = FALSE: the session's recording is gone */
         if (act == FRONT_REPLAY)
         {
-          game_replay();
+          game_replay(g);
         }
-        else if (act == FRONT_LOAD_VIDEO && game_load_video(argv[1], path) != 0)
+        else if (act == FRONT_LOAD_VIDEO && game_load_video(g, argv[1], path) != 0)
         {
-          f.note = "Cannot load the video";
+          f->note = "Cannot load the video";
           act = FRONT_MENU;
         }
-        else if (act == FRONT_DEMO && load_race(argv[1], f.d.series, f.practice_league, f.practice_track) == 0)
+        else if (act == FRONT_DEMO && load_race(g, argv[1], f->d.series, f->practice_league, f->practice_track) == 0)
         {
-          game_demo();
+          game_demo(g);
         }
         else if (act == FRONT_DEMO)
         {
-          f.note = f.d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
+          f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
           act = FRONT_MENU;
         }
-        if (act != FRONT_MENU && (k = start(dev, &f)) != 0)
+        if (act != FRONT_MENU && (k = start(p, f)) != 0)
         {
           racing = 1;
           replaying = 1;
@@ -1429,21 +1469,21 @@ int main(int argc, char **argv)
           video_date(date, sizeof date, path);
           break;
         }
-        play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+        play(p, f->menu_music ? f->tune : NO_TUNE);
       }
       else if (act == FRONT_RACE)
       {
-        play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE); /* FNZ */
-        k = session(dev, argv[1], &f);
+        play(p, f->drive_music ? f->tune : NO_TUNE); /* FNZ */
+        k = session(p);
         if (k == 3)   /* FNk opens with PROCib (line 13280) */
         {
-          browse_info(ren, tex, pal, dev, 1);
+          browse_info(p, 1);
           break;
         }
         if (k == 4)   /* line 3940 */
         {
-          wipe_away(ren, tex, pal[FRONT_CLEAR]);
-          k = start(dev, &f);
+          wipe_away(p);
+          k = start(p, f);
         }
         if (k)
         {
@@ -1451,67 +1491,67 @@ int main(int argc, char **argv)
           break;
         }
         recorded = 0; /* load_race cleared memory, the recording with it */
-        play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+        play(p, f->menu_music ? f->tune : NO_TUNE);
       }
     }
     if (!racing)
-      menu_sound(dev, &f);
-    if (browse.on)
+      menu_sound(p);
+    if (p->browse.on)
     {
-      if (browse.step >= 0)
+      if (p->browse.step >= 0)
       {
-        SDL_LockAudioStream(dev);
-        browse_frame();
-        SDL_UnlockAudioStream(dev);
+        SDL_LockAudioStream(p->dev);
+        browse_frame(p);
+        SDL_UnlockAudioStream(p->dev);
       }
-      scr = screen_at((uint32_t)rd32(SCREEN_BASE) + (uint32_t)rd32(BANK) * 0xA000);
+      scr = screen_at(g, (uint32_t)rd32(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
       for (i = 0; i < W * H / 2; i++)
       {
         menu[2 * i] = scr[i] & 15;
         menu[2 * i + 1] = scr[i] >> 4;
       }
-      if (browse.info == 2)
-        front_advice(menu);
-      else if (browse.info == 3)
-        front_performance(menu, &f.d, browse.league, browse.track, browse.slot, browse.player);
-      else if (browse.info)
-        front_entrants(menu, &f.d, browse.league, browse.track, browse.player);
-      else if (browse.step < 0)
-        front_browse(menu, game_entrant(&f.d, browse.league, browse.track, browse.slot, browse.player),
-                     browse.slot,
-                     game_rating(&f.d, browse.league, browse.track, browse.slot, browse.player),
-                     game_rating_name(game_rating(&f.d, browse.league, browse.track, browse.slot,
-                                                  browse.player)));
-      present(ren, tex, pal, frame == shot_at, menu, NULL);
+      if (p->browse.info == 2)
+        front_advice(g, menu);
+      else if (p->browse.info == 3)
+        front_performance(g, menu, &f->d, p->browse.league, p->browse.track, p->browse.slot, p->browse.player);
+      else if (p->browse.info)
+        front_entrants(g, menu, &f->d, p->browse.league, p->browse.track, p->browse.player);
+      else if (p->browse.step < 0)
+        front_browse(g, menu, game_entrant(g, &f->d, p->browse.league, p->browse.track, p->browse.slot, p->browse.player),
+                     p->browse.slot,
+                     game_rating(g, &f->d, p->browse.league, p->browse.track, p->browse.slot, p->browse.player),
+                     game_rating_name(game_rating(g, &f->d, p->browse.league, p->browse.track, p->browse.slot,
+                                                  p->browse.player)));
+      present(p, frame == shot_at, menu, NULL);
     }
     else if (racing && panel && ticks() - panel_at < 5000)
     {
-      scr = screen_at((uint32_t)rd32(SCREEN_BASE) + (uint32_t)rd32(BANK) * 0xA000);
+      scr = screen_at(g, (uint32_t)rd32(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
       for (i = 0; i < W * H / 2; i++)
       {
         menu[2 * i] = scr[i] & 15;
         menu[2 * i + 1] = scr[i] >> 4;
       }
-      front_video(menu, date);
-      present(ren, tex, pal, frame == shot_at, menu, NULL);
+      front_video(g, menu, date);
+      present(p, frame == shot_at, menu, NULL);
     }
     else if (racing)
     {
       if (panel)
       {
-        wipe_away(ren, tex, pal[FRONT_CLEAR]);  /* line 2940 */
-        SDL_LockAudioStream(dev);
-        race_resume();
-        SDL_UnlockAudioStream(dev);
+        wipe_away(p);  /* line 2940 */
+        SDL_LockAudioStream(p->dev);
+        race_resume(g);
+        SDL_UnlockAudioStream(p->dev);
         panel = 0;
       }
-      read_keys();
-      SDL_LockAudioStream(dev);
-      k = race_loop();
-      if (attract && !attract_step())
+      read_keys(p);
+      SDL_LockAudioStream(p->dev);
+      k = race_loop(g);
+      if (attract && !attract_step(p))
         attract = racing = replaying = 0;
-      SDL_UnlockAudioStream(dev);
-      present(ren, tex, pal, frame == shot_at, NULL, NULL);
+      SDL_UnlockAudioStream(p->dev);
+      present(p, frame == shot_at, NULL, NULL);
       if (!k)
       {
         racing = 0;
@@ -1520,32 +1560,32 @@ int main(int argc, char **argv)
         if (replaying)
         {
           replaying = 0;
-          play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+          play(p, f->menu_music ? f->tune : NO_TUNE);
           continue;
         }
         recorded = 1;
-        if (f.two)
-          game_finish2(&f.d, &f.other, &f.r);
+        if (f->two)
+          game_finish2(g, &f->d, &f->other, &f->r);
         else
-          game_finish(&f.d, f.kind, f.d.league, f.d.track, &f.r);
-        front_results(&f);
-        if (front_backdrop(&f))   /* PROCXa */
+          game_finish(g, &f->d, f->kind, f->d.league, f->d.track, &f->r);
+        front_results(f);
+        if (front_backdrop(f))   /* PROCXa */
         {
-          backdrop_begin(&f);
-          if (!f.fast)
-            click(dev, &f, "Zoom", -15, 2560);
+          backdrop_begin(p);
+          if (!f->fast)
+            click(p, "Zoom", -15, 2560);
         }
-        save_drivers(&f, driver_path, driver2_path);
+        save_drivers(f, driver_path, driver2_path);
         /* PROCp, or the Finale for the championship (line 12610) */
-        play(dev, argv[1], front_won(&f) ? 3 : f.menu_music ? f.tune : NO_TUNE);
+        play(p, front_won(f) ? 3 : f->menu_music ? f->tune : NO_TUNE);
       }
     }
     else
     {
       for (i = 0; i < BINDINGS; i++)
       {
-        snprintf(names[i], sizeof names[i], "%s / %s", SDL_GetScancodeName(bind_key[i]),
-                 SDL_GetGamepadStringForButton((SDL_GamepadButton)bind_pad[i]));
+        snprintf(names[i], sizeof names[i], "%s / %s", SDL_GetScancodeName(p->bind_key[i]),
+                 SDL_GetGamepadStringForButton((SDL_GamepadButton)p->bind_pad[i]));
         bound[i] = names[i];
       }
       /* PROCja after 30 s in the main menu: RND(3) of PROClb (the
@@ -1553,32 +1593,32 @@ int main(int argc, char **argv)
        * and PROCnb (the title scrolling up over the menu, 480 rows at
        * 50 Hz).
        */
-      if (lb.at && ticks() - lb.at > (Uint32)(128 * lb.times + 1) * 20)
-        lb.at = 0;
-      if (scroll_at && (!front_main(&f) || ticks() - scroll_at > 481 * 20))
+      if (p->lb.at && ticks() - p->lb.at > (Uint32)(128 * p->lb.times + 1) * 20)
+        p->lb.at = 0;
+      if (scroll_at && (!front_main(f) || ticks() - scroll_at > 481 * 20))
         scroll_at = 0;
-      if (front_main(&f) && !lb.at && !scroll_at && ticks() - idle > 30000)
+      if (front_main(f) && !p->lb.at && !scroll_at && ticks() - idle > 30000)
       {
         idle = ticks();
         act = rand() % 3;
         if (act == 0)
         {
-          lb.at = idle;
-          lb.times = 1;
-          lb.done = 0;
+          p->lb.at = idle;
+          p->lb.times = 1;
+          p->lb.done = 0;
         }
         else if (act == 2)
         {
           scroll_at = idle;
         }
-        else if (recorded && rd32(0x7BDF0) >= 300)
+        else if (recorded && rd32(g, 0x7BDF0) >= 300)
         {
-          game_attract();
-          attract_frames = 0;
-          quiet = f;
-          quiet.drive_music = f.menu_music; /* the car sounds keep off the music */
-          wipe_away(ren, tex, pal[FRONT_CLEAR]);  /* line 14560 */
-          if (start(dev, &quiet))
+          game_attract(g);
+          p->attract_frames = 0;
+          quiet = *f;
+          quiet.drive_music = f->menu_music; /* the car sounds keep off the music */
+          wipe_away(p);  /* line 14560 */
+          if (start(p, &quiet))
           {
             racing = 1;
             replaying = 1;
@@ -1587,18 +1627,18 @@ int main(int argc, char **argv)
           }
         }
       }
-      front_draw(&f, menu, bound);
-      backdrop.on = backdrop.on && front_backdrop(&f);
-      if (backdrop.on)
+      front_draw(g, f, menu, bound);
+      p->backdrop.on = p->backdrop.on && front_backdrop(f);
+      if (p->backdrop.on)
       {
-        if (backdrop.step >= 0)
+        if (p->backdrop.step >= 0)
         {
-          SDL_LockAudioStream(dev);
-          backdrop_frame(dev, &f);
-          SDL_UnlockAudioStream(dev);
+          SDL_LockAudioStream(p->dev);
+          backdrop_frame(p);
+          SDL_UnlockAudioStream(p->dev);
         }
         /* PROCa's outline in colour 9 round the text, then the view */
-        scr = screen_at((uint32_t)rd32(SCREEN_BASE) + (uint32_t)rd32(BANK) * 0xA000);
+        scr = screen_at(g, (uint32_t)rd32(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
         for (i = 0; i < W * H; i++)
           text[i] = menu[i] != FRONT_CLEAR;
         for (i = 0; i < W * H; i++)
@@ -1606,8 +1646,8 @@ int main(int argc, char **argv)
             menu[i] = i & 1 ? scr[i / 2] >> 4 : scr[i / 2] & 15;
       }
       if (scroll_at)
-        front_scroll(menu, (int32_t)((ticks() - scroll_at) / 20));
-      present(ren, tex, pal, frame == shot_at, menu, picture(argv[1], front_picture(&f)));
+        front_scroll(g, menu, (int32_t)((ticks() - scroll_at) / 20));
+      present(p, frame == shot_at, menu, picture(p, front_picture(f)));
     }
     if (frame++ == shot_at)
       quit = 1;
@@ -1619,5 +1659,7 @@ int main(int argc, char **argv)
       next = now;
   }
   SDL_Quit();
+  sr_free(g);
+  free(p);
   return 0;
 }

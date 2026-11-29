@@ -34,23 +34,46 @@ SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
             0x6FB1C, 0x710B0, 0x712F8, 0x7137C, 0x74988, 0x7498C)  # and the race start LRs
 
 
+def new_state(lib):
+    """A fresh game state (struct sr) from sr_new, to pass as each call's g."""
+    lib.sr_new.restype = ctypes.c_void_p
+    return ctypes.c_void_p(lib.sr_new())
+
+
+def state_array(lib, name, g, ctype):
+    """A ctypes array over the part of the state that accessor `name` returns."""
+    f = getattr(lib, name)
+    f.restype = ctypes.c_void_p
+    f.argtypes = [ctypes.c_void_p]
+    return ctype.from_address(f(g))
+
+
 class C:
     def __init__(self, dump):
         self.lib = ctypes.CDLL("build/libsr.so")
-        self.mem = (ctypes.c_uint8 * SIZE).in_dll(self.lib, "arc_mem")
+        self.g = new_state(self.lib)
+        self.mem = state_array(self.lib, "sr_mem", self.g, ctypes.c_uint8 * SIZE)
         data = dump if isinstance(dump, bytes) else open(dump, "rb").read()
         ctypes.memmove(self.mem, data, min(len(data), SIZE))
-        self.screen = (ctypes.c_uint8 * SCREEN_SIZE).in_dll(self.lib, "arc_screen")
+        self.screen = state_array(self.lib, "sr_screen", self.g, ctypes.c_uint8 * SCREEN_SIZE)
         scr = data[SCREEN:SCREEN + SCREEN_SIZE].ljust(SCREEN_SIZE, b"\0")
         ctypes.memmove(self.screen, scr, SCREEN_SIZE)
-        ctypes.memset((ctypes.c_uint8 * 256).in_dll(self.lib, "key_state"), 0, 256)  # no keys left from a test
-        ctypes.c_int32.in_dll(self.lib, "snd_nlog").value = 0  # nor sound calls
+        self.keys = state_array(self.lib, "sr_keys", self.g, ctypes.c_uint8 * 256)
+        nlog = ctypes.c_void_p()
+        names = ctypes.c_void_p()
+        self.lib.sr_snd_log.restype = ctypes.c_void_p
+        self.lib.sr_snd_log.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p)]
+        log = self.lib.sr_snd_log(self.g, ctypes.byref(nlog), ctypes.byref(names))
+        self.snd_log = (ctypes.c_int32 * 5 * 64).from_address(log)
+        self.snd_nlog = ctypes.c_int32.from_address(nlog.value)
+        self.snd_log_name = (ctypes.c_char * 16 * 64).from_address(names.value)
 
-    def fn(self, name, nargs):
+    def fn(self, name, nargs, state=True):
+        """The library's `name`, taking `nargs` int32s after g (or none if not `state`)."""
         f = getattr(self.lib, name)
-        f.argtypes = [ctypes.c_int32] * nargs
+        f.argtypes = [ctypes.c_void_p] * state + [ctypes.c_int32] * nargs
         f.restype = ctypes.c_int32
-        return f
+        return (lambda *a: f(self.g, *a)) if state else f
 
     def word(self, a):
         return int.from_bytes(bytes(self.mem[a:a + 4]), "little")
@@ -80,9 +103,9 @@ def diff_mem(arm, c, label):
 
 def diff_sound(arm, c, label):
     """The sound SWIs since the last check, then forget them."""
-    n = ctypes.c_int32.in_dll(c.lib, "snd_nlog")
-    log = (ctypes.c_int32 * 5 * 64).in_dll(c.lib, "snd_log")
-    names = (ctypes.c_char * 16 * 64).in_dll(c.lib, "snd_log_name")
+    n = c.snd_nlog
+    log = c.snd_log
+    names = c.snd_log_name
     got = [(e[0], e[1], names[i].value.decode()) if e[0] == 0x4018A else tuple(e)
            for i, e in enumerate(log[:min(n.value, 64)])]
     want = arm.sounds[:64]
@@ -96,7 +119,7 @@ def diff_sound(arm, c, label):
 
 def test_div(dump):
     arm, c = Machine(dump), C(dump)
-    f = c.fn("arc_div", 2)
+    f = c.fn("arc_div", 2, state=False)
     rnd = random.Random(1)
     vals = [0, 1, -1, 2, 3, 0x7FFFFFFF, -0x80000000, 0x438000, -0x2800]
     pairs = [(n, d) for n in vals for d in vals]
@@ -194,7 +217,7 @@ def test_car(dump):
         ctypes.memmove(ctypes.addressof(m) + 0x5DD34, (0xE28CC044).to_bytes(4, "little"), 4)
     f = c.fn("car_update", 3)
     collide = c.fn("car_collide", 0)
-    keys = (ctypes.c_uint8 * 256).in_dll(c.lib, "key_state")
+    keys = c.keys
     rnd = random.Random(4)
     pool = [0x71, 0x73, 0x72, 0x14, 0x79, 0x19, 0x29, 0x39, 0x6A, 0x77, 0x1C, 0x1E, 0x1D, 0x56, 0x45, 0x46, 0x25]
     for frame in range(400):
@@ -446,8 +469,8 @@ def test_start(game):
     """Race start (&6FCD0-&6FFBC) from the game files in the directory GAME,
     loaded by load_race, then 30 frames of the race loop."""
     c = C(b"")
-    c.lib.load_race.argtypes = [ctypes.c_char_p] + [ctypes.c_int] * 3
-    if c.lib.load_race(game.encode(), 1, 1, 1) != 0:
+    c.lib.load_race.argtypes = [ctypes.c_void_p, ctypes.c_char_p] + [ctypes.c_int] * 3
+    if c.lib.load_race(c.g, game.encode(), 1, 1, 1) != 0:
         return False
     arm = Machine(bytes(c.mem))
     c.fn("race_start", 0)()
@@ -469,8 +492,8 @@ def test_map(game):
     rnd = random.Random(7)
     for track in range(1, 5):
         c = C(b"")
-        c.lib.load_race.argtypes = [ctypes.c_char_p] + [ctypes.c_int] * 3
-        if c.lib.load_race(game.encode(), 1, 1, track) != 0:
+        c.lib.load_race.argtypes = [ctypes.c_void_p, ctypes.c_char_p] + [ctypes.c_int] * 3
+        if c.lib.load_race(c.g, game.encode(), 1, 1, track) != 0:
             return False
         arm = Machine(bytes(c.mem))
         win = SCREEN + 160 * 78 + 16
@@ -495,8 +518,8 @@ def test_browse(game):
     after the grid, then pn% (&6EEC8) from the camera car at random angles,
     distances and cars (w%!56, !60, !100, !104 and !240)."""
     c = C(b"")
-    c.lib.load_race.argtypes = [ctypes.c_char_p] + [ctypes.c_int] * 3
-    if c.lib.load_race(game.encode(), 1, 1, 1) != 0:
+    c.lib.load_race.argtypes = [ctypes.c_void_p, ctypes.c_char_p] + [ctypes.c_int] * 3
+    if c.lib.load_race(c.g, game.encode(), 1, 1, 1) != 0:
         return False
     arm = Machine(bytes(c.mem))
     view = c.fn("race_view", 1)
@@ -540,10 +563,10 @@ def test_tracks(game):
     track, loaded from the game files in the directory GAME."""
     rnd = random.Random(4)
     c = C(b"")
-    c.lib.load_race.argtypes = [ctypes.c_char_p] + [ctypes.c_int] * 3
+    c.lib.load_race.argtypes = [ctypes.c_void_p, ctypes.c_char_p] + [ctypes.c_int] * 3
     f = c.fn("world_probe", 3)
     for lt in TRACKS:
-        if c.lib.load_race(game.encode(), 1, int(lt[0]), int(lt[1])) != 0:
+        if c.lib.load_race(c.g, game.encode(), 1, int(lt[0]), int(lt[1])) != 0:
             return False
         arm = Machine(bytes(c.mem))
         w = arm.word
@@ -654,12 +677,13 @@ def test_music(game, tunes=(0, 1, 2, 3), ticks=3000):
     four voices (&558) after each, against music_tick and music_fill. Tune 0
     runs past its end (20480 ticks) to the loop."""
     lib = ctypes.CDLL("build/libsr.so")
-    lib.snd_load(game.encode())
-    lib.music_load.argtypes = [ctypes.c_char_p, ctypes.c_int]
+    g = new_state(lib)
+    lib.snd_load(g, game.encode())
+    lib.music_load.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
     out = (ctypes.c_uint8 * 208)()
     ok = True
     for tune in tunes:
-        if lib.music_load(game.encode(), tune) != 0:
+        if lib.music_load(g, game.encode(), tune) != 0:
             return False
         arm = ExSound(game)
         song = open("%s/Music/Type%d,c75" % (game, tune), "rb").read()
@@ -681,10 +705,10 @@ def test_music(game, tunes=(0, 1, 2, 3), ticks=3000):
         bad = 0
         for t in range(ticks if tune else max(ticks, 21000)):
             arm.run(MOD + 0x13D8)
-            lib.music_tick()
+            lib.music_tick(g)
             for v in range(4):
                 arm.run(MOD + 0x558, {7: v, 9: 0, 10: 0x3F0100 + 208, 11: 1, 12: 0x3F0100})
-                lib.music_fill(v, out, 208)
+                lib.music_fill(g, v, out, 208)
                 if arm.read(0x3F0100, 208) != bytes(out):
                     if bad < 3:
                         print("music: tune %d tick %d voice %d differs" % (tune, t, v))
@@ -761,7 +785,7 @@ def test_fuzz(game, calls=12):
 
     lib = ctypes.CDLL("build/libsr.so")
     t = Intro()
-    if lib.intro_init(ctypes.byref(t), game.encode()) != 0:
+    if lib.intro_init(new_state(lib), ctypes.byref(t), game.encode()) != 0:
         return False
     code, lab = fuzzy_code(0x8000)
     uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)

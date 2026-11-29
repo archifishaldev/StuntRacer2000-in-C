@@ -12,9 +12,9 @@ build/test_unpack: tests/test_unpack.c src/unpack.c src/unpack.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -o $@ tests/test_unpack.c src/unpack.c
 
-build/test_sound: tests/test_sound.c src/sound.c src/music.c src/sound.h src/music.h
+build/test_sound: tests/test_sound.c src/sound.c src/music.c src/mem.c src/*.h
 	@mkdir -p build
-	$(CC) $(CFLAGS) -o $@ tests/test_sound.c src/music.c -lm
+	$(CC) $(CFLAGS) -o $@ tests/test_sound.c src/music.c src/mem.c -lm
 
 build/test_game: tests/test_game.c src/game.c src/fixmath.c src/load.c src/unpack.c src/mem.c src/*.h
 	@mkdir -p build

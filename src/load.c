@@ -89,9 +89,12 @@ static uint32_t unpack_file(const char *dir,
   return size;
 }
 
-static int load_file(const char *dir, const char *name, uint32_t at)
+static int load_file(struct sr  *g,
+                     const char *dir,
+                     const char *name,
+                     uint32_t    at)
 {
-  return unpack_file(dir, name, arc_mem + at, ARC_MEM_SIZE - at) != 0 ? 0 : -1;
+  return unpack_file(dir, name, g->mem + at, ARC_MEM_SIZE - at) != 0 ? 0 : -1;
 }
 
 int load_names(const char *dir, uint8_t *out, uint32_t size)
@@ -108,35 +111,39 @@ int load_unpacked(const char *dir,
 }
 
 /* PROCob: a name in the font's code (ASCII - 32), its length in byte 15. */
-void load_name(uint32_t at, const char *s)
+void load_name(struct sr *g, uint32_t at, const char *s)
 {
   size_t n;
   size_t i;
 
   n = strlen(s) < 15 ? strlen(s) : 15;
   for (i = 0; i < 15; i++)
-    wr8(at + (uint32_t)i, i < n ? (uint8_t)(s[i] - 32) : 0);
-  wr8(at + 15, (uint8_t)n);
+    wr8(g, at + (uint32_t)i, i < n ? (uint8_t)(s[i] - 32) : 0);
+  wr8(g, at + 15, (uint8_t)n);
 }
 
-void load_cars(void)
+void load_cars(struct sr *g)
 {
   uint32_t j;
 
   for (j = 0; j < 24; j += 4)
   {
-    wr32(0x6FB54 + j, rd32(0x7BD14 + j));
-    wr32(0x6FB6C + j, rd32(0x7BD2C + j));
-    wr32(0x6FB84 + j, rd32(0x7BD5C + j));
-    wr32(0x6FB9C + j, rd32(0x7BD44 + j));
-    wr32(0x6FBB4 + j, rd32(0x7BD74 + j));
-    wr32(0x6FBCC + j, rd32(0x7BD8C + j));
-    wr32(0x6FBE4 + j, rd32(0x7BDA4 + j));
-    wr32(0x6FBFC + j, rd32(0x7BDBC + j));
+    wr32(g, 0x6FB54 + j, rd32(g, 0x7BD14 + j));
+    wr32(g, 0x6FB6C + j, rd32(g, 0x7BD2C + j));
+    wr32(g, 0x6FB84 + j, rd32(g, 0x7BD5C + j));
+    wr32(g, 0x6FB9C + j, rd32(g, 0x7BD44 + j));
+    wr32(g, 0x6FBB4 + j, rd32(g, 0x7BD74 + j));
+    wr32(g, 0x6FBCC + j, rd32(g, 0x7BD8C + j));
+    wr32(g, 0x6FBE4 + j, rd32(g, 0x7BDA4 + j));
+    wr32(g, 0x6FBFC + j, rd32(g, 0x7BDBC + j));
   }
 }
 
-int load_race(const char *dir, int series, int league, int track)
+int load_race(struct sr  *g,
+              const char *dir,
+              int         series,
+              int         league,
+              int         track)
 {
   char     file[64];
   size_t   i;
@@ -144,38 +151,38 @@ int load_race(const char *dir, int series, int league, int track)
   char     driver[16];
   uint32_t j;
 
-  memset(arc_mem, 0, ARC_MEM_SIZE);
+  memset(g->mem, 0, ARC_MEM_SIZE);
   for (i = 0; i < sizeof code / sizeof code[0]; i++)
-    if (load_file(dir, code[i].name, code[i].at) != 0)
+    if (load_file(g, dir, code[i].name, code[i].at) != 0)
       return -1;
   snprintf(file, sizeof file, "Tracks-S%d/Track%d%d", series, league, track);
-  if (load_file(dir, file, 0x5444C) != 0)
+  if (load_file(g, dir, file, 0x5444C) != 0)
     return -1;
   snprintf(file, sizeof file, "Tracks-S%d/Rec%d%d", series, league, track);
-  if (league != 9 && load_file(dir, file, 0x75CCC) != 0)  /* Killer's have none */
+  if (league != 9 && load_file(g, dir, file, 0x75CCC) != 0)  /* Killer's have none */
     return -1;
 
   /* FNi: the track's settings from its trailer */
-  wr32(0x249B0, rd32(TRAILER));   /* objects before the cars' */
-  wr32(0x710EC, rd32(TRAILER + 8)); /* animation speed */
-  wr32(0x6FCA0, rd8(TRAILER + 12));
-  wr32(0x70260, rd8(TRAILER + 13));
-  wr32(0x5ACC4, rd8(TRAILER + 4));  /* PROCq: !Ca% = ?Ma% */
+  wr32(g, 0x249B0, rd32(g, TRAILER));   /* objects before the cars' */
+  wr32(g, 0x710EC, rd32(g, TRAILER + 8)); /* animation speed */
+  wr32(g, 0x6FCA0, rd8(g, TRAILER + 12));
+  wr32(g, 0x70260, rd8(g, TRAILER + 13));
+  wr32(g, 0x5ACC4, rd8(g, TRAILER + 4));  /* PROCq: !Ca% = ?Ma% */
   for (j = 0; j < 20; j += 4)   /* the checkpoint order */
-    wr32(0x6FB34 + j, rd32(TRAILER + 64 + j));
-  load_cars();
+    wr32(g, 0x6FB34 + j, rd32(g, TRAILER + 64 + j));
+  load_cars(g);
   for (i = 0; i < sizeof setting / sizeof setting[0]; i++)
-    wr32(setting[i][0], (int32_t)setting[i][1]);
+    wr32(g, setting[i][0], (int32_t)setting[i][1]);
   /* PROC`a: the computer cars follow their recordings, the player does not */
   for (s = 0; s < 6; s++)
-    wr32(0x75024 + s * 4, s != 4);
+    wr32(g, 0x75024 + s * 4, s != 4);
   /* ponytail: PROCA takes the drivers from the league tables (FNe);
    * numbered names until the front end exists.
    */
   for (s = 0; s < 6; s++)
   {
     snprintf(driver, sizeof driver, s == 4 ? "PLAYER" : "DRIVER %u", (unsigned)s + 1);
-    load_name(0x70B88 + s * 16, driver);
+    load_name(g, 0x70B88 + s * 16, driver);
   }
   return 0;
 }

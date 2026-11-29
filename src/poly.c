@@ -51,9 +51,9 @@ static int32_t lerp_back(int32_t x0, int32_t x1, int32_t t)
   return x1 - asr(m, 13);
 }
 
-static void put_nibble(uint32_t row, int32_t x, int nib)
+static void put_nibble(struct sr *g, uint32_t row, int32_t x, int nib)
 {
-  uint8_t *p = screen_at(row + (uint32_t)asr(x, 1));
+  uint8_t *p = screen_at(g, row + (uint32_t)asr(x, 1));
 
   if (x & 1)
     *p = (uint8_t)((*p & 0x0F) | nib << 4);
@@ -65,11 +65,12 @@ static void put_nibble(uint32_t row, int32_t x, int nib)
  * take pat. A lone odd first pixel or even last pixel comes from edge instead:
  * its low nibble for the first, its high nibble for the last.
  */
-static void poly_span(uint32_t row,
-                      int32_t  x,
-                      int32_t  width,
-                      int      pat,
-                      int      edge)
+static void poly_span(struct sr *g,
+                      uint32_t   row,
+                      int32_t    x,
+                      int32_t    width,
+                      int        pat,
+                      int        edge)
 {
   int32_t end;
   int32_t i;
@@ -80,25 +81,29 @@ static void poly_span(uint32_t row,
   for (i = x; i <= end; i++)
   {
     if (i == x && (i & 1))
-      put_nibble(row, i, edge & 0xF);
+      put_nibble(g, row, i, edge & 0xF);
     else if (i == end && !(i & 1))
-      put_nibble(row, i, edge >> 4);
+      put_nibble(g, row, i, edge >> 4);
     else
-      put_nibble(row, i, i & 1 ? pat >> 4 : pat & 0xF);
+      put_nibble(g, row, i, i & 1 ? pat >> 4 : pat & 0xF);
   }
 }
 
-void poly_window(uint32_t screen, int32_t w, int32_t h)
+void poly_window(struct sr *g, uint32_t screen, int32_t w, int32_t h)
 {
-  wr32(P_SCREEN, (int32_t)screen);
-  wr32(P_W, w);
-  wr32(P_H, h);
+  wr32(g, P_SCREEN, (int32_t)screen);
+  wr32(g, P_W, w);
+  wr32(g, P_H, h);
 }
 
 /* &D1A0: edge from (x0, y0) to (x1, y1), all inside the window. Upward edges
  * fill the left column, downward ones the right column.
  */
-static void edge(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+static void edge(struct sr *g,
+                 int32_t    x0,
+                 int32_t    y0,
+                 int32_t    x1,
+                 int32_t    y1)
 {
   int32_t  dy;
   int32_t  step;
@@ -114,7 +119,7 @@ static void edge(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
     a = EDGE_L + (uint32_t)y0 * 8;
     for (n = dy; ; n--)
     {
-      wr32(a, asr(x, 13));
+      wr32(g, a, asr(x, 13));
       if (n == 0)
         break;
       a -= 8;
@@ -126,7 +131,7 @@ static void edge(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
     a = EDGE_R + (uint32_t)y0 * 8;
     for (n = -dy; ; n--)
     {
-      wr32(a, asr(x, 13));
+      wr32(g, a, asr(x, 13));
       if (n == 0)
         break;
       a += 8;
@@ -136,18 +141,19 @@ static void edge(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
   else
   {
     a = EDGE_L + (uint32_t)y0 * 8;
-    wr32(a, x0 < x1 ? x0 : x1);
-    wr32(a + 4, x0 < x1 ? x1 : x0);
+    wr32(g, a, x0 < x1 ? x0 : x1);
+    wr32(g, a + 4, x0 < x1 ? x1 : x0);
   }
 }
 
 /* &CF80: as edge(), clipped to rows 0..h and with x clamped to 0..w. */
-static void edge_clip(int32_t x0,
-                      int32_t y0,
-                      int32_t x1,
-                      int32_t y1,
-                      int32_t w,
-                      int32_t h)
+static void edge_clip(struct sr *g,
+                      int32_t    x0,
+                      int32_t    y0,
+                      int32_t    x1,
+                      int32_t    y1,
+                      int32_t    w,
+                      int32_t    h)
 {
   int32_t  dy;
   int32_t  step;
@@ -174,7 +180,7 @@ static void edge_clip(int32_t x0,
     lo = y1 < 0 ? 0 : y1;
     for (n = y0 - lo; ; n--)
     {
-      wr32(a, clamp(asr(x, 13), w));
+      wr32(g, a, clamp(asr(x, 13), w));
       if (n == 0)
         break;
       a -= 8;
@@ -196,7 +202,7 @@ static void edge_clip(int32_t x0,
     hi = y1 > h ? h : y1;
     for (n = hi - y0; ; n--)
     {
-      wr32(a, clamp(asr(x, 13), w));
+      wr32(g, a, clamp(asr(x, 13), w));
       if (n == 0)
         break;
       x -= step;
@@ -214,19 +220,20 @@ static void edge_clip(int32_t x0,
       x0 = x1;
       x1 = x;
     }
-    wr32(a, clamp(x0, w));
-    wr32(a + 4, clamp(x1, w));
+    wr32(g, a, clamp(x0, w));
+    wr32(g, a + 4, clamp(x1, w));
   }
 }
 
 /* &D160 / &CF40: a line edge always runs upwards, one row at least. */
-static void line_edge(int32_t x0,
-                      int32_t y0,
-                      int32_t x1,
-                      int32_t y1,
-                      int     clip,
-                      int32_t w,
-                      int32_t h)
+static void line_edge(struct sr *g,
+                      int32_t    x0,
+                      int32_t    y0,
+                      int32_t    x1,
+                      int32_t    y1,
+                      int        clip,
+                      int32_t    w,
+                      int32_t    h)
 {
   int32_t t;
 
@@ -244,13 +251,13 @@ static void line_edge(int32_t x0,
     y0++;
   }
   if (clip)
-    edge_clip(x0, y0, x1, y1, w, h);
+    edge_clip(g, x0, y0, x1, y1, w, h);
   else
-    edge(x0, y0, x1, y1);
+    edge(g, x0, y0, x1, y1);
 }
 
 /* &CA80: fill rows top..bottom between the two edge columns. */
-static void fill(void)
+static void fill(struct sr *g)
 {
   int32_t  top;
   int32_t  rows;
@@ -261,15 +268,15 @@ static void fill(void)
   int32_t  r;
   int32_t  t;
 
-  pat = rd8(P_COLOUR);
-  top = rd32(P_TOP);
-  rows = rd32(P_BOTTOM) - top;
+  pat = rd8(g, P_COLOUR);
+  top = rd32(g, P_TOP);
+  rows = rd32(g, P_BOTTOM) - top;
   a = EDGE_L + (uint32_t)top * 8;
-  row = (uint32_t)rd32(P_SCREEN) + (uint32_t)top * ROW;
+  row = (uint32_t)rd32(g, P_SCREEN) + (uint32_t)top * ROW;
   for (;;)
   {
-    l = rd32(a);
-    r = rd32(a + 4);
+    l = rd32(g, a);
+    r = rd32(g, a + 4);
     a += 8;
     if (l > r)
     {
@@ -277,7 +284,7 @@ static void fill(void)
       l = r;
       r = t;
     }
-    poly_span(row, l, r - l, pat, (pat >> 4 | pat << 4) & 0xFF);
+    poly_span(g, row, l, r - l, pat, (pat >> 4 | pat << 4) & 0xFF);
     if (--rows < 0)
       break;
     pat = (pat >> 4 | pat << 4) & 0xFF;
@@ -286,7 +293,7 @@ static void fill(void)
 }
 
 /* &CDB0: a line fills from each row's x to the next row's, solid colour. */
-static void fill_line(void)
+static void fill_line(struct sr *g)
 {
   int32_t  top;
   int32_t  rows;
@@ -297,15 +304,15 @@ static void fill_line(void)
   int32_t  r;
   int32_t  t;
 
-  pat = rd8(P_COLOUR);
-  top = rd32(P_TOP);
-  rows = rd32(P_BOTTOM) - top - 1;
+  pat = rd8(g, P_COLOUR);
+  top = rd32(g, P_TOP);
+  rows = rd32(g, P_BOTTOM) - top - 1;
   a = EDGE_L + (uint32_t)top * 8;
-  row = (uint32_t)rd32(P_SCREEN) + (uint32_t)top * ROW;
+  row = (uint32_t)rd32(g, P_SCREEN) + (uint32_t)top * ROW;
   for (;;)
   {
-    l = rd32(a);
-    r = rd32(a + 8);
+    l = rd32(g, a);
+    r = rd32(g, a + 8);
     a += 8;
     if (l > r)
     {
@@ -314,16 +321,16 @@ static void fill_line(void)
       r = t;
     }
     if (r - l - 1 < 1)
-      *screen_at(row + (uint32_t)asr(l, 1)) = (uint8_t)pat;
+      *screen_at(g, row + (uint32_t)asr(l, 1)) = (uint8_t)pat;
     else
-      poly_span(row, l, r - l - 1, pat, pat);
+      poly_span(g, row, l, r - l - 1, pat, pat);
     if (--rows < 0)
       break;
     row += ROW;
   }
 }
 
-void poly_draw(uint32_t pts, int32_t colour, int32_t n)
+void poly_draw(struct sr *g, uint32_t pts, int32_t colour, int32_t n)
 {
   int32_t  w;
   int32_t  h;
@@ -338,19 +345,19 @@ void poly_draw(uint32_t pts, int32_t colour, int32_t n)
   int      inside;
   uint32_t p;
 
-  w = rd32(P_W);
-  h = rd32(P_H);
+  w = rd32(g, P_W);
+  h = rd32(g, P_H);
   for (i = 0; i < (n > 4 ? 16 : 8); i++)
-    wr32(pts + (uint32_t)i * 4, rd32(pts + (uint32_t)i * 4) + asr(i & 1 ? h : w, 1));
+    wr32(g, pts + (uint32_t)i * 4, rd32(g, pts + (uint32_t)i * 4) + asr(i & 1 ? h : w, 1));
 
   /* Bounding box. Counts outside 2..8 fall through all eight points. */
   cnt = n >= 2 && n <= 8 ? n : 8;
-  top = bottom = rd32(pts + 4);
-  left = right = rd32(pts);
+  top = bottom = rd32(g, pts + 4);
+  left = right = rd32(g, pts);
   for (i = 1; i < cnt; i++)
   {
-    x = rd32(pts + (uint32_t)i * 8);
-    y = rd32(pts + (uint32_t)i * 8 + 4);
+    x = rd32(g, pts + (uint32_t)i * 8);
+    y = rd32(g, pts + (uint32_t)i * 8 + 4);
     if (y < top)
       top = y;
     if (y > bottom)
@@ -363,26 +370,26 @@ void poly_draw(uint32_t pts, int32_t colour, int32_t n)
   if (bottom < 0 || right < 0 || top > h || left > w)
     return;
 
-  wr32(pts + (uint32_t)n * 8, rd32(pts));
-  wr32(pts + (uint32_t)n * 8 + 4, rd32(pts + 4));
+  wr32(g, pts + (uint32_t)n * 8, rd32(g, pts));
+  wr32(g, pts + (uint32_t)n * 8 + 4, rd32(g, pts + 4));
   inside = top >= 0 && bottom <= h && left >= 0 && right <= w;
   if (!inside)
   {
     top = top < 0 ? 0 : top;
     bottom = bottom > h ? h : bottom;
   }
-  wr32(P_TOP, top);
-  wr32(P_BOTTOM, bottom);
+  wr32(g, P_TOP, top);
+  wr32(g, P_BOTTOM, bottom);
   if (inside || n == 2)
-    wr32(P_COLOUR, colour);
+    wr32(g, P_COLOUR, colour);
   else
-    wr8(P_COLOUR, (uint8_t)colour);
-  wr32(P_PTS, (int32_t)pts);
+    wr8(g, P_COLOUR, (uint8_t)colour);
+  wr32(g, P_PTS, (int32_t)pts);
 
   if (n == 2)
   {
-    line_edge(rd32(pts), rd32(pts + 4), rd32(pts + 8), rd32(pts + 12), !inside, w, h);
-    fill_line();
+    line_edge(g, rd32(g, pts), rd32(g, pts + 4), rd32(g, pts + 8), rd32(g, pts + 12), !inside, w, h);
+    fill_line(g);
     return;
   }
   cnt = n >= 3 && n <= 7 ? n : 8;
@@ -390,35 +397,36 @@ void poly_draw(uint32_t pts, int32_t colour, int32_t n)
   {
     p = pts + (uint32_t)i * 8;
     if (inside)
-      edge(rd32(p), rd32(p + 4), rd32(p + 8), rd32(p + 12));
+      edge(g, rd32(g, p), rd32(g, p + 4), rd32(g, p + 8), rd32(g, p + 12));
     else
-      edge_clip(rd32(p), rd32(p + 4), rd32(p + 8), rd32(p + 12), w, h);
+      edge_clip(g, rd32(g, p), rd32(g, p + 4), rd32(g, p + 8), rd32(g, p + 12), w, h);
   }
-  fill();
+  fill(g);
 }
 
-void poly_plot(int32_t x, int32_t y, int32_t colour)
+void poly_plot(struct sr *g, int32_t x, int32_t y, int32_t colour)
 {
   int32_t w;
   int32_t h;
 
-  w = rd32(P_W);
-  h = rd32(P_H);
+  w = rd32(g, P_W);
+  h = rd32(g, P_H);
   x += asr(w, 1);
   y += asr(h, 1);
   if (x < 0 || y < 0 || x >= w || y >= h)
     return;
-  *screen_at((uint32_t)rd32(P_SCREEN) + (uint32_t)y * ROW + (uint32_t)asr(x, 1)) = (uint8_t)colour;
+  *screen_at(g, (uint32_t)rd32(g, P_SCREEN) + (uint32_t)y * ROW + (uint32_t)asr(x, 1)) = (uint8_t)colour;
 }
 
 /* &C4C4: filled ellipse at x, y with half-height ry and half-width rx. Each
  * row's half-width comes from the quarter-circle table at &C048.
  */
-void poly_ellipse(int32_t x,
-                  int32_t y,
-                  int32_t ry,
-                  int32_t rx,
-                  int32_t colour)
+void poly_ellipse(struct sr *g,
+                  int32_t    x,
+                  int32_t    y,
+                  int32_t    ry,
+                  int32_t    rx,
+                  int32_t    colour)
 {
   int32_t w;
   int32_t h;
@@ -432,38 +440,38 @@ void poly_ellipse(int32_t x,
   int32_t r;
   int32_t row;
 
-  w = rd32(P_W);
-  h = rd32(P_H);
+  w = rd32(g, P_W);
+  h = rd32(g, P_H);
   x += asr(w, 1);
   y += asr(h, 1);
   bottom = y + ry;
   if (bottom < 0 || x + rx < 0 || x - rx > w)
     return;
-  wr8(P_COLOUR, (uint8_t)colour);
+  wr8(g, P_COLOUR, (uint8_t)colour);
   top = y - ry;
   if (top > h || ry <= 0)
     return;
-  wr32(P_TOP, top < 0 ? 0 : top);
-  wr32(P_BOTTOM, bottom > h ? h : bottom);
+  wr32(g, P_TOP, top < 0 ? 0 : top);
+  wr32(g, P_BOTTOM, bottom > h ? h : bottom);
   sx = arc_div(shl(rx, 10), 0x100);
   step = arc_div(0x40000, ry);
   for (i = 0; i <= ry; i++)
   {
-    dx = asr((int32_t)((uint32_t)rd32(0xC048u + (uint32_t)asr((int32_t)((uint32_t)i * (uint32_t)step), 10) * 4) * (uint32_t)sx), 10);
+    dx = asr((int32_t)((uint32_t)rd32(g, 0xC048u + (uint32_t)asr((int32_t)((uint32_t)i * (uint32_t)step), 10) * 4) * (uint32_t)sx), 10);
     l = clamp(x - dx, w);
     r = clamp(x + dx, w);
     row = y + i;
     if (row >= 0 && row <= h)
     {
-      wr32(EDGE_L + (uint32_t)row * 8, l);
-      wr32(EDGE_R + (uint32_t)row * 8, r);
+      wr32(g, EDGE_L + (uint32_t)row * 8, l);
+      wr32(g, EDGE_R + (uint32_t)row * 8, r);
     }
     row = y - i;
     if (row >= 0 && row <= h)
     {
-      wr32(EDGE_L + (uint32_t)row * 8, l);
-      wr32(EDGE_R + (uint32_t)row * 8, r);
+      wr32(g, EDGE_L + (uint32_t)row * 8, l);
+      wr32(g, EDGE_R + (uint32_t)row * 8, r);
     }
   }
-  fill();
+  fill(g);
 }
