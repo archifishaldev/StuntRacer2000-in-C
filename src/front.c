@@ -265,6 +265,11 @@ int front_picture(const struct front *f)
 	return r->crashed ? 4 : 3;
 }
 
+int front_main(const struct front *f)
+{
+	return f->screen == MAIN;
+}
+
 void front_results(struct front *f)
 {
 	go(f, RESULTS);

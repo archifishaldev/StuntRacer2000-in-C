@@ -58,6 +58,9 @@ void front_init(struct front *f, int have_driver);
  */
 int front_key(struct front *f, int key);
 
+/* The main menu is showing. */
+int front_main(const struct front *f);
+
 /* After a session: the results (from game_finish). */
 void front_results(struct front *f);
 

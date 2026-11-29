@@ -183,6 +183,17 @@ static void video(int32_t state, int32_t look)
 		wr32(0x75024 + s * 4, rd8(0x7BCCC + s));
 }
 
+void game_attract(void)
+{
+	/* PROCmb: PROCq as for the instant replay but state 11, the view on
+	 * player 1 unless two shared the screen
+	 */
+	game_replay();
+	wr32(0x6FC8C, 11);			/* !Lk% */
+	if (rd32(0x7BDE8) == 1)
+		wr32(0x6FC14, rd32(0x7BDE0));	/* !Gd% = !jd% */
+}
+
 void game_demo(void)
 {
 	uint32_t s;

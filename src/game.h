@@ -57,6 +57,11 @@ void game_replay(void);
  */
 void game_demo(void);
 
+/* PROCmb, the menus' attract mode: set up the last session's replay with
+ * state 11; call race_start next.
+ */
+void game_attract(void);
+
 /* A video: the recordings and their header, &75CCC to &7BE34 (ih% to uh%),
  * the format of the original's Recorder files.
  */

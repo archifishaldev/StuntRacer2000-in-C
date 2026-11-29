@@ -425,6 +425,36 @@ static void video_path(char *out, size_t size, const char *name)
 	snprintf(out, size, "%sRecorder.%s", pref_dir, name);
 }
 
+static int32_t attract_frames;
+
+/* PROCmb's loop, after each frame of the attract mode: the next camera
+ * every 32 frames, the replay from the start again at its end. Returns 0
+ * after 2000 frames.
+ */
+static int attract_step(void)
+{
+	uint32_t car;
+	int32_t v;
+	int32_t slot;
+
+	/* every 32 frames the next camera (0, 2 or 3) for player 1, or in
+	 * a two-player replay alternately for player 2
+	 */
+	if ((attract_frames & 31) == 31) {
+		slot = (attract_frames & 32) == 32 || rd32(0x7BDE8) == 1 ? rd32(0x7BDE0) : rd32(0x7BDE4);
+		car = (uint32_t)rd32(0x6ECF0 + (uint32_t)slot * 4);
+		v = (rd32(car + 0x18) + 1) % 4;
+		wr32(car + 0x18, v == 1 ? 2 : v);
+	}
+	attract_frames++;
+	/* at the end of the recording, from the start again */
+	if (rd32(0x75054) == 1 && rd32(0x75058) >= rd32(0x7BDF0)) {
+		race_rewind();
+		wr32(0x75054, 0);
+	}
+	return attract_frames <= 2000;
+}
+
 static int start(SDL_AudioDeviceID dev, const struct front *f)
 {
 	int32_t base;
@@ -487,6 +517,10 @@ int main(int argc, char **argv)
 	const char *bound[BINDINGS];
 	int racing;
 	int replaying;
+	int recorded;
+	int attract;
+	uint32_t idle;
+	struct front quiet;
 	int quit;
 	uint32_t next;
 	SDL_Event ev;
@@ -566,13 +600,25 @@ int main(int argc, char **argv)
 			return 1;
 		racing = 1;
 	}
+	recorded = 0;
+	attract = 0;
 	quit = 0;
 	next = SDL_GetTicks();
+	idle = next;
 	while (!quit) {
 		while (SDL_PollEvent(&ev)) {
 			if (ev.type == SDL_QUIT)
 				quit = 1;
 			add_pad(&ev);
+			if (ev.type == SDL_KEYDOWN || ev.type == SDL_CONTROLLERBUTTONDOWN) {
+				idle = SDL_GetTicks();
+				if (attract) {		/* PROCmb: a key ends it */
+					attract = 0;
+					racing = 0;
+					replaying = 0;
+					continue;
+				}
+			}
 			if (racing)
 				continue;
 			if (f.bind >= 0) {
@@ -597,6 +643,8 @@ int main(int argc, char **argv)
 			else if (act == FRONT_REPLAY || act == FRONT_DEMO || act == FRONT_LOAD_VIDEO) {
 				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);
 				video_path(path, sizeof path, f.file);
+				if (act != FRONT_REPLAY)
+					recorded = 0;	/* kb% = FALSE: the session's recording is gone */
 				if (act == FRONT_REPLAY)
 					game_replay();
 				else if (act == FRONT_LOAD_VIDEO && game_load_video(argv[1], path) != 0) {
@@ -627,6 +675,8 @@ int main(int argc, char **argv)
 			read_keys();
 			SDL_LockAudioDevice(dev);
 			k = race_loop();
+			if (attract && !attract_step())
+				attract = racing = replaying = 0;
 			SDL_UnlockAudioDevice(dev);
 			present(ren, tex, pal, frame == shot_at, NULL, NULL);
 			if (!k) {
@@ -638,6 +688,7 @@ int main(int argc, char **argv)
 					play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 					continue;
 				}
+				recorded = 1;
 				if (f.two)
 					game_finish2(&f.d, &two, &f.r);
 				else
@@ -652,6 +703,23 @@ int main(int argc, char **argv)
 				snprintf(names[i], sizeof names[i], "%s / %s", SDL_GetScancodeName(bind_key[i]),
 					 SDL_GameControllerGetStringForButton(bind_pad[i]));
 				bound[i] = names[i];
+			}
+			/* PROCja after 30 s in the main menu: PROCmb replays the last
+			 * session. ponytail: its two siblings, PROClb's colour cycling and
+			 * PROCnb's picture, are left out.
+			 */
+			if (front_main(&f) && recorded && rd32(0x7BDF0) >= 300 && SDL_GetTicks() - idle > 30000) {
+				idle = SDL_GetTicks();
+				game_attract();
+				attract_frames = 0;
+				quiet = f;
+				quiet.drive_music = f.menu_music;	/* the car sounds keep off the music */
+				if (start(dev, &quiet)) {
+					racing = 1;
+					replaying = 1;
+					attract = 1;
+					continue;
+				}
 			}
 			front_draw(&f, menu, bound);
 			present(ren, tex, pal, frame == shot_at, menu, picture(argv[1], front_picture(&f)));
