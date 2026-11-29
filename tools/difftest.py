@@ -64,13 +64,15 @@ def s32(v):
 def diff_mem(arm, c, label):
     a = arm.read(0, SIZE)
     b = bytes(c.mem)
-    bad = [o for o in range(0, SIZE, 4) if a[o:o + 4] != b[o:o + 4] and o not in SP_SAVES]
+    # whole 4 KB blocks compare at C speed; only a block that differs is searched word by word
+    bad = [o for k in range(0, SIZE, 0x1000) if a[k:k + 0x1000] != b[k:k + 0x1000]
+           for o in range(k, k + 0x1000, 4) if a[o:o + 4] != b[o:o + 4] and o not in SP_SAVES]
     for o in bad[:20]:
         print("%s: &%05X arm=%08X c=%08X" % (label, o, int.from_bytes(a[o:o + 4], "little"),
                                              int.from_bytes(b[o:o + 4], "little")))
     a = arm.read(SCREEN, SCREEN_SIZE)
     b = bytes(c.screen)
-    sbad = [o for o in range(SCREEN_SIZE) if a[o] != b[o]]
+    sbad = [] if a == b else [o for o in range(SCREEN_SIZE) if a[o] != b[o]]
     for o in sbad[:10]:
         print("%s: screen &%X (row %d byte %d) arm=%02X c=%02X" % (label, SCREEN + o, o // 160, o % 160, a[o], b[o]))
     return diff_sound(arm, c, label) and not bad and not sbad
