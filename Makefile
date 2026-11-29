@@ -1,6 +1,8 @@
 CC ?= cc
 CFLAGS ?= -std=c99 -O2 -Wall -Wextra -pedantic
 
+all: build/sr2000 test
+
 test: build/test_unpack build/test_sound build/test_game
 	./build/test_unpack
 	./build/test_sound
@@ -21,7 +23,7 @@ build/test_game: tests/test_game.c src/game.c src/fixmath.c src/load.c src/unpac
 clean:
 	rm -rf build
 
-.PHONY: test clean
+.PHONY: all test clean
 
 LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c src/view.c src/race.c src/hud.c src/unpack.c src/load.c src/sound.c src/music.c src/game.c src/front.c src/intro.c
 
