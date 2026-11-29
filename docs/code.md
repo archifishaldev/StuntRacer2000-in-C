@@ -45,8 +45,11 @@ BASIC starts a race with `!td%=3 : CALL od%`. Here `od%` is `Control` vector 0, 
 | `&5ACCC` | `&5AD88` | Unknown. |
 | `&5ACD4` | `&5AD4C` | Clear the spark slots at `&60098`. |
 
-## Race frame loop (`Control`, `&6F780`–`&6F8FC`)
+## Race frame loop (`Control`, `&6F758`–`&6F8FC`)
 
+The lap logic (`&6F100`) calls `&6F758` once a frame with R0 (stored at `&5ACA8` and `&6F72C`) and R1 (stored at `&6F730`). The return address goes in `[&6F724]`.
+
+0. Call `&24868`. It resets the world object list (`[&24394]` = `[&24398]`, `[&2439C]` = `[&243A0]`, `[&249AC]` = `[&249B0]`) and empties the depth-sort list (`&2313C`). The sort list has no bound. Without this reset it grows by about ten nodes a frame. After roughly 200 nodes it overwrites the literals of `world_probe` at `&23B98`.
 1. For each car slot from 5 down to 0, skip the human players and call `Car_code` update (`&5AC9C`). The car record pointers are in a table at `&6ECF0`.
 2. Update player 1 (`[&6FB0C]`) and player 2 (`[&6FB10]`, `&FF` = none). The player index for the view is `[&6FC14]`.
 3. Call `&5ACC0`.
@@ -95,7 +98,7 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&2313C` / `&23164` / `&25E3C` depth-sorted list | `model_sort_reset`, `sort_insert`, `sort_draw` | `scene` |
 | `&61058`, `&68C44` dashboard sprites | `armlet_call` (interpreted) | `dash` |
 | `&5B120` player view (no engine sound yet) | `view_draw` | `view` |
-| `&6F780` race frame, one player | `race_frame` | `frame` |
+| `&6F77C` race frame, one player | `race_frame` | `frame` |
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.

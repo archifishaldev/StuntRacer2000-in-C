@@ -365,9 +365,9 @@ def test_frame(dump):
     keep_r10(arm)
     skip_sound(arm)
     uc = arm.uc
-    for i in range(8):
+    for i in range(30):
         uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
-        uc.emu_start(0x6F780, 0x6F8D0, count=50_000_000)
+        uc.emu_start(0x6F77C, 0x6F8D0, count=50_000_000)
         frame()
         if not diff_mem(arm, c, "frame %d" % i):
             return False

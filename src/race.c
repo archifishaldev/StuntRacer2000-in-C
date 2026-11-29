@@ -1,7 +1,8 @@
-/* Race frame (Control &6F780-&6F8CC), one-player path. */
+/* Race frame (Control &6F77C-&6F8CC), one-player path. */
 #include "race.h"
 #include "car.h"
 #include "mem.h"
+#include "model.h"
 #include "view.h"
 
 #define R_SLOT 0x6F728u
@@ -37,11 +38,21 @@ static void human(int32_t slot, int32_t view)
 		car_update(car_at(slot), slot == view ? 0 : 1, 0);
 }
 
+/* &24868: forget the objects inserted last frame and empty the depth-sort list. */
+static void world_restart(void)
+{
+	wr32(0x24394, rd32(0x24398));
+	wr32(0x2439C, rd32(0x243A0));
+	wr32(0x249AC, rd32(0x249B0));
+	model_sort_reset();
+}
+
 void race_frame(void)
 {
 	int32_t slot;
 	int32_t view;
 
+	world_restart();
 	wr32(C_COLLIDED, 0);
 	for (slot = 5; slot >= 0; slot--) {
 		wr32(R_SLOT, slot);
