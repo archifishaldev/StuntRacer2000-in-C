@@ -114,6 +114,11 @@ void front_browse(uint8_t *px, const char *name, int slot, int rating, const cha
  */
 void front_entrants(uint8_t *px, const struct driver *d, int league, int track, int player);
 
+/* The browser's Advice (line 13460): PROCMa(FALSE), the loaded track's
+ * advice and information as Track information shows them.
+ */
+void front_advice(uint8_t *px);
+
 /* PROCnb's attract mode: Messages entry 0 (the title) scrolled `up` pixel
  * rows (one each 1/50 s) over the picture, as Zb% (&717D8) draws it with
  * the other bank for background (D% = 40960); the top 8 rows stay clear.

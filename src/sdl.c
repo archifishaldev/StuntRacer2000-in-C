@@ -601,7 +601,7 @@ static int start(SDL_AudioDeviceID dev, const struct front *f)
 enum { FLIGHT = 24 };
 static struct {
 	int on;
-	int info;		/* PROCib's table is showing */
+	int info;		/* 1: PROCib's table is showing, 2: the advice */
 	int slot;		/* J%: the car looked at */
 	int to;			/* sn%: the car the flight goes to */
 	int step;		/* the flight's frame, or -1 */
@@ -905,6 +905,8 @@ int main(int argc, char **argv)
 				}
 				if (k == 'i' || k == 'I')	/* Information: PROCib */
 					browse.info = 1;
+				else if (k == 'a' || k == 'A')	/* Advice for Racers: PROCMa */
+					browse.info = 2;
 				else if (k == KEY_LEFT && browse.slot > 0)
 					browse_fly(browse.slot - 1);
 				else if (k == KEY_RIGHT && browse.slot < 5)
@@ -1023,7 +1025,9 @@ int main(int argc, char **argv)
 				menu[2 * i] = scr[i] & 15;
 				menu[2 * i + 1] = scr[i] >> 4;
 			}
-			if (browse.info)
+			if (browse.info == 2)
+				front_advice(menu);
+			else if (browse.info)
 				front_entrants(menu, &f.d, browse.league, browse.track, browse.player);
 			else if (browse.step < 0)
 				front_browse(menu, game_entrant(&f.d, browse.league, browse.track, browse.slot, browse.player),

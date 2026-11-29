@@ -869,7 +869,7 @@ void front_browse(uint8_t *px, const char *name, int slot, int rating, const cha
 	/* PROCb's buttons, as keys */
 	put(px, 8, 220, WHITE, slot > 0 ? "< Previous" : "");
 	put(px, 264, 220, WHITE, slot < 5 ? "Next >" : "");
-	centre(px, 236, WHITE, "Return: Play  I: Info  Escape: Back");
+	centre(px, 236, WHITE, "Return Play  I Info  A Advice  Escape Back");
 }
 
 void front_entrants(uint8_t *px, const struct driver *d, int league, int track, int player)
@@ -912,6 +912,13 @@ void front_entrants(uint8_t *px, const struct driver *d, int league, int track, 
 		put(px, 192, y, s[i][3] == 1 ? RED : WHITE, line);
 		put(px, 232, y, WHITE, game_entrant(d, league, track, i, player));
 	}
+	centre(px, 236, WHITE, "Return or Escape: back");
+}
+
+void front_advice(uint8_t *px)
+{
+	memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
+	info(px);
 	centre(px, 236, WHITE, "Return or Escape: back");
 }
 
