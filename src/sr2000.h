@@ -40,6 +40,7 @@ struct sr_event
 {
   int type;
   int key;
+  int repeat;  /* SR_PRESS: the key held down, repeating */
 };
 
 /* The host: what to run, and the callbacks, each passed `opaque`. */

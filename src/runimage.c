@@ -32,6 +32,7 @@
 #define BANK 0x5AD78u
 #define NO_TUNE -2
 #define PIC1_MS 5000    /* Intro/Pic1 shows while runimage loads the game */
+#define BORDER 8        /* the frame standing for the border, in pixels */
 
 /* The race palette as VIDC1 words (&BGR, 4 bits a gun), from the kernel's
  * copy at &1388 in an emulator dump.
@@ -335,6 +336,60 @@ static void wipe_run(struct runimage *p, int back)
 static void wipe_away(struct runimage *p)
 {
   wipe_run(p, 0);
+}
+
+/* The screen last shown in a border of colour red, 0 to 255. The port has
+ * no border, so a frame round the screen stands for it.
+ */
+static void border(struct runimage *p, uint32_t red)
+{
+  uint32_t *px;
+  int       x;
+  int       y;
+
+  px = p->lb.dst;
+  memcpy(px, p->px, sizeof p->lb.dst);
+  for (y = 0; y < H; y++)
+    for (x = 0; x < W; x++)
+      if (x < BORDER || x >= W - BORDER || y < BORDER || y >= H - BORDER)
+        px[y * W + x] = 0xFF000000u | red << 16;
+  show(p, px, W, 0);
+}
+
+/* PROCta (lines 1510-1560): Quit turns the border red (VDU 19,0,24) for a
+ * second, and Return or a button pressed again in it confirms; then the
+ * red fades to black over 16 vsyncs. Otherwise the border goes back. 1 to
+ * quit (or the window closed).
+ */
+static int confirm(struct runimage *p)
+{
+  struct sr_event ev;
+  uint32_t        start;
+  int             yes;
+  int             t;
+
+  border(p, 255);
+  start = ticks(p);
+  yes = 0;
+  while (!yes && ticks(p) - start <= 1000)
+  {
+    while (p->h->event(p->h->opaque, &ev))
+      if (ev.type == SR_QUIT || (ev.type == SR_PRESS && ev.key == KEY_OK && !ev.repeat))
+        yes = 1;
+    delay(p, 20);
+  }
+  if (!yes)
+  {
+    show(p, p->px, W, 0);
+    return 0;
+  }
+  for (t = 15; t >= 0; t--)
+  {
+    border(p, (uint32_t)t * 16);
+    delay(p, 20);
+  }
+  memcpy(p->px, p->lb.dst, sizeof p->px);
+  return 1;
 }
 
 /* The race screen, or the front end's screen `menu` over the picture `pic`
@@ -1103,8 +1158,9 @@ static int run(struct runimage *p)
         click(p, "Start", -13, 16640);
       if (!was_main && front_main(f))  /* PROCha's first drawing, tb% (line 820) */
         click(p, "Finished", -15, 5376);
-      if (act == FRONT_QUIT)
+      if (act == FRONT_QUIT && confirm(p))    /* PROCta (line 1620): the menu wiped away */
       {
+        wipe_away(p);
         quit = 1;
       }
       else if (act == FRONT_SAVE)

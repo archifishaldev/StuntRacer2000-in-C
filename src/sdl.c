@@ -323,6 +323,7 @@ static int event(void *opaque, struct sr_event *e)
   {
     add_pad(p, &ev);
     e->key = menu_key(&ev);
+    e->repeat = ev.type == SDL_EVENT_KEY_DOWN && ev.key.repeat;
     if (ev.type == SDL_EVENT_QUIT)
     {
       e->type = SR_QUIT;
