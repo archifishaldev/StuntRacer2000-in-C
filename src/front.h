@@ -35,6 +35,8 @@ struct front {
 	int two;		/* a two-player session */
 	int killer;		/* Killer's track, 1 or 2 (0: off) */
 	int32_t lives;		/* Killer's lives, 1-99 */
+	int32_t practice_league;	/* O%: practice's league, up to the driver's and 4 */
+	int32_t practice_track;		/* `a%: practice's track, 1-4 */
 	int bind;		/* the binding being redefined, or -1 */
 	struct result r;
 	const char *note;	/* a message under the menu */

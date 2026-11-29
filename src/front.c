@@ -21,9 +21,11 @@ const char *const front_control[CONTROLS] = {
 static const char *const main_row[] = {
 	"Practice", "Qualify", "Race", "Two players", "Garage", "Series table", "Gear ratios", "Controls", "Driver", "New driver", "Load video", "Options", "Quit"
 };
-static const char *const practice_row[] = { "Practice alone", "With the other cars", "Demonstration", "Back" };
+static const char *const practice_row[] = {
+	"Practice alone", "With the other cars", "Demonstration", "League", "Track", "Back"
+};
 static const char *const two_row[] = {
-	"Head to head", "With the other cars", "Killer track 1", "Killer track 2", "Killer lives", "Back"
+	"Head to head", "With the other cars", "Killer track 1", "Killer track 2", "Killer lives", "League", "Track", "Back"
 };
 static const char *const garage_row[GARAGE_ITEMS] = {
 	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
@@ -41,7 +43,7 @@ static int rows(const struct front *f, int screen)
 	case MAIN:
 		return 13;
 	case PRACTICE:
-		return f->two ? 6 : 4;
+		return f->two ? 8 : 6;
 	case GARAGE:
 		return GARAGE_ITEMS + 1;
 	case GEARS:
@@ -66,6 +68,8 @@ void front_init(struct front *f, int have_driver)
 {
 	f->bind = -1;
 	f->lives = 3;
+	f->practice_league = 1;
+	f->practice_track = 1;
 	f->have = have_driver;
 	f->name[0] = '\0';
 	f->menu_music = 1;
@@ -105,11 +109,21 @@ static int file_screen(struct front *f, int saving, int drivers)
 
 static int pick_main(struct front *f)
 {
+	int32_t top;
+
 	switch (f->row) {
 	case 0:
 	case 3:
 		f->two = f->row == 3;
 		go(f, PRACTICE);
+		/* PROCna: a league reached by the driver (and in two, by both) */
+		top = f->d.league;
+		if (f->two && f->other.league < top)
+			top = f->other.league;
+		if (top < f->practice_league) {
+			f->practice_league = top;
+			f->practice_track = 1;
+		}
 		return FRONT_MENU;
 	case 1:
 	case 2:
@@ -192,6 +206,7 @@ int front_key(struct front *f, int key)
 {
 	int n;
 	int dir;
+	int32_t top;
 
 	if (f->screen == NAME)
 		return name_key(f, key);
@@ -234,13 +249,29 @@ int front_key(struct front *f, int key)
 			f->lives = f->lives < 1 ? 1 : f->lives > 99 ? 99 : f->lives;
 			return FRONT_MENU;
 		}
+		n -= 3;		/* the League row */
+		if (f->row == n) {	/* PROCKa: 1 to the driver's league, at most 4 */
+			top = f->d.league;
+			if (f->two && f->other.league < top)
+				top = f->other.league;
+			f->practice_league += dir;
+			if (f->practice_league < 1)
+				f->practice_league = top < 4 ? top : 4;
+			if (f->practice_league > top || f->practice_league > 4)
+				f->practice_league = 1;
+			return FRONT_MENU;
+		}
+		if (f->row == n + 1) {	/* PROCJa: 1 to 4 */
+			f->practice_track = (f->practice_track + dir + 3) % 4 + 1;
+			return FRONT_MENU;
+		}
 		if (key != KEY_OK)
 			return FRONT_MENU;
 		if (!f->two && f->row == 2) {
 			go(f, MAIN);
 			return FRONT_DEMO;
 		}
-		f->killer = f->two && f->row >= 2 ? f->row - 1 : 0;
+		f->killer = f->two && (f->row == 2 || f->row == 3) ? f->row - 1 : 0;
 		f->kind = f->killer ? GAME_KILLER : GAME_PRACTICE;
 		f->others = f->row == 1;
 		go(f, MAIN);
@@ -626,6 +657,11 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 			snprintf(line, sizeof line, "%2ld", (long)f->lives);
 			put(px, 232, 80 + 4 * 14, GREEN, line);
 		}
+		i = rows(f, PRACTICE) - 3;
+		snprintf(line, sizeof line, "%ld", (long)f->practice_league);
+		put(px, 232, 80 + i * 14, GREEN, line);
+		snprintf(line, sizeof line, "%ld", (long)f->practice_track);
+		put(px, 232, 80 + (i + 1) * 14, GREEN, line);
 		break;
 	case RESULTS:
 		results(px, f);

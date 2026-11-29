@@ -568,8 +568,9 @@ static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f)
 	int league;
 	int track;
 
-	league = f->killer ? 9 : f->d.league;
-	track = f->killer ? 6 + f->killer : f->d.track;
+	/* practice is of the league and track chosen (O% and `a%) */
+	league = f->killer ? 9 : f->kind == GAME_PRACTICE ? f->practice_league : f->d.league;
+	track = f->killer ? 6 + f->killer : f->kind == GAME_PRACTICE ? f->practice_track : f->d.track;
 	if (load_race(dir, f->d.series, league, track) != 0) {
 		f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";	/* FNl, line 12410 */
 		return 0;
@@ -577,7 +578,7 @@ static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f)
 	if (f->two)
 		game_setup2(&f->d, &f->other, f->kind, league, track, f->others, f->lives);
 	else
-		game_setup(&f->d, f->kind, f->d.league, f->d.track, f->others);
+		game_setup(&f->d, f->kind, league, track, f->others);
 	return start(dev, f);
 }
 
@@ -769,7 +770,7 @@ int main(int argc, char **argv)
 					f.note = "Cannot load the video";
 					act = FRONT_MENU;
 				}
-				else if (act == FRONT_DEMO && load_race(argv[1], f.d.series, f.d.league, f.d.track) == 0)
+				else if (act == FRONT_DEMO && load_race(argv[1], f.d.series, f.practice_league, f.practice_track) == 0)
 					game_demo();
 				else if (act == FRONT_DEMO) {
 					f.note = f.d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
