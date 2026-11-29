@@ -1018,6 +1018,22 @@ static int session(struct runimage *p)
 
 /* ----- the loop ----- */
 
+/* PROCgb's scrolls, by Messages entry: C% to 64 * 8 (line 12560), 87 * 8
+ * and 82 * 8 (line 12570).
+ */
+static const int32_t story_rows[8] = { 0, 0, 0, 0, 0, 64 * 8, 87 * 8, 82 * 8 };
+
+/* The rows PROCgb's scroll of `story` has moved, one each 3 vsyncs, from
+ * `at`.
+ */
+static int32_t story_up(const struct runimage *p, int story, uint32_t at)
+{
+  int32_t up;
+
+  up = (int32_t)(ticks(p) - at) / 60;
+  return up < 0 ? 0 : up > story_rows[story] ? story_rows[story] : up;
+}
+
 /* The original's main loop, from the intro to *QUIT. */
 static int run(struct runimage *p)
 {
@@ -1040,6 +1056,8 @@ static int run(struct runimage *p)
   int                   recorded;
   int                   attract;
   uint32_t              scroll_at; /* PROCnb's scroll started, or 0 */
+  int                   story;     /* PROCgb's Messages entry, or 0 */
+  uint32_t              story_at;  /* its scroll started, or 0 before the zoom ends */
   uint32_t              idle;
   struct front          quiet;
   int                   was_main;   /* the main menu showed before the key */
@@ -1102,6 +1120,8 @@ static int run(struct runimage *p)
   recorded = 0;
   attract = 0;
   scroll_at = 0;
+  story = 0;
+  story_at = 0;
   quit = 0;
   next = ticks(p);
   idle = next;
@@ -1194,6 +1214,15 @@ static int run(struct runimage *p)
         {
           h->bind(h->opaque, f->bind);
           f->bind = -1;
+        }
+        continue;
+      }
+      if (story)  /* keys wait for PROCgb's scroll, then PROCh */
+      {
+        if (ev.type == SR_PRESS && story_at && story_up(p, story, story_at) == story_rows[story])
+        {
+          front_key(g, f, KEY_OK);
+          story = 0;
         }
         continue;
       }
@@ -1421,15 +1450,19 @@ static int run(struct runimage *p)
         else
           game_finish(g, &f->d, f->kind, f->d.league, f->d.track, &f->r);
         front_results(f);
-        if (front_backdrop(f))   /* PROCXa */
+        story = front_story(f);
+        story_at = 0;
+        if (story)
+          front_tell(f);
+        if (front_backdrop(f))   /* PROCXa, or PROCgb's FNk(TRUE) */
         {
           backdrop_begin(p);
           if (!f->fast)
             click(p, "Zoom", -15, 2560);
         }
         save_drivers(f, p->driver_path, p->driver2_path);
-        /* PROCp, or the Finale for the championship (line 12610) */
-        play(p, front_won(f) ? 3 : f->menu_music ? f->tune : NO_TUNE);
+        /* PROCp, or the Finale for the final (lines 12540 and 12610) */
+        play(p, front_won(f) || story == 5 ? 3 : f->menu_music ? f->tune : NO_TUNE);
       }
     }
     else
@@ -1487,6 +1520,7 @@ static int run(struct runimage *p)
         {
           reveal(p);
           p->backdrop.step = -2;
+          story_at = (ticks(p) + (story == 5 ? 0 : 3000)) | 1; /* PROCg(3), line 12570 */
         }
         if (p->backdrop.step >= 0)
         {
@@ -1502,8 +1536,17 @@ static int run(struct runimage *p)
           if (zoom || (!text[i] && !near_text(text, i)))
             menu[i] = i & 1 ? scr[i / 2] >> 4 : scr[i / 2] & 15;
       }
+      if (story && story_at)
+      {
+        front_scroll(g, menu, story, story_up(p, story, story_at));
+        if (story == 5 && story_up(p, story, story_at) == story_rows[story])
+        {
+          front_key(g, f, KEY_OK);  /* no PROCh for this one */
+          story = 0;
+        }
+      }
       if (scroll_at)
-        front_scroll(g, menu, (int32_t)((ticks(p) - scroll_at) / 20));
+        front_scroll(g, menu, 0, (int32_t)((ticks(p) - scroll_at) / 20));
       present(p, frame == shot_at, menu, picture(p, front_picture(f)));
     }
     if (frame++ == shot_at)

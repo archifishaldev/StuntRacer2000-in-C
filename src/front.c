@@ -15,7 +15,7 @@
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY };
 
 const char *const front_control[CONTROLS] =
 {
@@ -301,6 +301,11 @@ int front_key(struct sr *g, struct front *f, int key)
     return name_key(f, key);
   if (f->screen == VIDEO)
     return video_key(f, key);
+  if (f->screen == STORY)   /* PROCh, line 12580 */
+  {
+    go(f, RESULTS);
+    return FRONT_MENU;
+  }
   if (f->screen == INFO && f->starting)   /* PROCh: any key */
   {
     f->starting = 0;
@@ -497,7 +502,21 @@ int front_key(struct sr *g, struct front *f, int key)
 
 int front_won(const struct front *f)
 {
-  return f->kind == GAME_RACE && f->r.advance && f->d.league == 5 && f->d.track > 1;
+  return front_story(f) == 7;
+}
+
+int front_story(const struct front *f)
+{
+  if (f->kind != GAME_RACE || !f->r.advance || f->d.league != 5)
+    return 0;
+  if (f->d.track == 1)
+    return 5;
+  return f->r.place == 0 ? 7 : 6;
+}
+
+void front_tell(struct front *f)
+{
+  go(f, STORY);
 }
 
 int front_picture(const struct front *f)
@@ -521,7 +540,7 @@ int front_picture(const struct front *f)
 int front_backdrop(const struct front *f)
 {
   /* PROCMa(TRUE), and PROCT's PROCXa (line 6200) when there is no picture */
-  return f->screen == INFO || (f->screen == RESULTS && front_picture(f) == 0);
+  return f->screen == INFO || f->screen == STORY || (f->screen == RESULTS && front_picture(f) == 0);
 }
 
 void front_session_info(struct front *f)
@@ -952,7 +971,7 @@ static void series(struct sr *g, uint8_t *px, const struct front *f)
   }
 }
 
-void front_scroll(struct sr *g, uint8_t *px, int32_t up)
+void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
 {
   uint8_t  top[8 * FRONT_W];
   char     text[64];
@@ -962,7 +981,7 @@ void front_scroll(struct sr *g, uint8_t *px, int32_t up)
   int      i;
 
   memcpy(top, px, sizeof top);  /* Zb% draws no glyph rows into the top 0x500 bytes */
-  p = 0x6C254u + (uint32_t)rd32(g, 0x6C254u);
+  p = 0x6C254u + (uint32_t)rd32(g, 0x6C254u + (uint32_t)entry * 4);
   for (; rd8(g, p) != 0xFF; p += 3 + (uint32_t)n)
   {
     n = rd8(g, p + 2);
@@ -1176,6 +1195,10 @@ void front_draw(struct sr          *g,
     put(g, px, 232, 80 + i * 14, GREEN, line);
     snprintf(line, sizeof line, "%ld", (long)f->practice_track);
     put(g, px, 232, 80 + (i + 1) * 14, GREEN, line);
+    break;
+  case STORY:   /* PROCgb (line 12510): the driver's name over the view */
+    memset(px, BLACK, FRONT_W * FRONT_H);
+    centre(g, px, 24, YELLOW, d->name);
     break;
   case RESULTS:
     results(g, px, f);

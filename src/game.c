@@ -643,6 +643,8 @@ static void race(struct sr     *g,
   {
     d->track = 1;
     d->league++;
+    if (d->league == 5)
+      d->money += 10000;  /* PROCgb (line 12560): the final reached */
   }
 }
 

@@ -109,8 +109,19 @@ void front_results(struct front *f);
 /* Copy the font from memory loaded by load_race before front_draw. */
 void front_font(struct sr *g);
 
-/* After a session: the championship has just been won (PROCgb). */
+/* After a session: the championship has just been won, first in the final
+ * (PROCgb, the Finale and Pic8).
+ */
 int front_won(const struct front *f);
+
+/* After a session: the Messages entry PROCgb (line 12500) scrolls over the
+ * view, or 0. 5 when the driver has reached league 5 (the final), 7 when
+ * the final is won and 6 for second or third in it.
+ */
+int front_story(const struct front *f);
+
+/* The driver's name for PROCgb's scroll; a key then shows the results. */
+void front_tell(struct front *f);
 
 /* PROCT: the picture (Pictures/Pic2-8) behind the current screen, or 0. */
 int front_picture(const struct front *f);
@@ -156,11 +167,12 @@ void front_performance(struct sr           *g,
                        int                  slot,
                        int                  player);
 
-/* PROCnb's attract mode: Messages entry 0 (the title) scrolled `up` pixel
- * rows (one each 1/50 s) over the picture, as Zb% (&717D8) draws it with
- * the other bank for background (D% = 40960); the top 8 rows stay clear.
+/* Messages entry `entry` scrolled `up` pixel rows over px, as Zb% (&717D8)
+ * draws it with the other bank for background (D% = 40960); the top 8 rows
+ * stay clear. PROCnb's attract mode scrolls entry 0 (the title) one row
+ * each 1/50 s over the menu.
  */
-void front_scroll(struct sr *g, uint8_t *px, int32_t up);
+void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up);
 
 /* The palette number front_draw clears to: a picture shows through it. */
 #define FRONT_CLEAR 9
