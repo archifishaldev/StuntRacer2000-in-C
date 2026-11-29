@@ -19,8 +19,7 @@
 #define FRAME_MS 100		/* the race loop waits for 5 vsyncs at 50 Hz */
 #define SCREEN_BASE 0x5ACBCu
 #define BANK 0x5AD78u
-#define CARS 0x6ECF0u
-#define P1 0x6FB0Cu
+#define PAUSED 0x75054u
 
 /* The race palette as VIDC1 words (&BGR, 4 bits a gun), from the kernel's
  * copy at &1388 in an emulator dump.
@@ -38,9 +37,10 @@ static const struct {
 	{ SDL_SCANCODE_F1, 0x71 }, { SDL_SCANCODE_F2, 0x72 }, { SDL_SCANCODE_F3, 0x73 },
 	{ SDL_SCANCODE_F4, 0x14 }, { SDL_SCANCODE_LEFT, 0x19 }, { SDL_SCANCODE_RIGHT, 0x79 },
 	{ SDL_SCANCODE_UP, 0x39 }, { SDL_SCANCODE_DOWN, 0x29 }, { SDL_SCANCODE_LCTRL, 0x01 },
+	{ SDL_SCANCODE_P, 0x37 },
 };
 
-/* ponytail: fixed keys for the player's control bits (car +&54); the original
+/* ponytail: fixed keys for the player's control bits; the original
  * reads a redefinable table in the input driver (&7555C). Remapping is M5.
  */
 static const struct {
@@ -69,7 +69,6 @@ static void read_keys(void)
 	const uint8_t *ks;
 	size_t i;
 	int32_t bits;
-	uint32_t car;
 
 	ks = SDL_GetKeyboardState(NULL);
 	for (i = 0; i < sizeof keymap / sizeof keymap[0]; i++)
@@ -78,8 +77,7 @@ static void read_keys(void)
 	for (i = 0; i < sizeof drive / sizeof drive[0]; i++)
 		if (ks[drive[i].sc])
 			bits |= drive[i].bit;
-	car = (uint32_t)rd32(CARS + 4 * (uint32_t)rd32(P1));
-	wr32(car + 0x54, bits);
+	race_input[0] = bits;
 }
 
 static void shot(const uint32_t *px)
@@ -165,7 +163,7 @@ int main(int argc, char **argv)
 			if (ev.type == SDL_QUIT || (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE))
 				quit = 1;
 		read_keys();
-		race_frame();
+		race_run(1, 0, 1 - rd32(PAUSED));
 		present(ren, tex, pal, frame == shot_at);
 		if (frame++ == shot_at)
 			quit = 1;

@@ -61,6 +61,18 @@ The lap logic (`&6F100`) calls `&6F758` once a frame with R0 (stored at `&5ACA8`
 
 The EventV handler (`&6E8B8`) acts only on event 4 (vsync). It swaps the display bank (OS_Byte &71 and &70 with two banks), sets `[&6ED10]` = 1 and releases itself. When a fade is active it writes the palette with OS_Word &0C instead.
 
+## Race control pass (`&6F0EC`–`&6F57C`)
+
+`&6F0EC` runs R0 frames. R1 goes to the frame loop as the camera mode and R2 is 1 to play or 0 while paused (`1 − [&75054]`). When `[&6FB18]` = 1 it plays a replay instead (`&6F0A0`). Each frame:
+
+1. `&75200` reads the keys. Escape on its own sets `[&7504C]` = `&FE` (quit). In a race (`[&75040]` ≠ 0) P toggles the pause flag `[&75054]`. In a replay the keys choose a camera into `[&75050]`.
+2. `&753F0` fills the control bits of each car at `&75074`. The players' bits come from the input driver `&7555C`. Each computer car plays back a stream of (bits, frames) byte pairs from `[&750C0 + slot·4]`; `&FF` ends the stream.
+3. If playing: animate the track parts (`&2B4B0`, `&2B64C`, `&2B594`, each picking a model frame with `&29D2C`) and copy the bits to car `+&54`. Increment the frame count `[&75058]`. While `[&6FC8C]` < 6, count the lap time in frames (`&70418`) and in digits (`&6F618`).
+4. Checks for a finished car, the reset tiles (types −&12…−&1C, from the table at `[&6FC6C]`) and, while `[&6FC8C]` < 3, the checkpoints and the line (`&70C60`). The five checkpoints are fine grid cells at `&5A88C`. A lap counts when all five are passed (`&71084`, a byte each). `&70FA4` then sets the race position at car `+&118`.
+5. Call the frame loop `&6F758`.
+
+The timed mode (`[&6FCA4]` ≠ 0, `&6F1C4`–`&6F30C`) is not translated yet.
+
 ## Car record
 
 The records are &124 bytes each; seven of them start at `&6E0BC`.
@@ -99,6 +111,8 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&61058`, `&68C44` dashboard sprites | `armlet_call` (interpreted) | `dash` |
 | `&5B120` player view (no engine sound yet) | `view_draw` | `view` |
 | `&6F77C` race frame, one player | `race_frame` | `frame` |
+| `&6F0EC` race control pass (no replay or timed mode) | `race_run` | `run` |
+| `&2B4B0`, `&2B64C`, `&2B594` track animations | `world_animate` | `run` |
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.

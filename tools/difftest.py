@@ -12,7 +12,7 @@ import random
 import sys
 
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_R10, UC_ARM_REG_SP, UC_ARM_REG_PC
+from unicorn.arm_const import UC_ARM_REG_R3, UC_ARM_REG_R10, UC_ARM_REG_LR, UC_ARM_REG_SP, UC_ARM_REG_PC
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from armcall import Machine  # noqa: E402
@@ -23,7 +23,8 @@ SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
             0x255E8, 0x255FC, 0x2604C,  # and the model code saves LR
             0x249A0, 0x249BC, 0x25E2C,  # and the scene loop LR and SP
             # and the dashboard sprites R2-R14 (caller scratch)
-            *range(0x61064, 0x61098, 4), *range(0x68C50, 0x68C84, 4))
+            *range(0x61064, 0x61098, 4), *range(0x68C50, 0x68C84, 4),
+            0x6F044, 0x6F724, 0x70C50, 0x751E8)  # and the race control LRs
 
 
 class C:
@@ -374,7 +375,29 @@ def test_frame(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame}
+def test_run(dump):
+    """The race control pass (&6F0EC) one frame at a time, no input."""
+    arm, c = Machine(dump), C(dump)
+    run = c.fn("race_run", 3)
+    keep_r10(arm)
+    skip_sound(arm)
+
+    def no_input(uc, a, sz, u):  # the input driver (&7555C) reads nothing
+        uc.reg_write(UC_ARM_REG_R3, 0)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+    arm.uc.hook_add(UC_HOOK_CODE, no_input, begin=0x7555C, end=0x7555C)
+    for i in range(30):
+        poke(arm, c, 0x6ED10, 1)
+        play = 1 - arm.word(0x75054)
+        arm.uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
+        arm.call(0x6F0EC, 1, 0, play)
+        run(1, 0, play)
+        if not diff_mem(arm, c, "run %d" % i):
+            return False
+    return True
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run}
 
 
 def main():

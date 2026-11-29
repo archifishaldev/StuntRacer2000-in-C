@@ -18,5 +18,7 @@
 void world_probe(int32_t x, int32_t y, int32_t z);
 void world_insert(int32_t a0, int32_t a1, int32_t a2, int32_t x, int32_t y, int32_t z,
 		  int32_t d1, int32_t d2, int32_t d3, int32_t type, uint32_t ret);
+/* &2B4B0, &2B64C, &2B594: move the animated track parts one frame. */
+void world_animate(void);
 
 #endif

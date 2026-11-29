@@ -448,3 +448,145 @@ void world_insert(int32_t a0, int32_t a1, int32_t a2, int32_t x, int32_t y, int3
 	wr32(0x24394, (int32_t)dst);
 	add_record(x, y, 0);
 }
+
+/* &29D2C: show frame `frame` (0-10) of animated object `slot`: copy its model
+ * pointer from the table at &29CF8 into the model table at [&29D28].
+ */
+static void anim_frame(int32_t frame, int32_t slot)
+{
+	wr32((uint32_t)rd32(0x29D28) + (uint32_t)slot * 4, rd32(0x29CF8u + (uint32_t)frame * 4));
+}
+
+/* The wave height used by &2B4B0: positive halves, negative grow by half. */
+static int32_t wave(int32_t v)
+{
+	return (v > 0 ? asr(v, 1) : v + asr(v, 1)) - 0x800;
+}
+
+/* &2B4B0: animated object 3. Twenty-one segments of the model data at
+ * [&2B4A8] take their heights from the cosine table, from the phase [&2B4A0],
+ * which moves by [&2B4A4] a frame.
+ */
+static void anim_wave(void)
+{
+	int32_t a;
+	uint32_t sl;
+	uint32_t fp;
+	int32_t sb;
+	int32_t ip;
+	int32_t h;
+
+	a = rd32(0x2B4A0) + rd32(0x2B4A4);
+	if (a < 0)
+		a += 0x1680;
+	if (a > 0x1680)
+		a -= 0x1680;
+	wr32(0x2B4A0, a);
+	sl = (uint32_t)rd32(0x2B4A8);
+	fp = (uint32_t)rd32(0x2B4AC);
+	sb = rd32(0x2B49C);
+	for (ip = 0x13; ip >= 0; ip--) {
+		h = wave(rd32(fp + (uint32_t)a));
+		wr32(sl + 0x80, h);
+		wr32(sl + 0x8C, h);
+		a -= sb;
+		if (a < 0)
+			a += 0x1680;
+		h = wave(rd32(fp + (uint32_t)a));
+		wr32(sl + 0x68, h);
+		wr32(sl + 0x74, h);
+		sl += 0xC0;
+	}
+	h = wave(rd32(fp + (uint32_t)rd32(0x2B4A0)));
+	wr32(sl + 0x68, h);
+	wr32(sl + 0x74, h);
+	sl += 0xC0;
+	wr32(sl + 0x80, h);
+	wr32(sl + 0x8C, h);
+	a = asr(rd32(0x2B4A0), 9);
+	anim_frame(a > 10 ? 10 : a, 3);
+}
+
+/* &2B594: animated object 2. The height [&2B574] of the model data at
+ * [&2B57C] moves by [&2B578] a frame, which turns at 0 and -&1400.
+ */
+static void anim_ramp(void)
+{
+	int32_t a;
+	int32_t v;
+	uint32_t m;
+
+	a = rd32(0x2B574) + rd32(0x2B578);
+	v = rd32(0x2B578);
+	if (a >= 0)
+		v = -0x100;
+	if (a <= -0x1400)
+		v = 0x400;
+	wr32(0x2B574, a);
+	wr32(0x2B578, v);
+	m = (uint32_t)rd32(0x2B57C);
+	wr32(m + 0x28, a);
+	wr32(m + 0x34, a);
+	wr32(m + 0x40, a);
+	wr32(m + 0x4C, a);
+	a -= 0x800;
+	wr32(m + 0x58, a);
+	wr32(m + 0x64, a);
+	wr32(m + 0x70, a);
+	wr32(m + 0x7C, a);
+	a += 0x500;
+	wr32(m + 0x88, a);
+	wr32(m + 0x94, a);
+	a -= 0x200;
+	wr32(m + 0xA0, a);
+	wr32(m + 0xAC, a);
+	if (rd32(0x2B578) > 0) {
+		a = 0;
+	} else {
+		a = asr(rd32(0x2B574) + 0x1400, 9) + 1;
+		if (a > 10)
+			a = 10;
+	}
+	anim_frame(a, 2);
+}
+
+/* &2B64C: animated object 1. The model data at [&2B63C] follows the sine
+ * table from the phase [&2B634], which falls by &28 a frame.
+ */
+static void anim_bridge(void)
+{
+	int32_t a;
+	int32_t h;
+	uint32_t m;
+
+	a = rd32(0x2B634) - 0x28;
+	if (a < 0)
+		a += 0x1680;
+	wr32(0x2B634, a);
+	h = (int32_t)((uint32_t)rd32((uint32_t)rd32(0x2B638) + ((uint32_t)a & ~3u)) << 3) - 0x4000;
+	if (h > 0)
+		h = 0;
+	m = (uint32_t)rd32(0x2B63C);
+	wr32(m + 0x70, h);
+	wr32(m + 0x7C, h);
+	if (h < -0x8000)
+		h = -0x8001;
+	wr32(m + 0x58, h);
+	wr32(m + 0x64, h);
+	a = rd32(0x2B634) - 0x1E0;
+	if (a < 0 || a > 0x780) {
+		a = 0;
+	} else {
+		a = asr(a, 7) - asr(a, 9);
+		if (a > 10)
+			a = 10;
+	}
+	anim_frame(a, 1);
+}
+
+void world_animate(void)
+{
+	anim_wave();
+	anim_bridge();
+	anim_ramp();
+}
