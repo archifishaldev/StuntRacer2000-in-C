@@ -95,6 +95,7 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&2313C` / `&23164` / `&25E3C` depth-sorted list | `model_sort_reset`, `sort_insert`, `sort_draw` | `scene` |
 | `&61058`, `&68C44` dashboard sprites | `armlet_call` (interpreted) | `dash` |
 | `&5B120` player view (no engine sound yet) | `view_draw` | `view` |
+| `&6F780` race frame, one player | `race_frame` | `frame` |
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.

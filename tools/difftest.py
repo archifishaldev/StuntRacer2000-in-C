@@ -356,6 +356,7 @@ def test_frame(dump):
     arm, c = Machine(dump), C(dump)
     frame = c.fn("race_frame", 0)
     keep_r10(arm)
+    poke(arm, c, 0x5ACA4, 1)            # no engine sound (not translated yet)
     uc = arm.uc
     for i in range(8):
         uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
