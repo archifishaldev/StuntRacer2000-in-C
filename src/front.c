@@ -301,6 +301,12 @@ int front_key(struct sr *g, struct front *f, int key)
     return name_key(f, key);
   if (f->screen == VIDEO)
     return video_key(f, key);
+  if (f->screen == INFO && f->starting)   /* PROCh: any key */
+  {
+    f->starting = 0;
+    go(f, MAIN);
+    return FRONT_START;
+  }
   if (f->screen == INFO)
   {
     if (key == KEY_OK || key == KEY_BACK)
@@ -516,6 +522,12 @@ int front_backdrop(const struct front *f)
 {
   /* PROCMa(TRUE), and PROCT's PROCXa (line 6200) when there is no picture */
   return f->screen == INFO || (f->screen == RESULTS && front_picture(f) == 0);
+}
+
+void front_session_info(struct front *f)
+{
+  go(f, INFO);
+  f->starting = 1;
 }
 
 int front_main(const struct front *f)

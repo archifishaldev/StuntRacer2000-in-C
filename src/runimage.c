@@ -1304,6 +1304,16 @@ static int run(struct runimage *p)
         }
         play(p, f->menu_music ? f->tune : NO_TUNE);
       }
+      else if (act == FRONT_START)
+      {
+        wipe_away(p); /* line 3940 */
+        if (start(p, f))
+        {
+          racing = 1;
+          break;
+        }
+        play(p, f->menu_music ? f->tune : NO_TUNE);
+      }
       else if (act == FRONT_RACE)
       {
         play(p, f->drive_music ? f->tune : NO_TUNE); /* FNZ */
@@ -1312,6 +1322,15 @@ static int run(struct runimage *p)
         {
           browse_info(p, 1);
           break;
+        }
+        if (k == 4 && f->kind == GAME_QUALIFY)    /* line 3930: PROCMa(TRUE), then PROCh */
+        {
+          recorded = 0;
+          front_session_info(f);
+          backdrop_begin(p);
+          if (!f->fast)
+            click(p, "Zoom", -15, 2560);
+          continue;
         }
         if (k == 4)   /* line 3940 */
         {

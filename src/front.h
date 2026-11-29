@@ -22,7 +22,7 @@ extern const char *const front_control[CONTROLS];
 /* What the front end wants next. */
 enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY, FRONT_DEMO,
        FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO, FRONT_LIST, FRONT_SAVE_DRIVER, FRONT_LOAD_DRIVER,
-       FRONT_INFO, FRONT_WIPE
+       FRONT_INFO, FRONT_WIPE, FRONT_START
      };
 
 struct front
@@ -64,6 +64,7 @@ struct front
   int sound_fx;   /* la%: the car sounds with driving music, and any sound without */
   int fast;   /* ma%: Fast Menu, no zoom (FNk) before a screen (default off) */
   int pressed;    /* fb%: "Do not press" was pressed once */
+  int starting;   /* Track information before the session loaded */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */
@@ -78,7 +79,8 @@ void front_init(struct front *f, int have_driver);
  * FRONT_SAVE_DRIVER and FRONT_LOAD_DRIVER the driver f->d, and FRONT_LIST
  * for f->list, the videos or drivers (f->drivers) there are. FRONT_INFO
  * asks for the practice track to be loaded for its information and FRONT_WIPE
- * for PROClb's wipes five times ("Do not press" pressed again).
+ * for PROClb's wipes five times ("Do not press" pressed again). FRONT_START
+ * asks for the session loaded to start, after front_session_info.
  */
 int front_key(struct sr *g, struct front *f, int key);
 
@@ -92,6 +94,11 @@ void front_swap(struct front *f);
  * information, and the results when there is no picture for them.
  */
 int front_backdrop(const struct front *f);
+
+/* Track information for the session loaded (line 3930, before qualifying),
+ * until a key starts it.
+ */
+void front_session_info(struct front *f);
 
 /* The main menu is showing. */
 int front_main(const struct front *f);
