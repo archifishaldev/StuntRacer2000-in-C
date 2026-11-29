@@ -24,4 +24,11 @@ extern int32_t race_input[2];
  */
 int race_loop(void);
 
+/* &6FCD0-&6FFBC: start a race once the files and the front end's settings
+ * are in memory (see load.h): the cars on the grid, the first frame and the
+ * control streams rewound. Returns 0 if the front end's settings say not to
+ * race.
+ */
+int race_start(void);
+
 #endif

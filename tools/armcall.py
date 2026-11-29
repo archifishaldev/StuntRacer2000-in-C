@@ -25,7 +25,7 @@ REGS = [UC_ARM_REG_R0 + i for i in range(13)] + [UC_ARM_REG_SP, UC_ARM_REG_LR, U
 class Machine:
     def __init__(self, dump_path, keys=()):
         self.buf = ctypes.create_string_buffer(LOW)
-        data = open(dump_path, "rb").read()
+        data = dump_path if isinstance(dump_path, bytes) else open(dump_path, "rb").read()
         ctypes.memmove(self.buf, data, min(len(data), LOW))
         self.uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         for flags in range(64):

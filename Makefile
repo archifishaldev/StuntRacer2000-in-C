@@ -13,7 +13,7 @@ clean:
 
 .PHONY: test clean
 
-LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c src/view.c src/race.c src/hud.c
+LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c src/view.c src/race.c src/hud.c src/unpack.c src/load.c
 
 build/libsr.so: $(LIB_SRC) src/*.h
 	@mkdir -p build
@@ -21,6 +21,7 @@ build/libsr.so: $(LIB_SRC) src/*.h
 
 difftest: build/libsr.so
 	.venv/bin/python -I tools/difftest.py orig/dumps/dump01_log.bin
+	.venv/bin/python -I tools/difftest.py orig/SR2000-1998 start tracks
 
 .PHONY: difftest
 

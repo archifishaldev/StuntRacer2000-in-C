@@ -108,7 +108,7 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | Routine | C | Test |
 |---|---|---|
 | `&26350` divide | `arc_div` | `div` |
-| `&23CB4` collision probe | `world_probe` | `probe` |
+| `&23CB4` collision probe and its 130 surface handlers (`&23C94`–`&2B3E8`) | `world_probe` | `probe`, `tracks` |
 | `&244E4` display-list insert | `world_insert` | `insert` |
 | `&5BA5C` car update | `car_update` | `car` |
 | `&5D35C` collisions and sparks | `car_collide` | `car` |
@@ -129,9 +129,55 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&6FFC0` race loop pass (one player) | `race_loop` | `loop`, `finish` |
 | `&70204` overlay, `&73B78` big font, `&71880` small font | `hud_draw` | `loop` |
 | `&5D830` nearest car each side | `car_nearest` | `loop` |
+| `&6FCD0` race start, `&710F8` setup, `&6EA40` grid, `&750DC` streams | `race_start` | `start` |
+| front end file loads and race settings | `load_race` | `start` |
+
+## Starting a race from the files
+
+The BASIC front end (`!RunImage`) loads each code file with `*CLoad` (the
+`,154` packing) at the address in its `b%()` table: `Poly_Code` &8F00, `Code`
+&23028, `DashBd1` &61058, `DashBd2` &68C44, `Car_code` &5AC9C, `Messages`
+&6C254 and `Control` &6DE54. For a race it loads `Tracks-S<n>.Track<LT>` at
+&5444C and `Rec<LT>` at &75CCC, then pokes its settings through the pointer
+table at the start of `Control` and calls the routine named by its first entry (&6FCD0).
+
+The settings `load_race` makes:
+
+- From the track's trailer at &5A84C (`FNi`): [&249B0] = trailer+0 (the
+  objects before the cars'), [&710EC] = +8 (animation speed), [&6FCA0] = byte
+  +12, [&70260] = byte +13, [&6FB34] = 5 words at +64.
+- From the recording (`PROCIa`): 8 tables of 6 lap times, &7BD14… to &6FB54….
+- `PROCq` for one player in slot 4: players [&701A4] = 1, slots [&6FB0C] = 4
+  and [&6FB10] = &FF, view [&6FC14] = 4, live race [&75040] = 2, radar
+  [&70BE8] = 1, screen base [&7499C], Messages pointer [&6F068].
+- `PROC\`a`: [&75024 + 4s] = 1 for each computer car, 0 for the player.
+- `PROCA`: driver names at &70B88, 16 bytes each (ASCII − 32, length in byte
+  15). The front end takes them from the league tables; the port uses
+  numbered names.
+
+`race_start` then puts the cars on the grid: the X and Z of slot s come from
+the tables at [&6ED24 + 4g] and [&6ED14 + 4g], where g is the trailer byte
++15. The heading comes from [&6ECE0 + 4g]. The screen wipes (&7460C, &749F8),
+the "get ready" VDU text (&71388), the sounds and the 1.5 s pause on the grid
+are left to the platform.
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.
+The `tracks` test covers the surface handlers on all 17 series 1 tracks.
+
+### Surface handlers
+
+Each model's word `+&14` is its collision handler, called with the probe
+point relative to the object in r0, r1 and the model in r3. It returns the
+surface type in fp (1 for none) and the ground height in ip. The probe height
+is `[&23CA0]`. The handlers come in families that differ only in constants:
+squares, bars, quarter rings (some raised to &2000 or &8000), ramps and
+jumps (type −30), banked rings with heights from the table at &26C5C, boxes
+with their limits in four literal words before the code, and slopes that take
+their heights from the model's vertices. Two handlers (`&2A4EC` and
+`&2B230`) walk a table of rows (x, y, −height) and interpolate between rows.
+Some models point one word before the code, at a literal that runs as a
+harmless `ANDEQ`.
 
 ## Screen and polygons
 

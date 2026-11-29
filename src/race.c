@@ -21,6 +21,8 @@
 #define R_DIST1 0x708B8u
 #define R_DIST2 0x708BCu
 #define R_CARS 0x6ECF0u
+#define R_P1_STREAM 0x75068u	/* the stream slot each player records into */
+#define R_P2_STREAM 0x7506Cu
 #define R_DASH 0x6FC44u
 #define C_COLLIDED 0x5ACACu
 
@@ -587,4 +589,238 @@ int race_loop(void)
 	 * and the return to the front end) is the front end's job.
 	 */
 	return rd32(0x7504C) == 0xFF;
+}
+
+/* &5ACD4: zero the car code's work area at &60098 (&AF blocks of 5 words). */
+static void car_wipe(void)
+{
+	uint32_t a;
+
+	for (a = 0x60098; a < 0x60098 + 0xAF * 20; a += 4)
+		wr32(a, 0);
+}
+
+/* &6EA40: put car `which` (&FF for all, 6 down to 0) on its grid place.
+ * `full` clears the whole block; otherwise the first &54 bytes are kept.
+ * The grid comes from tables indexed by the track's grid type (byte
+ * [&5A85B]); tracks with byte [&5A860] = 1 may park computer cars at the
+ * spare places listed from [&5A5B8] instead.
+ */
+static void car_reset(int32_t full, int32_t which)
+{
+	uint32_t start;
+	int32_t s;
+	int32_t last;
+	uint32_t car;
+	uint32_t off;
+	int32_t v;
+	uint32_t grid;
+	uint32_t spare;
+	int32_t x;
+	int32_t z;
+	int32_t place;
+	int32_t human;
+	uint32_t i;
+
+	wr32(0x6E9B0, full);
+	wr32(0x6E9B4, which);
+	start = full == 0 ? 0x54 : 0;
+	wr32(0x6E9E8, rd32(0x6E9F0));
+	s = which == 0xFF ? 6 : which;
+	last = which == 0xFF ? 0 : which;
+	for (; s >= last; s--) {
+		if (s == rd32(R_P1))
+			wr32(0x708E0, 0);
+		if (s == rd32(R_P2))
+			wr32(0x708E4, 0);
+		car = car_at(s);
+		for (off = start; off < 0x124; off += 4) {
+			if (off == 0x18)
+				v = rd32(0x6FCA4) != 0 ? 2 : 0;
+			else if (off == 0x3C)
+				v = rd32(0x6FB50) == 0 ? 0x154 : 0x108;
+			else if (off == 0xF0 && start == 0)
+				v = 0xB;
+			else if (off == 0xF0)
+				continue;
+			else
+				v = 0;
+			wr32(car + off, v);
+		}
+		grid = rd8(0x5A85B);
+		wr32(car + 0x58, rd32(0x6ECE0 + grid * 4));
+		wr32(car + 0xD8, rd32(0x6ECE0 + grid * 4));
+		if (rd8(0x5A860) == 1 && s != rd32(R_P1) && s != rd32(R_P2) && s != 6) {
+			spare = (uint32_t)rd32(0x6E9E8);	/* &6EC64 */
+			x = (int32_t)((uint32_t)rd32(spare) << 10);
+			z = (int32_t)((uint32_t)rd32(spare + 4) << 10);
+			if (x != 0 || z != 0) {
+				wr32(0x6E9E8, (int32_t)(spare + 8));
+				wr8(R_ACTIVE + (uint32_t)s * 4, 2);
+				wr8(0x7BCCCu + (uint32_t)s, 2);
+				wr32(car + 0xC0, 1);
+				wr32(car + 0x34, 9);
+				wr32(car + 0x64, x);
+				wr32(car + 0x68, z);
+				wr32(car + 0xF8, s);
+				wr32(car + 0x118, s);
+				continue;
+			}
+		}
+		x = rd32((uint32_t)rd32(0x6ED24 + grid * 4) + (uint32_t)s * 4);
+		z = rd32((uint32_t)rd32(0x6ED14 + grid * 4) + (uint32_t)s * 4);
+		place = rd32(0x6EE14 + (uint32_t)s * 4);
+		human = 0;
+		if (s == rd32(R_P1)) {
+			place = rd32(0x7BDEC) == 1 ? 0 : 2;
+			human = 1;
+		}
+		if (s == rd32(R_P2)) {
+			place = 2;
+			human = 1;
+		}
+		if (human && rd32(0x7BDD8) == 1)
+			place = 2 - place;
+		wr32(car + 0x34, place + rd32(0x6E9F4));
+		wr32(car + 0x64, x);
+		wr32(car + 0x68, z);
+		wr32(car + 0xF8, s);
+		wr32(car + 0x118, s + 1);
+		wr32(car + 0x11C, 0);
+		wr32(car + 0x120, 0);
+		wr32(car + 0xC0, rd32(0x6ED0C) == 1 ? 0 : human);
+		i = (uint32_t)s * 4;	/* the best and target times from the Rec file */
+		wr32(car + 0xA4, rd32(0x6FB54 + i));
+		wr32(car + 0xA8, rd32(0x6FB6C + i));
+		wr32(car + 0xAC, rd32(0x6FB84 + i));
+		wr32(car + 0x8C, rd32(0x6FB9C + i));
+		wr32(car + 0x100, rd32(0x6FBB4 + i));
+		wr32(car + 0x104, rd32(0x6FBCC + i));
+		wr32(car + 0x108, rd32(0x6FBE4 + i));
+		wr32(car + 0x10C, rd32(0x6FBFC + i));
+	}
+}
+
+/* &750DC: rewind the control streams and the race flags. */
+static void stream_reset(void)
+{
+	int32_t sl;
+	uint32_t p;
+	uint32_t i;
+	int32_t v;
+
+	sl = rd32(0x7503C);
+	if (rd32(0x75060) == 0 && rd32(0x75064) == 0 && sl == 2) {
+		wr32(0x75060, 1);
+		wr32(0x75064, 1);
+	}
+	if (rd32(R_LIVE) == 2) {
+		/* a live race: each human's recording starts empty */
+		p = (uint32_t)rd32(0x75090 + (uint32_t)rd32(0x75068) * 4);
+		wr8(p, 0);
+		wr8(p + 1, 0xFF);
+		wr8(p + 2, 0xFF);
+		if (sl == 2) {
+			p = (uint32_t)rd32(0x75090 + (uint32_t)rd32(0x7506C) * 4);
+			wr8(p, 0);
+			wr8(p + 1, 0xFF);
+			wr8(p + 2, 0xFF);
+		}
+	}
+	for (i = 0; i < 6; i++) {
+		wr32(0x750C0 + i * 4, rd32(0x75090 + i * 4));
+		wr32(0x750A8 + i * 4, 0);
+	}
+	wr32(0x75044, 0xFF);
+	wr32(0x75048, 0xFF);
+	wr32(0x7505C, 0xFF);
+	wr32(0x7504C, 0xFF);
+	wr32(0x75050, 0xFF);
+	wr32(R_FROZEN, 0);
+	wr32(0x750D8, 0);
+	wr32(R_FRAMES, 0);
+	wr32(0x751F0, 0);
+	v = 0xFF;
+	if (rd32(0x75060) == 4)
+		v = rd32(R_P2_STREAM);
+	if (rd32(0x75064) == 4)
+		v = rd32(R_P1_STREAM);
+	wr32(0x75070, v);
+}
+
+/* &710F8: set up a race: cars on the grid, streams, track animations,
+ * timers, laps and the overlay state. Sounds (&71138-&71178) are M4.
+ */
+static void race_setup(int32_t full)
+{
+	static const uint32_t zero[] = {
+		0x708E0, 0x708E4, R_R4, R_R5, 0x70B74, 0x70B7C, 0x70B78, 0x70B80,
+		0x70B70, R_DIST1, R_DIST2, 0x703E8, 0x71084, 0x71088, 0x7108C,
+		0x71090, R_LAPS, R_LAPS + 4, 0x703F4, 0x703F8, R_BEST, R_BEST + 4,
+		0x6F04C, 0x6FC58, 0x6FC38, 0x6FC3C, 0x703FC, 0x70400, 0x70404,
+		0x70408, 0x70420, 0x70424, R_LAP_TIME, R_LAP_TIME + 4
+	};
+	size_t i;
+
+	car_reset(full, 0xFF);
+	wr32(R_P1_STREAM, rd32(R_P1));
+	wr32(R_P2_STREAM, rd32(R_P2));
+	wr32(0x75B0C, 0);
+	car_wipe();
+	stream_reset();
+	wr32(0x2B4A4, rd32(0x710EC));	/* the track's animation speed */
+	wr32(0x2B4A0, 0);		/* &712FC: animation phases */
+	wr32(0x2B634, 0);
+	wr32(0x2B574, 0);
+	wr32(0x2B578, -0x80);
+	time_clear(0);
+	wr32(0x6ED10, 0);
+	wr32(0x5ACBC, rd32((uint32_t)rd32(0x703EC)));
+	wr32(0x70410, 3);
+	wr32(0x6FC54, rd32(0x7BDD4));
+	wr32(0x5ACD0, rd32(0x7BE14));
+	wr32(0x5ACD8, rd32(0x7BE18));
+	for (i = 0; i < sizeof zero / sizeof zero[0]; i++)
+		wr32(zero[i], 0);
+	wr8(0x70B49, 0);
+	wr8(0x70B4D, 0);
+	wr8(0x70B48, 0x14);
+	wr8(0x70B4C, 0x14);
+	wr32(0x701AC, 0xFF);
+	wr32(0x701BC, 0xFF);
+	wr32(0x701B8, 0xFF);
+}
+
+int race_start(void)
+{
+	int32_t m;
+
+
+	car_wipe();
+	car_reset(1, 0xFF);
+	wr32(0x6FC80, 0);
+	m = rd32(R_STATE);
+	wr32(0x6FB18, m == 3 || m == 4 || m == 5 || m == 10 || m == 11);
+	wr32(0x6FCA4, m == 7 || (rd32(0x6FB18) == 1 && rd32(0x7BCD4) == 7));
+	wr32(0x5ACE0, rd32(0x6FCA4) == 1);
+	wr32(0x6FCC8, m == 1 || m == 2 || m == 6 || m == 7 || m == 8 || m == 9);
+	wr32(0x708DC, m == 0 || m == 2);
+	wr32(0x5ACA4, 1);
+	if (rd32(0x6FC5C) != 0)
+		return 0;
+	race_setup(1);
+	/* &6FDB0-&6FDF8: display bank, palette and buffer flushes (platform) */
+	wr32(0x5AD78, 0);
+	race_step(0, 0);
+	/* &6FE14: the "get ready" text by VDU (&71388) is the platform's */
+	if (m == 4)
+		return 0;
+	/* &6FE30-&6FEE4: the engine sounds (M4) and the 1.5 s pause on the grid */
+	wr32(0x5AD78, 0);
+	stream_reset();
+	/* ponytail: the attract-mode countdown with its restarts ([&6FCC8] != 0,
+	 * &6FF14-&6FFB0) is the front end's.
+	 */
+	car_reset(0, 0xFF);
+	return 1;
 }

@@ -14,24 +14,25 @@ struct hit {
 	int32_t h;
 };
 
-/* &28460 family: square of side &800 centred on the origin. */
-static struct hit h_square(int32_t x, int32_t y, int32_t type)
+/* &28460 family: square of half side a centred on the origin. */
+static struct hit h_square(int32_t x, int32_t y, int32_t a, int32_t type)
 {
 	struct hit r = { 1, 0 };
 
-	x = (int32_t)((uint32_t)x + 0x400);
-	y = (int32_t)((uint32_t)y + 0x400);
-	if (x < 0 || y < 0 || x > 0x800 || y > 0x800)
+	x = (int32_t)((uint32_t)x + (uint32_t)a);
+	y = (int32_t)((uint32_t)y + (uint32_t)a);
+	if (x < 0 || y < 0 || x > 2 * a || y > 2 * a)
 		return r;
 	r.type = type;
 	return r;
 }
 
 /* &28938 family: quarter ring. The box limits are tested first, then the
- * centre moves to (cx, cy) and the squared radius must lie in [lo, hi].
+ * centre moves to (cx, cy) and the squared radius must lie in [lo, hi]. A hit
+ * needs the probe height in [zlo, zhi] and is ground of height h.
  */
 static struct hit h_ring(int32_t x, int32_t y, int32_t x0, int32_t x1, int32_t y0, int32_t y1,
-			 int32_t cx, int32_t cy, int32_t lo, int32_t hi)
+			 int32_t cx, int32_t cy, int32_t lo, int32_t hi, int32_t zlo, int32_t zhi, int32_t h)
 {
 	struct hit r = { 1, 0 };
 	int32_t d;
@@ -45,14 +46,17 @@ static struct hit h_ring(int32_t x, int32_t y, int32_t x0, int32_t x1, int32_t y
 	if (d < lo || d > hi)
 		return r;
 	z = rd32(PROBE_Z);
-	if (z < -0x400 || z > 0x400)
+	if (z < zlo || z > zhi)
 		return r;
 	r.type = 0;
+	r.h = h;
 	return r;
 }
 
-/* &28DF0 family: flat bar |x| <= ax, |y| <= ay near ground height. */
-static struct hit h_bar(int32_t x, int32_t y, int32_t ax, int32_t ay)
+/* &28DF0 family: flat bar |x| <= ax, |y| <= ay, ground of height h for a
+ * probe height in [zlo, zhi].
+ */
+static struct hit h_bar(int32_t x, int32_t y, int32_t ax, int32_t ay, int32_t zlo, int32_t zhi, int32_t h)
 {
 	struct hit r = { 1, 0 };
 	int32_t z;
@@ -64,25 +68,26 @@ static struct hit h_bar(int32_t x, int32_t y, int32_t ax, int32_t ay)
 	if (x > ax || y > ay)
 		return r;
 	z = rd32(PROBE_Z);
-	if (z < -0x400 || z > 0x400)
+	if (z < zlo || z > zhi)
 		return r;
 	r.type = 0;
+	r.h = h;
 	return r;
 }
 
 /* &29450 family: banked ring. Heights come from the table at &26C5C. */
-static struct hit h_bank(int32_t x, int32_t y, int32_t sy)
+static struct hit h_bank(int32_t x, int32_t y, int32_t sx, int32_t sy)
 {
 	struct hit r = { 1, 0 };
 	int32_t d;
 
-	x -= 0x1000;
+	x -= sx * 0x1000;
 	y += sy * 0x1000;
-	if (x > 0x300 || x < -0x2000)
+	if (sx > 0 ? (x > 0x300 || x < -0x2000) : (x < -0x300 || x > 0x2000))
 		return r;
 	if (sy > 0 ? (y < -0x300 || y > 0x2000) : (y > 0x300 || y < -0x2000))
 		return r;
-	x = asr(x + 0x2000, 1);
+	x = asr(x + sx * 0x2000, 1);
 	y = asr(y - sy * 0x2000, 1);
 	d = (int32_t)((uint32_t)x * (uint32_t)x + (uint32_t)y * (uint32_t)y);
 	if (d < 0xD24000 || d > 0x1324000)
@@ -95,7 +100,7 @@ static struct hit h_bank(int32_t x, int32_t y, int32_t sy)
 /* &29B10 family: box with limits (hx, hy, hlim, ptr) stored before the code.
  * The object is solid while [ptr] (the probe height) is at most hlim.
  */
-static struct hit h_box(int32_t x, int32_t y, uint32_t lit)
+static struct hit h_box(int32_t x, int32_t y, uint32_t lit, int32_t type)
 {
 	struct hit r = { 1, 0 };
 	int32_t hx = rd32(lit);
@@ -107,7 +112,7 @@ static struct hit h_box(int32_t x, int32_t y, uint32_t lit)
 		return r;
 	if (rd32(ptr) > hlim)
 		return r;
-	r.type = -13;
+	r.type = type;
 	r.h = hlim;
 	return r;
 }
@@ -123,37 +128,205 @@ static int h_jump_in(int32_t x, int32_t y, int32_t ax, int32_t ay)
 	return iabs(x) <= ax && iabs(y) <= ay && rd32(PROBE_Z) <= 0x800;
 }
 
-static struct hit handler(uint32_t addr, int32_t x, int32_t y)
+/* &28F5C family: half ramp along u (the axis the ramp climbs), sign s the side
+ * it lies on, |v| <= a across it and |u| <= b along it.
+ */
+static struct hit h_ramp(int32_t u, int32_t v, int32_t s, int32_t a, int32_t b, int32_t type, int32_t base)
+{
+	struct hit r = { 1, 0 };
+
+	if (s > 0 ? u < 0 : u > 0)
+		return r;
+	if (iabs(v) > a)
+		return r;
+	if (s > 0 ? u > b : u < -b)
+		return r;
+	r.type = type;
+	r.h = s > 0 ? base - asr(u, 1) : asr(u, 1) + base;
+	return r;
+}
+
+/* &28550 family: slope |x| <= &300, y in [-b, b], its height interpolated
+ * between two vertex heights of the model.
+ */
+static struct hit h_slope(int32_t x, int32_t y, int32_t b, int32_t type, uint32_t v0, uint32_t v1, int shift)
+{
+	struct hit r = { 1, 0 };
+	int32_t lo;
+
+	if (x > 0x300 || x < -0x300)
+		return r;
+	y = (int32_t)((uint32_t)y + (uint32_t)b);
+	if (y < 0 || y > 2 * b)
+		return r;
+	lo = rd32(v1);
+	r.type = type;
+	r.h = -(lo + asr((int32_t)((uint32_t)(rd32(v0) - lo) * (uint32_t)y), shift));
+	return r;
+}
+
+/* &285D8 family: as h_slope over |y| <= &2000, measured down from v0. */
+static struct hit h_slope_down(int32_t x, int32_t y, uint32_t v0, uint32_t v1)
+{
+	struct hit r = { 1, 0 };
+	int32_t hi;
+
+	if (x > 0x300 || x < -0x300)
+		return r;
+	y = (int32_t)((uint32_t)y + 0x2000);
+	if (y < 0 || y > 0x4000)
+		return r;
+	hi = rd32(v0);
+	r.type = 0;
+	r.h = -(hi - asr((int32_t)((uint32_t)(hi - rd32(v1)) * (uint32_t)y), 14));
+	return r;
+}
+
+/* &29234 family: ramp on the y <= 0 side with a steeper top part; t is the
+ * threshold (-&800 or -&400).
+ */
+static struct hit h_ramp2_neg(int32_t x, int32_t y, int32_t t, int32_t type)
+{
+	struct hit r = { 1, 0 };
+
+	if (y > 0 || iabs(x) > 0x300 || y < 2 * t)
+		return r;
+	r.type = type;
+	r.h = y <= t ? asr(y, 1) - t : (int32_t)((uint32_t)(y - t) << 1) - t / 2;
+	return r;
+}
+
+/* &292E4 family: the y >= 0 mirror of h_ramp2_neg, t = &800 or &400. */
+static struct hit h_ramp2_pos(int32_t x, int32_t y, int32_t t, int32_t type)
+{
+	struct hit r = { 1, 0 };
+
+	if (y < 0 || iabs(x) > 0x300 || y > 2 * t)
+		return r;
+	r.type = type;
+	r.h = y >= t ? t - asr(y, 1) : t / 2 - (int32_t)((uint32_t)(y - t) << 1);
+	return r;
+}
+
+/* &2B0E0 and &2B12C: a mound, |x| <= &400, |y| <= &300; u and v are measured
+ * from the low corner.
+ */
+static struct hit h_mound(int32_t u, int32_t v)
+{
+	struct hit r = { 1, 0 };
+	int32_t h;
+
+	r.type = -15;
+	h = asr(u, 1);
+	r.h = h + arc_div((int32_t)((uint32_t)v * (uint32_t)h), 0x300);
+	return r;
+}
+
+/* &2A538 and &2B264: a surface given as n + 1 rows of 6 words, step bytes
+ * apart: x, y, -height. The row holds when y lies between its y and the next
+ * row's (next bytes away) and x in [x + xlo, x + xhi]. The first row skips the
+ * lower y test if open_first, the last skips the upper one if open_last. The
+ * height runs linearly to the next row's, and a hit needs the probe height
+ * within dz of it.
+ */
+static struct hit h_rows(int32_t x, int32_t y, uint32_t row, int32_t step, int32_t n, int32_t next,
+			 int32_t xlo, int32_t xhi, int open_first, int open_last, int32_t type, int32_t dz)
+{
+	struct hit r = { 1, 0 };
+	int32_t i;
+	uint32_t nr;
+	int32_t q;
+
+	for (i = n; i >= 0; i--, row += (uint32_t)step) {
+		nr = row + (uint32_t)next;
+		if (!(open_last && i == 0) && y > rd32(nr + 4))
+			continue;
+		if (!(open_first && i == n) && y < rd32(row + 4))
+			continue;
+		if (x < rd32(row) + xlo || x > rd32(row) + xhi)
+			continue;
+		q = arc_div((int32_t)((uint32_t)(rd32(nr + 8) - rd32(row + 8)) << 10), rd32(row + 4) - rd32(nr + 4));
+		r.h = -rd32(row + 8) + asr((int32_t)((uint32_t)(y - rd32(row + 4)) * (uint32_t)q), 10);
+		r.type = iabs(rd32(PROBE_Z) - r.h) > dz ? 1 : type;
+		return r;
+	}
+	return r;
+}
+
+static struct hit handler(uint32_t addr, int32_t x, int32_t y, uint32_t model)
 {
 	struct hit r = { 1, 0 };
 
 	switch (addr) {
 	case 0x23C94:
 		return r;
+	case 0x26A24:
+		return h_square(x, y, 0x300, -18);
+	case 0x26A54:		/* &26A54-&26BD4: nine squares of types -19 to -27 */
+	case 0x26A84:
+	case 0x26AB4:
+	case 0x26AE4:
+	case 0x26B14:
+	case 0x26B44:
+	case 0x26B74:
+	case 0x26BA4:
+	case 0x26BD4:
+		return h_square(x, y, 0x300, -19 - (int32_t)((addr - 0x26A54) / 0x30));
+	case 0x26C04:
+		return h_square(x, y, 0x300, -28);
+	case 0x284F0:
+		return h_square(x, y, 0x400, -6);
+	case 0x28520:
+		return h_square(x, y, 0x200, -2);
+	case 0x29FFC:		/* only while [&3CA60] >= -&80 */
+		if (rd32(0x3CA60) < -0x80)
+			return r;
+		return h_square(x, y, 0x400, -7);
+	case 0x28550:
+		return h_slope(x, y, 0x200, 0, model + 0x80, model + 0x68, 10);
+	case 0x28594:
+		return h_slope(x, y, 0x800, 0, model + 0x80, model + 0x68, 12);
+	case 0x28660:
+		return h_slope(x, y, 0x1000, 0, model + 0x80, model + 0x68, 13);
+	case 0x286A4:
+		return h_slope(x, y, 0x1000, -50, model + 0x80, model + 0x68, 13);
+	case 0x285D8:
+		return h_slope_down(x, y, model + 0x38, model + 0x5C);
+	case 0x2861C:
+		return h_slope_down(x, y, model + 0x5C, model + 0x38);
+	case 0x286EC:		/* the underside, hit from below */
+		if (rd32(PROBE_Z) > -0x400 || x > 0x300 || x < -0x300)
+			return r;
+		y = (int32_t)((uint32_t)y + 0x2000);
+		if (y < 0 || y > 0x4000)
+			return r;
+		r.type = 0;
+		r.h = -0x801;
+		return r;
 	case 0x28460:
-		return h_square(x, y, -3);
+		return h_square(x, y, 0x400, -3);
 	case 0x28490:
-		return h_square(x, y, -4);
+		return h_square(x, y, 0x400, -4);
 	case 0x284C0:
-		return h_square(x, y, -5);
+		return h_square(x, y, 0x400, -5);
 	case 0x28938:
-		return h_ring(x, y, -0x2000, 0x300, -0x300, 0x2000, -0x2000, 0x2000, 0x3490000, 0x4C90000);
+		return h_ring(x, y, -0x2000, 0x300, -0x300, 0x2000, -0x2000, 0x2000, 0x3490000, 0x4C90000, -0x400, 0x400, 0);
 	case 0x289B8:
-		return h_ring(x, y, -0x300, 0x2000, -0x300, 0x2000, 0x2000, 0x2000, 0x3490000, 0x4C90000);
+		return h_ring(x, y, -0x300, 0x2000, -0x300, 0x2000, 0x2000, 0x2000, 0x3490000, 0x4C90000, -0x400, 0x400, 0);
 	case 0x28A38:
-		return h_ring(x, y, -0x300, 0x2000, -0x2000, 0x300, 0x2000, -0x2000, 0x3490000, 0x4C90000);
+		return h_ring(x, y, -0x300, 0x2000, -0x2000, 0x300, 0x2000, -0x2000, 0x3490000, 0x4C90000, -0x400, 0x400, 0);
 	case 0x28BB8:
-		return h_ring(x, y, -0x300, 0x4000, -0x300, 0x4000, 0x4000, 0x4000, 0xE890000, 0x11890000);
+		return h_ring(x, y, -0x300, 0x4000, -0x300, 0x4000, 0x4000, 0x4000, 0xE890000, 0x11890000, -0x400, 0x400, 0);
 	case 0x28C38:
-		return h_ring(x, y, -0x300, 0x4000, -0x4000, 0x300, 0x4000, -0x4000, 0xE890000, 0x11890000);
+		return h_ring(x, y, -0x300, 0x4000, -0x4000, 0x300, 0x4000, -0x4000, 0xE890000, 0x11890000, -0x400, 0x400, 0);
 	case 0x28DF0:
-		return h_bar(x, y, 0x1000, 0x300);
+		return h_bar(x, y, 0x1000, 0x300, -0x400, 0x400, 0);
 	case 0x28EA8:
-		return h_bar(x, y, 0x300, 0x800);
+		return h_bar(x, y, 0x300, 0x800, -0x400, 0x400, 0);
 	case 0x2A048:
-		return h_bar(x, y, 0x2000, 0x300);
+		return h_bar(x, y, 0x2000, 0x300, -0x400, 0x400, 0);
 	case 0x2A0A4:
-		return h_bar(x, y, 0x300, 0x2000);
+		return h_bar(x, y, 0x300, 0x2000, -0x400, 0x400, 0);
 	case 0x2906C:		/* ramp half, y >= 0 */
 		if (y < 0 || iabs(x) > 0x300 || y > 0x800)
 			return r;
@@ -167,9 +340,13 @@ static struct hit handler(uint32_t addr, int32_t x, int32_t y)
 		r.h = asr(y, 1) + 0x400;
 		return r;
 	case 0x29450:
-		return h_bank(x, y, 1);
+		return h_bank(x, y, 1, 1);
+	case 0x294D4:
+		return h_bank(x, y, -1, 1);
+	case 0x29558:
+		return h_bank(x, y, -1, -1);
 	case 0x295DC:
-		return h_bank(x, y, -1);
+		return h_bank(x, y, 1, -1);
 	case 0x296D8:
 		if (!h_jump_in(x, y, 0x1000, 0x300))
 			return r;
@@ -206,6 +383,169 @@ static struct hit handler(uint32_t addr, int32_t x, int32_t y)
 		r.type = -29;
 		r.h = asr(0x400 - iabs(x), 2);
 		return r;
+	case 0x28738:
+		return h_ring(x, y, -0x1000, 0x300, -0x300, 0x1000, -0x1000, 0x1000, 0xA90000, 0x1690000, -0x400, 0x400, 0);
+	case 0x287B8:
+		return h_ring(x, y, -0x300, 0x1000, -0x300, 0x1000, 0x1000, 0x1000, 0xA90000, 0x1690000, -0x400, 0x400, 0);
+	case 0x28838:
+		return h_ring(x, y, -0x300, 0x1000, -0x1000, 0x300, 0x1000, -0x1000, 0xA90000, 0x1690000, -0x400, 0x400, 0);
+	case 0x288B8:
+		return h_ring(x, y, -0x1000, 0x300, -0x1000, 0x300, -0x1000, -0x1000, 0xA90000, 0x1690000, -0x400, 0x400, 0);
+	case 0x28AB8:
+		return h_ring(x, y, -0x2000, 0x300, -0x2000, 0x300, -0x2000, -0x2000, 0x3490000, 0x4C90000, -0x400, 0x400, 0);
+	case 0x28B38:
+		return h_ring(x, y, -0x4000, 0x300, -0x300, 0x4000, -0x4000, 0x4000, 0xE890000, 0x11890000, -0x400, 0x400, 0);
+	case 0x28CB8:
+		return h_ring(x, y, -0x4000, 0x300, -0x4000, 0x300, -0x4000, -0x4000, 0xE890000, 0x11890000, -0x400, 0x400, 0);
+	case 0x29D4C:
+		return h_ring(x, y, -0x4000, 0x300, -0x300, 0x4000, -0x4000, 0x4000, 0xE890000, 0x11890000, 0x1C00, 0x2400, 0x2000);
+	case 0x29DCC:
+		return h_ring(x, y, -0x300, 0x4000, -0x300, 0x4000, 0x4000, 0x4000, 0xE890000, 0x11890000, 0x1C00, 0x2400, 0x2000);
+	case 0x29E4C:
+		return h_ring(x, y, -0x300, 0x4000, -0x4000, 0x300, 0x4000, -0x4000, 0xE890000, 0x11890000, 0x1C00, 0x2400, 0x2000);
+	case 0x29ECC:
+		return h_ring(x, y, -0x4000, 0x300, -0x4000, 0x300, -0x4000, -0x4000, 0xE890000, 0x11890000, 0x1C00, 0x2400, 0x2000);
+	case 0x2ADE0:
+		return h_ring(x, y, -0x4000, 0x300, -0x300, 0x4000, -0x4000, 0x4000, 0xE890000, 0x11890000, 0x7C00, 0x8400, 0x8000);
+	case 0x2AE60:
+		return h_ring(x, y, -0x300, 0x4000, -0x300, 0x4000, 0x4000, 0x4000, 0xE890000, 0x11890000, 0x7C00, 0x8400, 0x8000);
+	case 0x2AF60:
+		return h_ring(x, y, -0x4000, 0x300, -0x4000, 0x300, -0x4000, -0x4000, 0xE890000, 0x11890000, 0x7C00, 0x8400, 0x8000);
+	case 0x28D38:
+		return h_bar(x, y, 0x400, 0x300, -0x400, 0x400, 0);
+	case 0x28D94:
+		return h_bar(x, y, 0x800, 0x300, -0x400, 0x400, 0);
+	case 0x28E4C:
+		return h_bar(x, y, 0x300, 0x400, -0x400, 0x400, 0);
+	case 0x28F04:
+		return h_bar(x, y, 0x300, 0x1000, -0x400, 0x400, 0);
+	case 0x2A15C:
+		return h_bar(x, y, 0x300, 0x2000, -0x400, 0x400, 0);
+	case 0x2A100:
+		return h_bar(x, y, 0x2000, 0x300, -0x400, 0x400, 0);
+	case 0x2AFE0:
+		return h_bar(x, y, 0x300, 0x2000, 0x7C00, 0x8400, 0x8000);
+	case 0x2AEE0:
+		return h_ring(x, y, -0x300, 0x4000, -0x4000, 0x300, 0x4000, -0x4000, 0xE890000, 0x11890000, 0x7C00, 0x8400, 0x8000);
+	case 0x2A2C4:
+		return h_bar(x, y, 0x2000, 0x2000, -0x400, 0x400, 0);
+	case 0x29F4C:
+		return h_bar(x, y, 0x300, 0x2000, 0x1C00, 0x2400, 0x2000);
+	case 0x29FA8:
+		return h_bar(x, y, 0x2000, 0x300, 0x1C00, 0x2400, 0x2000);
+	case 0x2A20C:
+		return h_bar(x, y, 0x2000, 0x300, 0x400, 0xC00, 0x800);
+	case 0x2A268:
+		return h_bar(x, y, 0x300, 0x2000, 0x400, 0xC00, 0x800);
+	case 0x2B03C:
+		return h_bar(x, y, 0x2000, 0x300, 0x7C00, 0x8400, 0x8000);
+	case 0x28F5C:
+		return h_ramp(y, x, 1, 0x300, 0x1000, -14, 0x800);
+	case 0x28FA0:
+		return h_ramp(x, y, 1, 0x300, 0x1000, -14, 0x800);
+	case 0x28FE4:
+		return h_ramp(y, x, -1, 0x300, 0x1000, -14, 0x800);
+	case 0x29028:
+		return h_ramp(x, y, -1, 0x300, 0x1000, -14, 0x800);
+	case 0x290B0:
+		return h_ramp(x, y, 1, 0x300, 0x800, -15, 0x400);
+	case 0x29138:
+		return h_ramp(x, y, -1, 0x300, 0x800, -15, 0x400);
+	case 0x29234:
+		return h_ramp2_neg(x, y, -0x800, -16);
+	case 0x2939C:
+		return h_ramp2_neg(x, y, -0x400, -17);
+	case 0x292E4:		/* the y >= 0 side of &2939C */
+		return h_ramp2_pos(x, y, 0x400, -17);
+	case 0x2917C:
+		return h_ramp2_pos(x, y, 0x800, -16);
+	case 0x291D8:		/* along x */
+		return h_ramp2_pos(y, x, 0x800, -16);
+	case 0x2928C:
+		return h_ramp2_neg(y, x, -0x800, -16);
+	case 0x29340:
+		return h_ramp2_pos(y, x, 0x400, -17);
+	case 0x293F4:
+		return h_ramp2_neg(y, x, -0x400, -17);
+	case 0x29660:
+		if (!h_jump_in(x, y, 0x300, 0x1000))
+			return r;
+		r.type = -30;
+		r.h = asr((int32_t)((uint32_t)(0x1000 - y) * (uint32_t)(x + 0x300)), 13);
+		return r;
+	case 0x29754:
+		if (!h_jump_in(x, y, 0x1000, 0x300))
+			return r;
+		r.type = -30;
+		r.h = asr((int32_t)((uint32_t)(0x1000 - x) * (uint32_t)(0x300 - y)), 13);
+		return r;
+	case 0x297D4:
+		if (!h_jump_in(x, y, 0x300, 0x1000))
+			return r;
+		r.type = -30;
+		r.h = asr((int32_t)((uint32_t)(0x1000 - y) * (uint32_t)(0x300 - x)), 13);
+		return r;
+	case 0x29848:
+		if (!h_jump_in(x, y, 0x300, 0x1000))
+			return r;
+		r.type = -30;
+		r.h = asr((int32_t)((uint32_t)(y + 0x1000) * (uint32_t)(0x300 - x)), 13);
+		return r;
+	case 0x298B8:
+		if (!h_jump_in(x, y, 0x1000, 0x300))
+			return r;
+		r.type = -30;
+		r.h = asr((int32_t)((uint32_t)(0x1000 - x) * (uint32_t)(y + 0x300)), 13);
+		return r;
+	case 0x2A390:
+		if (!h_jump_in(x, y, 0x800, 0x300))
+			return r;
+		r.type = -30;
+		r.h = 0x300 - y;
+		return r;
+	case 0x2A408:
+		if (!h_jump_in(x, y, 0x300, 0x800))
+			return r;
+		r.type = -30;
+		r.h = 0x300 - x;
+		return r;
+	case 0x29A2C:
+		if (iabs(x) > 0x300 || iabs(y) > 0x400)
+			return r;
+		r.type = -29;
+		r.h = asr(0x400 - iabs(y), 2);
+		return r;
+	case 0x2B0E0:
+		if (x > 0x400 || x < -0x400 || y > 0x300 || y < -0x300)
+			return r;
+		return h_mound(x + 0x400, y + 0x300);
+	case 0x2B12C:
+		if (x > 0x400 || x < -0x400 || y > 0x300 || y < -0x300)
+			return r;
+		return h_mound(iabs(x - 0x400), iabs(y - 0x300));
+	case 0x2B308:		/* a platform at &2000 with chamfered ends */
+		if (x > 0x1000 || x < -0x1000 || y > 0x1000 || y < -0x1000 || rd32(PROBE_Z) < 0x1C00)
+			return r;
+		y = iabs(y) - 0x800;
+		if (y < 0)
+			y = 0;
+		if (iabs(x) + y > 0x1000)
+			return r;
+		r.type = 0;
+		r.h = 0x2000;
+		return r;
+	case 0x2A4EC:		/* a banked curve, rows at &3EB14 */
+		if (x > 0x1400 || x < -0x1400 || y > 0x2800 || y < -0x2800)
+			return r;
+		if (rd32(PROBE_Z) <= 0x2000)
+			return y >= 0 ? h_rows(x, y, 0x3EB14, 0x18, 4, 0x18, -0x200, 0x800, 0, 1, -10, 0xC00)
+				      : h_rows(x, y, 0x3EC7C, 0x18, 4, 0x18, -0x200, 0x800, 1, 0, -10, 0xC00);
+		return y <= 0 ? h_rows(x, y, 0x3EC7C, -0x18, 4, -0x18, 0, 0x800, 1, 0, -8, 0xC00)
+			      : h_rows(x, y, 0x3EC04, -0x18, 4, -0x18, -0x200, 0x800, 0, 1, -8, 0xC00);
+	case 0x2B230:		/* rows at &42860 */
+		if (x > 0x300 || x < -0x300 || y > 0x2800 || y < -0x2800)
+			return r;
+		return h_rows(x, y, 0x42860, 0x18, 0x13, 0x18, 0, 0x600, 0, 0, 0, 0x800);
 	case 0x29B10:
 	case 0x29B64:
 	case 0x29C0C:
@@ -214,10 +554,30 @@ static struct hit handler(uint32_t addr, int32_t x, int32_t y)
 	case 0x2AC94:
 	case 0x2ACE8:
 	case 0x2AD90:
-		return h_box(x, y, addr - 0x10);
+	case 0x29BB8:
+	case 0x29CB4:
+	case 0x2AB30:
+	case 0x2AD3C:
+	case 0x2B190:
+	case 0x2A83C:		/* &2A83C-&2AADC: nine boxes &54 apart */
+	case 0x2A890:
+	case 0x2A8E4:
+	case 0x2A938:
+	case 0x2A98C:
+	case 0x2A9E0:
+	case 0x2AA34:
+	case 0x2AA88:
+	case 0x2AADC:
+	case 0x2B1E4:
+		return h_box(x, y, addr - 0x10, -13);
+	case 0x2B09C:
+		return h_box(x, y, addr - 0x10, -51);
 	case 0x29AB8:		/* entry is the literal &23CA0 (a harmless ANDEQ) */
-		return h_box(x, y, addr - 0xC);
-	case 0x2AB8C:		/* box with a hole (ix, iy) at &2AB84 */
+	case 0x2A1B8:
+		return h_box(x, y, addr - 0xC, -13);
+	case 0x2AB8C:		/* box with a hole (ix, iy) at addr - 8 */
+	case 0x2AC14:
+	case 0x2B384:
 		if (x > rd32(addr - 0x18) || x < -rd32(addr - 0x18) ||
 		    y > rd32(addr - 0x14) || y < -rd32(addr - 0x14))
 			return r;
@@ -269,7 +629,7 @@ static int probe_cell(uint32_t rec, int32_t count, int32_t x, int32_t y)
 
 	for (; count >= 0; count--, rec += 20) {
 		model = (uint32_t)rd32(MODELS + (uint32_t)rd32(rec + 12) * 4);
-		r = handler((uint32_t)rd32(model + 0x14), x - rd32(rec), y - rd32(rec + 4));
+		r = handler((uint32_t)rd32(model + 0x14), x - rd32(rec), y - rd32(rec + 4), model);
 		wr32(PROBE_N, rd32(PROBE_N) + 1);
 		if (r.type != 1) {
 			wr32(PROBE_TYPE, r.type);

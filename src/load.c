@@ -1,0 +1,142 @@
+/* The game files and the front end's race settings (runimage lines 40-260,
+ * PROCq, PROC`a, FNi and PROCIa).
+ */
+#include "load.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "mem.h"
+#include "unpack.h"
+
+#define TRAILER 0x5A84Cu	/* the last 336 bytes of the track file */
+
+/* The front end's b%() table (runimage line 14380). */
+static const struct {
+	const char *name;
+	uint32_t at;
+} code[] = {
+	{ "Code/Poly_Code", 0x8F00 }, { "Code/Code", 0x23028 }, { "Code/DashBd1", 0x61058 },
+	{ "Code/DashBd2", 0x68C44 }, { "Code/Car_code", 0x5AC9C }, { "Code/Messages", 0x6C254 },
+	{ "Code/Control", 0x6DE54 },
+};
+
+/* What PROCq and its callers set for a one-player race, slot 4 the player. */
+static const uint32_t setting[][2] = {
+	{ 0x7499C, 0x1FEC000 },	/* the screen base (OS_ReadVduVariables) */
+	{ 0x6FB0C, 4 },		/* player 1's slot */
+	{ 0x6FB10, 0xFF },	/* no player 2 */
+	{ 0x701A4, 1 },		/* players */
+	{ 0x6FC14, 4 },		/* the slot the view follows */
+	{ 0x7BDE0, 4 },		/* copies kept with the recording */
+	{ 0x7BDDC, 4 },
+	{ 0x75040, 2 },		/* a live race */
+	{ 0x6F73C, 2 },
+	{ 0x70BE8, 1 },		/* the radar is on */
+	{ 0x6F068, 0x6C254 },	/* the Messages file */
+	{ 0x6FCA8, 7 },		/* the screen mode's palette entries */
+	{ 0x6FC40, 1 },
+	{ 0x6FC4C, 1 },
+	{ 0x74928, 7 },
+	{ 0x710E4, 1 },
+};
+
+/* Unpack dir/name, trying the host file type suffixes, to address at. */
+static int load_file(const char *dir, const char *name, uint32_t at)
+{
+	static const char *const suffix[] = { "", ",ffd", ",154", ",400" };
+	char path[512];
+	FILE *f;
+	size_t i;
+	long len;
+	uint8_t *buf;
+	uint32_t size;
+	size_t got;
+
+	f = NULL;
+	for (i = 0; f == NULL && i < sizeof suffix / sizeof suffix[0]; i++) {
+		snprintf(path, sizeof path, "%s/%s%s", dir, name, suffix[i]);
+		f = fopen(path, "rb");
+	}
+	if (f == NULL) {
+		fprintf(stderr, "%s/%s: not found\n", dir, name);
+		return -1;
+	}
+	fseek(f, 0, SEEK_END);
+	len = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	buf = malloc(len > 0 ? (size_t)len : 1);
+	got = buf != NULL ? fread(buf, 1, (size_t)len, f) : 0;
+	fclose(f);
+	size = got == (size_t)len ? unpack_size(buf, got) : 0;
+	if (size == 0 || at + size > ARC_MEM_SIZE || unpack(buf, got, arc_mem + at, size) != size) {
+		fprintf(stderr, "%s: bad file\n", path);
+		free(buf);
+		return -1;
+	}
+	free(buf);
+	return 0;
+}
+
+/* PROCob: a name in the font's code (ASCII - 32), its length in byte 15. */
+static void name(uint32_t at, const char *s)
+{
+	size_t n;
+	size_t i;
+
+	n = strlen(s) < 15 ? strlen(s) : 15;
+	for (i = 0; i < 15; i++)
+		wr8(at + (uint32_t)i, i < n ? (uint8_t)(s[i] - 32) : 0);
+	wr8(at + 15, (uint8_t)n);
+}
+
+int load_race(const char *dir, int series, int league, int track)
+{
+	char file[64];
+	size_t i;
+	uint32_t s;
+	char driver[16];
+	uint32_t j;
+
+	memset(arc_mem, 0, ARC_MEM_SIZE);
+	for (i = 0; i < sizeof code / sizeof code[0]; i++)
+		if (load_file(dir, code[i].name, code[i].at) != 0)
+			return -1;
+	snprintf(file, sizeof file, "Tracks-S%d/Track%d%d", series, league, track);
+	if (load_file(dir, file, 0x5444C) != 0)
+		return -1;
+	snprintf(file, sizeof file, "Tracks-S%d/Rec%d%d", series, league, track);
+	if (load_file(dir, file, 0x75CCC) != 0)
+		return -1;
+
+	/* FNi: the track's settings from its trailer */
+	wr32(0x249B0, rd32(TRAILER));		/* objects before the cars' */
+	wr32(0x710EC, rd32(TRAILER + 8));	/* animation speed */
+	wr32(0x6FCA0, rd8(TRAILER + 12));
+	wr32(0x70260, rd8(TRAILER + 13));
+	for (j = 0; j < 20; j += 4)		/* the checkpoint order */
+		wr32(0x6FB34 + j, rd32(TRAILER + 64 + j));
+	/* PROCIa: the recording's lap times for each car */
+	for (j = 0; j < 24; j += 4) {
+		wr32(0x6FB54 + j, rd32(0x7BD14 + j));
+		wr32(0x6FB6C + j, rd32(0x7BD2C + j));
+		wr32(0x6FB84 + j, rd32(0x7BD5C + j));
+		wr32(0x6FB9C + j, rd32(0x7BD44 + j));
+		wr32(0x6FBB4 + j, rd32(0x7BD74 + j));
+		wr32(0x6FBCC + j, rd32(0x7BD8C + j));
+		wr32(0x6FBE4 + j, rd32(0x7BDA4 + j));
+		wr32(0x6FBFC + j, rd32(0x7BDBC + j));
+	}
+	for (i = 0; i < sizeof setting / sizeof setting[0]; i++)
+		wr32(setting[i][0], (int32_t)setting[i][1]);
+	/* PROC`a: the computer cars follow their recordings, the player does not */
+	for (s = 0; s < 6; s++)
+		wr32(0x75024 + s * 4, s != 4);
+	/* ponytail: PROCA takes the drivers from the league tables (FNe);
+	 * numbered names until the front end exists.
+	 */
+	for (s = 0; s < 6; s++) {
+		snprintf(driver, sizeof driver, s == 4 ? "PLAYER" : "DRIVER %u", (unsigned)s + 1);
+		name(0x70B88 + s * 16, driver);
+	}
+	return 0;
+}

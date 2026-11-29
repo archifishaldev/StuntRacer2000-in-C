@@ -6,6 +6,7 @@ in Unicorn (tools/armcall.py) and its C version (build/libsr.so, loaded with
 ctypes), then compares the results and the whole memory image &0-&80000.
 
 Usage: difftest.py DUMP [TEST ...]     (make difftest)
+       difftest.py GAMEDIR start tracks   (from the game files)
 """
 import ctypes
 import random
@@ -25,24 +26,29 @@ SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
             # and the dashboard sprites R2-R14 (caller scratch)
             *range(0x61064, 0x61098, 4), *range(0x68C50, 0x68C84, 4),
             0x6F044, 0x6F724, 0x70C50, 0x751E8,  # and the race control LRs
-            0x73B5C)  # and the big font SP
+            0x73B5C,  # and the big font SP
+            0x6FB1C, 0x710B0, 0x712F8, 0x7137C, 0x74988, 0x7498C)  # and the race start LRs
 
 
 class C:
     def __init__(self, dump):
         self.lib = ctypes.CDLL("build/libsr.so")
         self.mem = (ctypes.c_uint8 * SIZE).in_dll(self.lib, "arc_mem")
-        data = open(dump, "rb").read()
+        data = dump if isinstance(dump, bytes) else open(dump, "rb").read()
         ctypes.memmove(self.mem, data, min(len(data), SIZE))
         self.screen = (ctypes.c_uint8 * SCREEN_SIZE).in_dll(self.lib, "arc_screen")
         scr = data[SCREEN:SCREEN + SCREEN_SIZE].ljust(SCREEN_SIZE, b"\0")
         ctypes.memmove(self.screen, scr, SCREEN_SIZE)
+        ctypes.memset((ctypes.c_uint8 * 256).in_dll(self.lib, "key_state"), 0, 256)  # no keys left from a test
 
     def fn(self, name, nargs):
         f = getattr(self.lib, name)
         f.argtypes = [ctypes.c_int32] * nargs
         f.restype = ctypes.c_int32
         return f
+
+    def word(self, a):
+        return int.from_bytes(bytes(self.mem[a:a + 4]), "little")
 
 
 def s32(v):
@@ -384,9 +390,10 @@ def no_input(arm):
     arm.uc.hook_add(UC_HOOK_CODE, hook, begin=0x7555C, end=0x7555C)
 
 
-def test_loop(dump, frames=30, setup=None):
-    """The top-level race loop (&6FFC0-&709B4) with the overlay."""
-    arm, c = Machine(dump), C(dump)
+def test_loop(dump, frames=30, setup=None, c=None):
+    """The top-level race loop (&6FFC0-&709B4) with the overlay. DUMP may be
+    a Machine already running, with its C twin c."""
+    arm, c = (dump, c) if c else (Machine(dump), C(dump))
     loop = c.fn("race_loop", 0)
     if setup:
         setup(arm, c)
@@ -416,6 +423,82 @@ def test_finish(dump):
     return test_loop(dump, 70, setup)
 
 
+def test_start(game):
+    """Race start (&6FCD0-&6FFBC) from the game files in the directory GAME,
+    loaded by load_race, then 30 frames of the race loop."""
+    c = C(b"")
+    c.lib.load_race.argtypes = [ctypes.c_char_p] + [ctypes.c_int] * 3
+    if c.lib.load_race(game.encode(), 1, 1, 1) != 0:
+        return False
+    arm = Machine(bytes(c.mem))
+    c.fn("race_start", 0)()
+    skip_sound(arm)
+    # the screen wipes between banks (&7460C, &749F8) are the platform's
+    for a in (0x7460C, 0x749F8):
+        arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR)),
+                        begin=a, end=a)
+    arm.uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
+    arm.uc.emu_start(0x6FCD0, 0x6FFC0, count=200_000_000)
+    if not diff_mem(arm, c, "start"):
+        return False
+    return test_loop(arm, 30, None, c)
+
+
+TRACKS = "11 12 13 14 21 22 23 24 31 32 33 34 41 42 43 44 51".split()
+
+
+def test_tracks(game):
+    """The collision probe (&23CB4) around every object of every series 1
+    track, loaded from the game files in the directory GAME."""
+    rnd = random.Random(4)
+    c = C(b"")
+    c.lib.load_race.argtypes = [ctypes.c_char_p] + [ctypes.c_int] * 3
+    f = c.fn("world_probe", 3)
+    for lt in TRACKS:
+        if c.lib.load_race(game.encode(), 1, int(lt[0]), int(lt[1])) != 0:
+            return False
+        arm = Machine(bytes(c.mem))
+        w = arm.word
+        hits = 0
+
+        def probe(o):
+            nonlocal hits
+            r = rnd.choice((0x800, 0x2400, 0x4400))  # near the middle and out to the big rings
+            x = w(o) + rnd.randrange(-r, r)
+            y = w(o + 4) + rnd.randrange(-r, r)
+            z = -rnd.choice((0, 0x800, 0x2000, 0x8000)) + rnd.randrange(-0xC00, 0xC00)  # floor heights
+            arm.call(0x23CB4, x, y, z)
+            f(x, y, z)
+            if [w(0x23CA4 + j) & 0xFFFFFFFF for j in (0, 4, 8)] != [c.word(0x23CA4 + j) for j in (0, 4, 8)]:
+                print("track %s probe %X,%X,%X: ARM %s C %s" % (lt, x, y, z,
+                      [hex(w(0x23CA4 + j)) for j in (0, 4, 8)], [hex(c.word(0x23CA4 + j)) for j in (0, 4, 8)]))
+                return False
+            hits += w(0x23CA4) != 1
+            return True
+
+        for hdr in (0x5444C + 0x2800, 0x5444C + 0x5000):
+            for i in range(w(hdr - 0x14) * w(hdr - 0x10)):
+                cell = w(hdr + i * 4)
+                rec = 0x5444C + (ctypes.c_int32(cell).value >> 8)
+                for k in range((cell & 0xFF) + 1):
+                    for _ in range(8):
+                        if not probe(rec + 20 * k):
+                            return False
+        # Models swapped in while racing are not in the track: put each in
+        # turn on the last record.
+        for m in range(-8, 256):
+            if w(w((0x2B8CC + m * 4) & 0x7FFFF) + 0x14) in (0, 0x23C94):
+                continue
+            poke(arm, c, rec + 12, m)
+            for _ in range(32):
+                if not probe(rec):
+                    return False
+        if not diff_mem(arm, c, "track %s" % lt):
+            return False
+        print("track %s: %d hits" % (lt, hits))
+    return True
+
+
 def test_run(dump):
     """The race control pass (&6F0EC) one frame at a time, no input."""
     arm, c = Machine(dump), C(dump)
@@ -434,12 +517,12 @@ def test_run(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish}
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks}
 
 
 def main():
     dump = sys.argv[1]
-    names = sys.argv[2:] or list(TESTS)
+    names = sys.argv[2:] or [n for n in TESTS if n not in ("start", "tracks")]  # these take the game directory
     ok = True
     for name in names:
         res = TESTS[name](dump)

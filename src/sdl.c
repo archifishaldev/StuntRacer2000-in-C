@@ -1,8 +1,8 @@
 /* SDL2 platform: window, palette, keys and the 10 Hz frame clock.
  *
- * Usage: sr2000 DUMP
- * DUMP is a memory image of the game taken in the emulator during a race
- * (logical addresses from 0, at least &80000 bytes).
+ * Usage: sr2000 GAMEDIR [LEAGUE TRACK]
+ * GAMEDIR holds the original game's Code and Tracks-S1 directories; the race
+ * is on track TRACK of league LEAGUE in series 1 (default 1 1).
  * With SR_SHOT=n in the environment it writes frame n to shot.ppm and stops.
  */
 #include <stdio.h>
@@ -10,6 +10,7 @@
 #include <SDL.h>
 
 #include "car.h"
+#include "load.h"
 #include "mem.h"
 #include "race.h"
 
@@ -49,19 +50,6 @@ static const struct {
 	{ SDL_SCANCODE_Z, 1 }, { SDL_SCANCODE_X, 2 }, { SDL_SCANCODE_APOSTROPHE, 4 },
 	{ SDL_SCANCODE_SLASH, 8 }, { SDL_SCANCODE_RETURN, 0x10 }, { SDL_SCANCODE_SPACE, 0x20 },
 };
-
-static int load(const char *path)
-{
-	FILE *f;
-	size_t n;
-
-	f = fopen(path, "rb");
-	if (f == NULL)
-		return -1;
-	n = fread(arc_mem, 1, ARC_MEM_SIZE, f);
-	fclose(f);
-	return n == ARC_MEM_SIZE ? 0 : -1;
-}
 
 static void read_keys(void)
 {
@@ -131,10 +119,13 @@ int main(int argc, char **argv)
 	int frame;
 	uint32_t now;
 
-	if (argc != 2 || load(argv[1]) != 0) {
-		fprintf(stderr, "usage: %s DUMP (a race memory image of at least 512 KB)\n", argv[0]);
+	if (argc != 2 && argc != 4) {
+		fprintf(stderr, "usage: %s GAMEDIR [LEAGUE TRACK]\n", argv[0]);
 		return 1;
 	}
+	if (load_race(argv[1], 1, argc == 4 ? atoi(argv[2]) : 1, argc == 4 ? atoi(argv[3]) : 1) != 0 ||
+	    !race_start())
+		return 1;
 	for (i = 0; i < 16; i++)
 		pal[i] = 0xFF000000u | (vidc[i] & 15u) * 0x110000u | (vidc[i] >> 4 & 15u) * 0x1100u |
 			 (vidc[i] >> 8 & 15u) * 0x11u;
