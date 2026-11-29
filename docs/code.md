@@ -383,7 +383,9 @@ onto the picture in the first bank (`Intro/PromoPic`), adding `R1` when bit
 2 is set, sliding the source by `R1 >> 31` bytes (an unaligned `LDR`, which
 the ARM2 rotates) and inverting it with bit 3. The BASIC runs 1.5 s of
 static, then 2.5 s with a random `merge` and the display start jumping (OS_Word
-22), the `Fuzz` voice's volume flickering, then shows the clean bank and
+22), the `Fuzz` voice's volume flickering (with `VOICES 1`, so the one
+channel has all of VIDC's output: the port's mix divides by the channels
+configured, `snd_voices`), then shows the clean bank and
 starts `Intro/Start` on ExSound. `src/intro.c` translates `fuzzy%`;
 `difftest.py GAMEDIR fuzz` assembles it by hand and runs it in Unicorn
 with the rotated loads done in a hook.

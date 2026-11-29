@@ -60,6 +60,7 @@ static struct chan chan[CHANNELS];
 static uint32_t pitch_table[256];	/* module +&C94: 2^30 * 2^(i/256) */
 static int16_t mixed[BUFFER * 2];
 static int mixed_left;
+static int voices_on = CHANNELS;	/* VOICES: the channels VIDC shares its output between */
 static int16_t vidc_lin[256];	/* a VIDC log byte to linear, +-4080 */
 static int32_t tick_us;
 
@@ -177,6 +178,7 @@ int snd_load(const char *dir)
 	 */
 	snd_attach(2, "WHEELMD");
 	snd_attach(4, "Start");
+	voices_on = CHANNELS;
 	snd_nlog = 0;
 	return 0;
 }
@@ -216,6 +218,12 @@ void snd_attach(int32_t ch, const char *name)
 			chan[ch - 1].active = 0;
 			return;
 		}
+}
+
+void snd_voices(int n)
+{
+	if (n >= 1 && n <= CHANNELS)
+		voices_on = n;
 }
 
 void snd_stereo(int32_t ch, int32_t pos)
@@ -374,7 +382,7 @@ void snd_mix(int16_t *out, int frames)
 			for (i = 0; i < CHANNELS; i++)
 				fill(&chan[i], acc);
 			for (i = 0; i < BUFFER * 2; i++) {
-				s = acc[i] / 8;	/* 8 channels of +-128 * 256 */
+				s = acc[i] / voices_on;	/* each channel +-128 * 256, a share of VIDC's time */
 				mixed[i] = (int16_t)(s > 32767 ? 32767 : s < -32768 ? -32768 : s);
 			}
 			mixed_left = BUFFER;

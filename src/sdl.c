@@ -402,6 +402,7 @@ static int intro(SDL_Renderer *ren, SDL_Texture *tex, SDL_AudioDeviceID dev, con
 		SDL_DestroyTexture(wide);
 	SDL_LockAudioDevice(dev);
 	snd_control(1, 0, 0x100, 0);	/* the Fuzz off, if skipped */
+	snd_voices(8);	/* ponytail: the original goes on with VOICES 4 for the music; the port mixes 8 */
 	SDL_UnlockAudioDevice(dev);
 	if (quit)
 		return 1;

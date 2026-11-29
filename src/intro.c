@@ -64,6 +64,7 @@ int intro_init(struct intro *t, const char *dir)
 	t->time = 0;
 	if (load_unpacked(dir, "Intro/PromoPic", t->mem, BANK) != 0)
 		return -1;
+	snd_voices(1);				/* line 270: VOICES 1 */
 	snd_attach(1, "Fuzz");			/* line 280: VOLUME 105, SOUND 1,-15,&100,-1 */
 	snd_control(1, 0x100 | (2 * 105 - 127), FUZZ_PITCH, -1);
 	return 0;

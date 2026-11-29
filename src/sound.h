@@ -36,6 +36,11 @@ uint32_t snd_pitch(int32_t p);
  */
 void snd_stereo(int32_t ch, int32_t pos);
 
+/* VOICES n (Sound_Configure): VIDC plays n channels (1-8) in turn, so
+ * each is 1/n of the output; the mix divides by n. The default is 8.
+ */
+void snd_voices(int n);
+
 /* Mix `frames` stereo frames (left, right) at SND_RATE into out. */
 void snd_mix(int16_t *out, int frames);
 
