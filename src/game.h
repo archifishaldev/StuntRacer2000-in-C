@@ -105,10 +105,12 @@ const char *game_entrant(const struct driver *d, int league, int track, int slot
 int game_rating(const struct driver *d, int league, int track, int slot, int player);
 const char *game_rating_name(int rating);
 
-/* FNe 1-4 (line 13560): slot's engine, grip, nitro and turbo (0 or 1), the
- * driver's own or, for a computer car, from PROCq's car tables.
+/* FNe 1-4 and 8-11 (line 13560): slot's engine, grip, nitro, turbo (0 or 1)
+ * and gears 2-5's change speeds, the driver's own or, for a computer car,
+ * from PROCq's car tables.
  */
-void game_stats(const struct driver *d, int slot, int player, int32_t out[4]);
+enum { STATS = 8 };
+void game_stats(const struct driver *d, int slot, int player, int32_t out[STATS]);
 
 /* Why the driver may not start a session of `kind`, or NULL. */
 const char *game_refuse(const struct driver *d, int kind);

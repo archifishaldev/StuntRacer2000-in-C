@@ -119,6 +119,11 @@ void front_entrants(uint8_t *px, const struct driver *d, int league, int track, 
  */
 void front_advice(uint8_t *px);
 
+/* PROCjb (line 14030): the browser's Performance, slot's engine, tyres,
+ * nitro, turbo boost and rating, its gears and FNq's top speed with them.
+ */
+void front_performance(uint8_t *px, const struct driver *d, int league, int track, int slot, int player);
+
 /* PROCnb's attract mode: Messages entry 0 (the title) scrolled `up` pixel
  * rows (one each 1/50 s) over the picture, as Zb% (&717D8) draws it with
  * the other bank for background (D% = 40960); the top 8 rows stay clear.

@@ -869,7 +869,7 @@ void front_browse(uint8_t *px, const char *name, int slot, int rating, const cha
 	/* PROCb's buttons, as keys */
 	put(px, 8, 220, WHITE, slot > 0 ? "< Previous" : "");
 	put(px, 264, 220, WHITE, slot < 5 ? "Next >" : "");
-	centre(px, 236, WHITE, "Return Play  I Info  A Advice  Escape Back");
+	centre(px, 236, WHITE, "Return Play I Info P Perf A Advice");
 }
 
 void front_entrants(uint8_t *px, const struct driver *d, int league, int track, int player)
@@ -877,7 +877,7 @@ void front_entrants(uint8_t *px, const struct driver *d, int league, int track, 
 	static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th" };
 	char line[48];
 	char text[49];
-	int32_t s[6][4];
+	int32_t s[6][STATS];
 	int32_t best_engine;
 	int32_t best_grip;
 	int i;
@@ -912,6 +912,39 @@ void front_entrants(uint8_t *px, const struct driver *d, int league, int track, 
 		put(px, 192, y, s[i][3] == 1 ? RED : WHITE, line);
 		put(px, 232, y, WHITE, game_entrant(d, league, track, i, player));
 	}
+	centre(px, 236, WHITE, "Return or Escape: back");
+}
+
+void front_performance(uint8_t *px, const struct driver *d, int league, int track, int slot, int player)
+{
+	static const char *const item[] = { "Engine", "Tyres", "Nitro", "Turbo boost", "Rating" };
+	char line[48];
+	int32_t s[STATS];
+	int32_t v[5];
+	struct gear_run run;
+	int i;
+
+	memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
+	game_stats(d, slot, player, s);
+	game_gear_run(s + 4, s[0], 1, &run);	/* FNq: N%!12 = 1 */
+	snprintf(line, sizeof line, "Entrant : %s", game_entrant(d, league, track, slot, player));
+	centre(px, 28, YELLOW, line);
+	v[0] = s[0] / 3;	/* line 14050 */
+	v[1] = s[1] / 2;
+	v[2] = s[2];
+	v[3] = s[3];
+	v[4] = game_rating(d, league, track, slot, player);
+	for (i = 0; i < 5; i++) {
+		put(px, 64, 64 + i * 16, GREY, item[i]);
+		snprintf(line, sizeof line, "%4ld", (long)v[i]);
+		put(px, 208, 64 + i * 16, i == 0 ? WHITE : i == 1 ? 8 : i == 3 ? YELLOW : GREEN, line);
+	}
+	for (i = 0; i < 4; i++) {
+		snprintf(line, sizeof line, "Gear %d at %3ld mph", i + 2, (long)s[4 + i]);
+		centre(px, 160 + i * 12, WHITE, line);
+	}
+	snprintf(line, sizeof line, "Top speed %ld mph", (long)run.top);
+	centre(px, 212, GREEN, line);
 	centre(px, 236, WHITE, "Return or Escape: back");
 }
 
