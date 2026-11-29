@@ -328,7 +328,45 @@ void game_setup2(const struct driver *d1, const struct driver *d2, int kind, int
 	put_name(0x7BE04, d2->name);		/* $rd% */
 }
 
-void game_finish2(const struct driver *d1, const struct driver *d2, struct result *r)
+void game_season(const struct driver *d, int32_t s, int32_t out[5])
+{
+	struct driver t;
+
+	t = *d;
+	game_series(&t, s);
+	out[0] = t.league;
+	out[1] = t.track;
+	out[2] = t.grid;
+	out[3] = t.qualified;
+	out[4] = t.best;
+}
+
+/* PROCS: the session's driving time ([&75058], !(!Jf%)), the distance the
+ * player drove (!Lf% = &708B8, !Mf% = &708BC), its average speed and a
+ * wrecked car. Distance units per frame times 130 / 81731 is mph.
+ */
+static void stats(struct driver *d, int player, int crashed)
+{
+	int32_t frames;
+	int32_t dist;
+	int32_t k;
+	double y;
+
+	frames = rd32(0x75058);
+	dist = rd32(0x708B8 + (uint32_t)player * 4);
+	d->time += frames;
+	if (crashed)
+		d->crashes++;
+	if (frames <= 0)
+		return;	/* BASIC would stop with Division by zero */
+	k = (int32_t)(130.0 * dist / 81731);
+	d->distance = (int32_t)(d->distance + 100.0 * k / 36000);
+	y = 130.0 * ((double)dist / frames) / 81731;
+	if (y * 100 > d->speed)
+		d->speed = (int32_t)(y * 100);
+}
+
+void game_finish2(struct driver *d1, struct driver *d2, struct result *r)
 {
 	int i;
 	int32_t t;
@@ -343,6 +381,18 @@ void game_finish2(const struct driver *d1, const struct driver *d2, struct resul
 		r->time[i] = rd32(0x6FC8C) == GAME_KILLER ? rd32(0x701B0 + (uint32_t)i * 4) : t == 0 ? 35999 : t;
 		snprintf(r->name[i], sizeof r->name[i], "%s", i == 0 ? d1->name : d2->name);
 	}
+	if (rd32(0x6FC8C) == GAME_KILLER) {	/* line 3580 */
+		d1->killers++;
+		d2->killers++;
+		d1->killer_wins += r->place == 0;
+		d2->killer_wins += r->place == 1;
+	} else {				/* line 3840 */
+		d1->practices++;
+		d2->practices++;
+	}
+	/* a%(player, 25): the slots !md% and !nd% */
+	stats(d1, 0, rd32((uint32_t)rd32(0x6ECF0 + (uint32_t)rd32(0x6FB0C) * 4) + 252) != 0);
+	stats(d2, 1, rd32((uint32_t)rd32(0x6ECF0 + (uint32_t)rd32(0x6FB10) * 4) + 252) != 0);
 }
 
 /* FN`'s sort: ascending by time, stable as the original's exchange sort. */
@@ -502,6 +552,7 @@ void game_finish(struct driver *d, int kind, int league, int track, struct resul
 	 * qualifying (PROCE), its grid place in a race
 	 */
 	r->crashed = rd32((uint32_t)rd32(0x6ECF0 + (kind == GAME_RACE ? (uint32_t)d->grid : 0) * 4) + 252) != 0;
+	stats(d, 0, r->crashed);
 	if (kind == GAME_PRACTICE) {
 		d->practices++;
 		r->n = 1;
@@ -585,7 +636,8 @@ void game_gear(struct driver *d, int g, int dir)
 	F(gear[0]) F(gear[1]) F(gear[2]) F(gear[3]) F(league) F(track) F(grid)    \
 	F(qualified) F(best) F(practices) F(qualifies) F(races) F(poles)          \
 	F(places[0]) F(places[1]) F(places[2]) F(other[0]) F(other[1])          \
-	F(other[2]) F(other[3]) F(other[4])
+	F(other[2]) F(other[3]) F(other[4]) F(time) F(crashes) F(distance)      \
+	F(speed) F(killers) F(killer_wins)
 
 /* The file holds series 1 in league... and series 2 in other[]. */
 int game_save(const struct driver *driver, const char *path)

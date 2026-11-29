@@ -11,7 +11,7 @@
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES };
 
 const int32_t front_bit[CONTROLS] = { 1, 2, 4, 8, 0x10, 0x20 };
 const char *const front_control[CONTROLS] = {
@@ -19,7 +19,7 @@ const char *const front_control[CONTROLS] = {
 };
 
 static const char *const main_row[] = {
-	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "Driver", "New driver", "Load video", "Options", "Quit"
+	"Practice", "Qualify", "Race", "Two players", "Garage", "Series table", "Gear ratios", "Controls", "Driver", "New driver", "Load video", "Options", "Quit"
 };
 static const char *const practice_row[] = { "Practice alone", "With the other cars", "Demonstration", "Back" };
 static const char *const two_row[] = {
@@ -39,7 +39,7 @@ static int rows(const struct front *f, int screen)
 {
 	switch (screen) {
 	case MAIN:
-		return 12;
+		return 13;
 	case PRACTICE:
 		return f->two ? 6 : 4;
 	case GARAGE:
@@ -112,24 +112,27 @@ static int pick_main(struct front *f)
 		go(f, GARAGE);
 		return FRONT_MENU;
 	case 5:
-		go(f, GEARS);
+		go(f, SERIES);
 		return FRONT_MENU;
 	case 6:
-		go(f, KEYS);
+		go(f, GEARS);
 		return FRONT_MENU;
 	case 7:
-		front_swap(f);
+		go(f, KEYS);
 		return FRONT_MENU;
 	case 8:
+		front_swap(f);
+		return FRONT_MENU;
+	case 9:
 		go(f, NAME);
 		f->name[0] = '\0';
 		return FRONT_MENU;
-	case 9:
+	case 10:
 		go(f, VIDEO);
 		f->saving = 0;
 		f->file[0] = '\0';
 		return FRONT_MENU;
-	case 10:
+	case 11:
 		go(f, OPTIONS);
 		return FRONT_MENU;
 	default:
@@ -186,6 +189,11 @@ int front_key(struct front *f, int key)
 		return name_key(f, key);
 	if (f->screen == VIDEO)
 		return video_key(f, key);
+	if (f->screen == SERIES) {
+		if (key == KEY_OK || key == KEY_BACK)
+			go(f, MAIN);
+		return FRONT_MENU;
+	}
 	if (f->screen == RESULTS) {
 		if (key == KEY_OK || key == KEY_BACK)
 			go(f, MAIN);
@@ -212,9 +220,9 @@ int front_key(struct front *f, int key)
 	dir = key == KEY_LEFT ? -1 : key == KEY_RIGHT || key == KEY_OK ? 1 : 0;
 	switch (f->screen) {
 	case MAIN:
-		if (f->row == 7 && dir != 0)
+		if (f->row == 8 && dir != 0)
 			front_swap(f);
-		return key == KEY_OK && f->row != 7 ? pick_main(f) : FRONT_MENU;
+		return key == KEY_OK && f->row != 8 ? pick_main(f) : FRONT_MENU;
 	case PRACTICE:
 		if (f->two && f->row == 4) {	/* PROCva: 1 to 99 lives */
 			f->lives += key == KEY_LEFT ? -1 : key == KEY_RIGHT ? 1 : 0;
@@ -405,6 +413,110 @@ static void results(uint8_t *px, const struct front *f)
 		centre(px, y + 12, GREEN, f->d.track == 1 ? "League Advance" : "Track Advance");
 }
 
+static void box(uint8_t *px, int x, int y, int w, int h, int c)
+{
+	int i;
+	int j;
+
+	for (j = y; j < y + h; j++)
+		for (i = x; i < x + w; i++)
+			px[j * FRONT_W + i] = (uint8_t)c;
+}
+
+/* FNf: at most two decimals, cut off. */
+static void decimal(char *out, size_t n, int32_t hundredths)
+{
+	snprintf(out, n, "%ld.%02ld", (long)(hundredths / 100), (long)(hundredths % 100));
+	if (out[strlen(out) - 1] == '0')
+		out[strlen(out) - 1] = '\0';
+	if (out[strlen(out) - 1] == '0')
+		out[strlen(out) - 2] = '\0';
+}
+
+/* PROCla: the race series table, a row of the 17 tracks for each series
+ * coloured by league, the tracks reached marked, the grid place once
+ * qualified; then the driver statistics (the original shows them one page
+ * after another).
+ */
+static void series(uint8_t *px, const struct front *f)
+{
+	static const int now[5] = { RED, GREEN, 8, WHITE, WHITE };
+	static const int then[5] = { 0, 3, BLUE, YELLOW, GREY };
+	static const char *const nth[] = { "Pole", "2nd", "3rd", "4th", "5th", "6th" };
+	static const char *const label[14] = {
+		"Driving time", "Distance driven", "Crashes", "Best average speed", "Practice sessions",
+		"Qualify sessions", "Race sessions", "Pole positions", "Race 1st places", "Race 2nd places",
+		"Race 3rd places", "Killer games played", "Killer games won", "Killer win percentage"
+	};
+	const struct driver *d;
+	int32_t s[5];
+	char line[48];
+	char num[16];
+	int32_t v[14];
+	int n;
+	int t;
+	int x;
+	int y;
+	int at;
+	int i;
+
+	d = &f->d;
+	centre(px, 24, WHITE, "RACE SERIES TABLE");
+	for (i = 0; i < 4; i++) {
+		snprintf(line, sizeof line, "L%d", i + 1);
+		put(px, 80 + i * 48, 40, GREY, line);
+	}
+	put(px, 272, 40, GREY, "F");
+	for (n = 1; n <= 2; n++) {
+		y = 40 + n * 14;
+		game_season(d, n, s);
+		snprintf(line, sizeof line, "Series %d", n);
+		put(px, 8, y, n == d->series ? WHITE : GREY, line);
+		at = (s[0] - 1) * 4 + s[1];
+		for (t = 1; t <= 17; t++) {
+			x = 80 + (t - 1) * 12;
+			box(px, x + 2, y + 2, 10, 8, BLACK);
+			box(px, x, y, 10, 8, (n == d->series ? now : then)[(t - 1) / 4]);
+			if (t <= at)
+				box(px, x + 3, y + 2, 4, 4, BLACK);
+			if (t == at)
+				box(px, x + 4, y - 3, 2, 3, s[3] ? YELLOW : WHITE);
+		}
+		if (s[3] && s[2] >= 0 && s[2] < 6)
+			put(px, 288, y, n == d->series ? YELLOW : GREY, nth[s[2]]);
+	}
+	centre(px, 92, WHITE, "DRIVER STATISTICS");
+	v[0] = d->time;
+	v[1] = d->distance;
+	v[2] = d->crashes;
+	v[3] = d->speed;
+	v[4] = d->practices;
+	v[5] = d->qualifies;
+	v[6] = d->races;
+	v[7] = d->poles;
+	v[8] = d->places[0];
+	v[9] = d->places[1];
+	v[10] = d->places[2];
+	v[11] = d->killers;
+	v[12] = d->killer_wins;
+	v[13] = d->killers > 0 ? (int32_t)((double)d->killer_wins / d->killers * 10000) : 0;
+	for (i = 0, y = 108; i < (d->killers > 0 ? 14 : 12); i++, y += 10) {
+		if (i == 0 && v[0] >= 36000)	/* FNn */
+			snprintf(num, sizeof num, "%ld:%02ld:%02ld.%ld", (long)(v[0] / 36000), (long)(v[0] / 600 % 60),
+				 (long)(v[0] / 10 % 60), (long)(v[0] % 10));
+		else if (i == 0)
+			snprintf(num, sizeof num, "%02ld:%02ld.%ld", (long)(v[0] / 600 % 60), (long)(v[0] / 10 % 60),
+				 (long)(v[0] % 10));
+		else if (i == 1 || i == 3 || i == 13)
+			decimal(num, sizeof num, v[i]);
+		else
+			snprintf(num, sizeof num, "%ld", (long)v[i]);
+		snprintf(line, sizeof line, "%s%s", num, i == 1 ? " M" : i == 3 ? " Mph" : i == 13 ? "%" : "");
+		put(px, 16, y, i < 4 ? WHITE : i < 11 ? YELLOW : GREEN, label[i]);
+		put(px, 208, y, i < 4 ? WHITE : i < 11 ? YELLOW : GREEN, line);
+	}
+}
+
 void front_draw(const struct front *f, uint8_t *px, const char *const bound[BINDINGS])
 {
 	static const char *const gear_name[] = { "2nd gear", "3rd gear", "4th gear", "5th gear" };
@@ -421,9 +533,9 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 	case MAIN:
 		status(px, d);
 		for (i = 0; i < rows(f, MAIN); i++)
-			row(px, f, i, 74 + i * 13, main_row[i]);
+			row(px, f, i, 74 + i * 12, main_row[i]);
 		snprintf(line, sizeof line, "%d of 2", f->who + 1);
-		put(px, 152, 74 + 7 * 13, GREEN, line);
+		put(px, 152, 74 + 8 * 12, GREEN, line);
 		break;
 	case PRACTICE:
 		status(px, d);
@@ -489,6 +601,9 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		centre(px, 80, WHITE, "Enter your name");
 		snprintf(line, sizeof line, "%s_", f->name);
 		centre(px, 100, YELLOW, line);
+		break;
+	case SERIES:
+		series(px, f);
 		break;
 	case VIDEO:
 		centre(px, 80, WHITE, f->saving ? "Save video as" : "Load video");

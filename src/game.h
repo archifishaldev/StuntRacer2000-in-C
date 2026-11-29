@@ -33,6 +33,12 @@ struct driver {
 	int32_t poles;		/* 26 */
 	int32_t places[3];	/* 27-29, firsts, seconds and thirds */
 	int32_t other[5];	/* league, track, grid, qualified and best in the other series */
+	int32_t time;		/* 12, driving time in 1/10 s */
+	int32_t crashes;	/* 13 */
+	int32_t distance;	/* 17, in 1/100 mile */
+	int32_t speed;		/* 18, the highest average speed in 1/100 mph */
+	int32_t killers;	/* 0, Killer games played */
+	int32_t killer_wins;	/* 3 */
 };
 
 /* Make d's season fields those of series s (1 or 2). */
@@ -107,11 +113,17 @@ void game_finish(struct driver *d, int kind, int league, int track, struct resul
 /* A two-player session in split screen after load_race: a practice with d1
  * in slot 4 (top) and d2 in slot 5 (bottom), or Killer (PROCEa, league 9)
  * in slots 0 and 1 with `lives` each. game_finish2 lists their best laps,
- * or for Killer the lives left, the winner the one with more.
+ * or for Killer the lives left, the winner the one with more, and add to
+ * both drivers' statistics (PROCS, line 3580).
  */
 void game_setup2(const struct driver *d1, const struct driver *d2, int kind, int league, int track,
 		 int others, int32_t lives);
-void game_finish2(const struct driver *d1, const struct driver *d2, struct result *r);
+void game_finish2(struct driver *d1, struct driver *d2, struct result *r);
+
+/* d's season in series s (1 or 2): its league, track, grid, qualified and
+ * best lap in that order.
+ */
+void game_season(const struct driver *d, int32_t s, int32_t out[5]);
 
 /* The garage (PROCwa): item 0 grip, 1 engine, 2 nitro, 3 turbo, 4 scanner,
  * 5 Masonic help (one grid place up), 6 sabotage. dir 1 buys, -1 sells

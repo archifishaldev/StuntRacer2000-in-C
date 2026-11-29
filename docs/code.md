@@ -335,6 +335,8 @@ As in the original, whose main menu has New, Load, Save, Garage and Series table
 
 The Options screen's Track series (`d%`, runimage line 15430) picks Tracks-S1 or Tracks-S2. Each driver has a season in each series (`a%(player, 30 + series)` to `70 + series`: league, track, grid place, qualified and best lap); the port keeps the chosen series' in the driver's fields and the other's beside them, and swaps them when the series changes. The series goes into a video's header (`!ed%`, `&7BD10`), and loading a video loads its series' track, so the original's own Recorder videos, among them the series 2 `First`, play to their recorded length.
 
+The main menu's Series table is PROCla: a row of the 17 tracks for each series, coloured by league, with the tracks reached marked, the current one flagged (yellow once qualified) and the grid place, then the driver statistics. PROCS adds to them after every session: the driving time (`[&75058]`), the distance (`!Lf%` = `&708B8` for player 1, `!Mf%` = `&708BC` for player 2; distance units times 130 / 81731 is miles per frame-hour, so a frame count of 36000 is an hour at 10 Hz), the highest average speed and a crash if the player's car was wrecked. Killer counts the games played and won (line 3580). The original's table has rows for nine series; the port draws the two that exist.
+
 ## Instant Replay
 
 After any session the front end offers its replay (PROCQ(FALSE), `game_replay`). PROCq runs with `_%` = −1, which keeps the players, and state 3. It clears the scanners and sets `!Ck%` (`[&75040]`) = 0, so no input player drives. Every car that took part (the `dh%` bytes at `&7BCCC`) follows its recording, so the players' cars replay the bits they recorded.
