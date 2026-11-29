@@ -25,7 +25,7 @@ clean:
 
 .PHONY: all test clean
 
-LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c src/view.c src/race.c src/hud.c src/unpack.c src/load.c src/sound.c src/music.c src/game.c src/front.c src/intro.c
+LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c src/view.c src/race.c src/hud.c src/unpack.c src/load.c src/sound.c src/music.c src/game.c src/front.c src/intro.c src/runimage.c
 
 build/libsr.so: $(LIB_SRC) src/*.h
 	@mkdir -p build

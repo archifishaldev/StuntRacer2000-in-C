@@ -7,10 +7,7 @@
 #define SR_SOUND_H
 
 #include <stdint.h>
-
-struct sr;
-
-#define SND_RATE 20833  /* samples a second per channel (48 us, the game's Sound_Configure) */
+#include "sr2000.h"
 
 #define SND_CHANNELS 8
 #define SND_BUFFER 208  /* samples a channel per fill (SoundDMA) */
@@ -107,8 +104,5 @@ void snd_voices(struct sr *g, int n);
  * is 127.
  */
 void snd_volume(struct sr *g, int v);
-
-/* Mix `frames` stereo frames (left, right) at SND_RATE into out. */
-void snd_mix(struct sr *g, int16_t *out, int frames);
 
 #endif

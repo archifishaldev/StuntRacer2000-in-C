@@ -113,8 +113,18 @@ needs it takes it as `g`. The state holds a copy of the original memory
 ARM code, including the globals that live in literal pools, so
 `tools/difftest.py` can run a routine under Unicorn and in C from the same dump
 and compare all of `&0`–`&80000`. It reaches the state through the accessors
-`sr_mem`, `sr_screen`, `sr_keys` and `sr_snd_log`. The SDL front end keeps its
-own state in `struct platform` (`src/sdl.c`).
+`sr_mem`, `sr_screen`, `sr_keys` and `sr_snd_log`.
+
+The game and its host are apart, as in ChaseHQ. `src/sr2000.h` is all a host
+sees: `sr_new`, `sr_run`, `sr_free`, `snd_mix` and `struct sr_host`, the
+callbacks for the screen, the clock, events, the controls and their bindings
+and the sound's lock. `sr_run` (`src/runimage.c`, after `!RunImage`) keeps the
+original's blocking loop: the intro, the front end, the entrant browser, the
+sessions, the wipes and the attract modes, its own state in
+`struct runimage`. `src/sdl.c` is the SDL3 host: the window, the key and game
+controller mapping, `keys.txt`, the audio stream and `SR_SHOT`'s `shot.ppm`,
+its state in `struct platform`. Only `sdl.c` includes SDL, and it includes
+only `sr2000.h`.
 
 | Routine | C | Test |
 |---|---|---|
@@ -389,7 +399,7 @@ to no-ops, the log scale table at full volume the identity) and compares
 every buffer of each tune with the C.
 
 The front end's Music screen holds runimage's `M%` (menu music, on), `W%`
-(driving music, off) and `ib%` (the tune). The glue in `sdl.c` follows
+(driving music, off) and `ib%` (the tune). The glue in `runimage.c` follows
 `PROCJ`, `FNZ` and `PROCp`: the tune starts from the top in the menus, stops
 or carries on into a race and restarts after it. With driving music the car
 sounds move to channels 5–8: `[&70D8C]` and `[&5ACDC]` become 4 (line

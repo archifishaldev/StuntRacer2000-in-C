@@ -9,19 +9,14 @@
 
 #include <stdint.h>
 #include "game.h"
+#include "sr2000.h"
 
 struct sr;
 
 #define FRONT_W 320
 #define FRONT_H 256
 
-enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_DELETE };
-
-/* The redefinable controls: their car control bits and names. Each player
- * has a set: binding b is player b / CONTROLS's control b % CONTROLS.
- */
-enum { CONTROLS = 6, BINDINGS = 2 * CONTROLS };
-extern const int32_t front_bit[CONTROLS];
+/* The redefinable controls' names (sr2000.h). */
 extern const char *const front_control[CONTROLS];
 
 /* What the front end wants next. */

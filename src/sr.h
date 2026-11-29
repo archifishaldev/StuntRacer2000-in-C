@@ -1,7 +1,7 @@
 /* sr.h -- the game state */
 
 /* The game state: everything the engine keeps between calls, passed to every
- * function that needs it as `g`. The front end (src/sdl.c) keeps its own.
+ * function that needs it as `g`. Its interface to a host is sr2000.h.
  */
 #ifndef SR_SR_H
 #define SR_SR_H
@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include "music.h"
 #include "sound.h"
+#include "sr2000.h"
 
 #define ARC_MEM_SIZE 0x80000u
 
@@ -31,10 +32,5 @@ struct sr
   struct snd   snd;
   struct music music;
 };
-
-/* A game state, cleared, with the sound defaults; NULL if out of memory. */
-struct sr *sr_new(void);
-
-void sr_free(struct sr *g);
 
 #endif

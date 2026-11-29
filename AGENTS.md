@@ -4,7 +4,7 @@ This file provides guidance to coding agents (Claude Code, Codex, etc.) when wor
 
 ## Overview
 
-Engine reimplementation of the Acorn Archimedes game Stunt Racer 2000 in C99, with a one-file SDL3 backend (`src/sdl.c`). The repository ships no original assets: game data is loaded at runtime from the user's copy of the game in `orig/` (gitignored). Notes on the file formats and the original code are in `docs/formats.md` and `docs/code.md`.
+Engine reimplementation of the Acorn Archimedes game Stunt Racer 2000 in C99, with a one-file SDL3 host (`src/sdl.c`) that runs the game through the callbacks in `src/sr2000.h`. The repository ships no original assets: game data is loaded at runtime from the user's copy of the game in `orig/` (gitignored). Notes on the file formats and the original code are in `docs/formats.md` and `docs/code.md`.
 
 ## Build and test
 
