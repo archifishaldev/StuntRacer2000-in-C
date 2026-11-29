@@ -387,30 +387,36 @@ static uint32_t px[W * H];  /* the screen last shown */
 
 /* Vb% with A%=1 (line 3940 before a session, 2940 after a video's panel,
  * 14560 before PROCmb's replay): the screen last shown wiped away, 32
- * vsyncs while keys wait.
+ * vsyncs while keys wait. With A%=2 (`back`) the steps run the other way and
+ * bring px back.
  */
-static void wipe_away(SDL_Renderer *r, SDL_Texture *t, uint32_t fill)
+static void wipe_run(SDL_Renderer *r,
+                     SDL_Texture  *t,
+                     uint32_t      fill,
+                     int           back)
 {
   int step;
 
   memcpy(lb.src, px, sizeof lb.src);
   for (step = 0; step < 32; step++)
   {
-    wipe(px, lb.src, step, fill);
+    wipe(px, lb.src, back ? 31 - step : step, fill);
     show(r, t, px, W, 0);
     SDL_Delay(20);
   }
 }
 
-/* Show the race screen, or the front end's screen `menu` over the picture
- * `pic` (or none).
+static void wipe_away(SDL_Renderer *r, SDL_Texture *t, uint32_t fill)
+{
+  wipe_run(r, t, fill, 0);
+}
+
+/* The race screen, or the front end's screen `menu` over the picture `pic`
+ * (or none), into px.
  */
-static void present(SDL_Renderer   *r,
-                    SDL_Texture    *t,
-                    const uint32_t *pal,
-                    int             save,
-                    const uint8_t  *menu,
-                    const uint8_t  *pic)
+static void paint(const uint32_t *pal,
+                  const uint8_t  *menu,
+                  const uint8_t  *pic)
 {
   const uint8_t *src;
   int            i;
@@ -424,6 +430,19 @@ static void present(SDL_Renderer   *r,
   for (i = 0; pic != NULL && i < W * H; i++)
     if (menu[i] == FRONT_CLEAR)
       px[i] = mode13(pic[i]);
+}
+
+/* Show the race screen, or the front end's screen `menu` over the picture
+ * `pic` (or none).
+ */
+static void present(SDL_Renderer   *r,
+                    SDL_Texture    *t,
+                    const uint32_t *pal,
+                    int             save,
+                    const uint8_t  *menu,
+                    const uint8_t  *pic)
+{
+  paint(pal, menu, pic);
   if (lb.at && menu != NULL)
     lb_frame(px, pal[FRONT_CLEAR]);
   show(r, t, px, W, save);
@@ -699,12 +718,12 @@ static void files(const char   *dir,
                   size_t        size)
 {
   const char *sub;
-  char where[1024];
-  char got[11];
+  char        where[1024];
+  char        got[11];
   struct dirent *e;
   DIR *d;
-  int game;
-  int found;
+  int  game;
+  int  found;
 
   sub = f->drivers ? "Drivers" : "Recorder";
   f->listed = 0;
@@ -818,6 +837,7 @@ static struct
   int league;
   int track;
   int32_t path[FLIGHT][5];  /* Ac%: w%!56, !100, !104, !60 and !240 */
+  int32_t saved[4];   /* PROChb: wn%, xn%, yn% and zn% */
 } browse;
 
 static uint32_t grid_car(int slot)
@@ -989,6 +1009,47 @@ static void browse_frame(void)
     browse.step = -1;
     browse.slot = browse.to;
   }
+}
+
+/* PROCib (lines 13880 and 14020): the screen wiped away and the view of the
+ * track wiped back behind Information's table (`open`), the camera moved by
+ * the trailer's ?Va% (&5A85B); or after it the same back to the car looked
+ * at (PROCkb).
+ */
+static void browse_info(SDL_Renderer    *r,
+                        SDL_Texture     *t,
+                        const uint32_t  *pal,
+                        SDL_AudioStream *dev,
+                        int              open)
+{
+  static const uint32_t field[4] = {0x38, 0x3C, 0x64, 0x68};
+  uint32_t              cam;
+  int32_t               x;
+  int                   i;
+
+  cam = grid_car(6);
+  wipe_away(r, t, pal[FRONT_CLEAR]);
+  if (open)
+  {
+    for (i = 0; i < 4; i++)   /* PROChb */
+      browse.saved[i] = rd32(cam + field[i]);
+    x = rd8(0x5A85B) == 0 ? -256000 * 15 : rd8(0x5A85B) == 2 ? 256000 * 15 : 0;
+    wr32(cam + 0x38, 0);
+    wr32(cam + 0x64, x);
+    wr32(cam + 0x68, 0);
+    wr32(cam + 0x3C, 120);
+  }
+  else
+  {
+    for (i = 0; i < 4; i++)   /* PROCkb */
+      wr32(cam + field[i], browse.saved[i]);
+  }
+  SDL_LockAudioStream(dev);
+  race_view(cam);
+  SDL_UnlockAudioStream(dev);
+  paint(pal, NULL, NULL);
+  wipe_run(r, t, pal[FRONT_CLEAR], 1);
+  browse.info = open;
 }
 
 /* PROCp (line 15260): VOICES 4 and PROCB(0)'s *VOLUME, 1 for Sound Off or
@@ -1210,14 +1271,19 @@ int main(int argc, char **argv)
         k = menu_key(&ev);
         if (browse.step >= 0)
           continue;
+        if (browse.info == 1 && (k == KEY_OK || k == KEY_BACK))
+        {
+          browse_info(ren, tex, pal, dev, 0);
+          continue;
+        }
         if (browse.info)
         {
-          browse.info = k != KEY_OK && k != KEY_BACK;
+          browse.info = k != KEY_OK && k != KEY_BACK ? browse.info : 0;
           continue;
         }
         if (k == 'i' || k == 'I') /* Information: PROCib */
         {
-          browse.info = 1;
+          browse_info(ren, tex, pal, dev, 1);
         }
         else if (k == 'a' || k == 'A')  /* Advice for Racers: PROCMa */
         {
@@ -1369,8 +1435,11 @@ int main(int argc, char **argv)
       {
         play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE); /* FNZ */
         k = session(dev, argv[1], &f);
-        if (k == 3)
+        if (k == 3)   /* FNk opens with PROCib (line 13280) */
+        {
+          browse_info(ren, tex, pal, dev, 1);
           break;
+        }
         if (k == 4)   /* line 3940 */
         {
           wipe_away(ren, tex, pal[FRONT_CLEAR]);
