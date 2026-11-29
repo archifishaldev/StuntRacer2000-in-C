@@ -549,6 +549,7 @@ int race_loop(void)
 {
 	int s;
 	int32_t c;
+	int32_t t;
 
 	/* ponytail: the attract mode exit on any key ([&6FB4C] = 1, &70174) is
 	 * the front end's.
@@ -556,8 +557,9 @@ int race_loop(void)
 	if (rd32(0x70BE8) != 0)
 		ai_progress();
 	race_run(1, 0, 1 - rd32(R_FROZEN));
-	/* ponytail: the end of the race ([&6FC78] = 1, &70070-&70200: the
-	 * finished players' cars drive on as computer cars) is not translated yet.
+	/* ponytail: the action replay ([&6FC78] = 1 and Tab or a finished
+	 * player, &70070-&70200: rerun the race from the start to 75 frames
+	 * before now, then pause in replay mode) comes with M6.
 	 */
 	hud_draw();
 	/* &70850: the original holds the frame while left Ctrl is down (a debug
@@ -566,8 +568,23 @@ int race_loop(void)
 	for (s = 1; s >= 0; s--)
 		wr32(0x70420u + (uint32_t)s * 4, 0);
 	c = rd32(0x701AC);
-	/* ponytail: the countdown reaching 0 (&70ADC) ends the race. */
-	if (c != 0 && c != 0xFF)
+	if (c == 0) {
+		/* &70ADC: the race ends, unless a car is still within its first
+		 * &1E frames of +&FC; then wait another &3C.
+		 */
+		for (s = 5; s >= 0; s--) {
+			t = rd32(car_at(s) + 0xFC);
+			if (t != 0 && t < 0x1E)
+				c = 0x3C;
+		}
+		wr32(0x701AC, c);
+		if (c == 0)
+			wr32(0x7504C, 0);
+	} else if (c != 0xFF) {
 		wr32(0x701AC, c - 1);
+	}
+	/* ponytail: leaving the race (&709C4: the results copy to &7BD14-&7BDF0
+	 * and the return to the front end) is the front end's job.
+	 */
 	return rd32(0x7504C) == 0xFF;
 }

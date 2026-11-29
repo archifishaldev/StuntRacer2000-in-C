@@ -384,10 +384,12 @@ def no_input(arm):
     arm.uc.hook_add(UC_HOOK_CODE, hook, begin=0x7555C, end=0x7555C)
 
 
-def test_loop(dump, frames=30):
+def test_loop(dump, frames=30, setup=None):
     """The top-level race loop (&6FFC0-&709B4) with the overlay."""
     arm, c = Machine(dump), C(dump)
     loop = c.fn("race_loop", 0)
+    if setup:
+        setup(arm, c)
     keep_r10(arm)
     skip_sound(arm)
     no_input(arm)
@@ -399,6 +401,19 @@ def test_loop(dump, frames=30):
         if not diff_mem(arm, c, "loop %d" % i):
             return False
     return True
+
+
+def test_finish(dump):
+    """The last lap: player 1 on the line with every checkpoint passed, then
+    the end-of-race countdown until the loop stops."""
+    def setup(arm, c):
+        car = arm.word(0x6ECF0 + 4 * arm.word(0x6FB0C))
+        poke(arm, c, 0x71084, 0xFFFFFFFF)
+        poke(arm, c, 0x71088, 0xFF)
+        poke(arm, c, 0x6FC30, 2)
+        for o in (0x64, 0xC4):  # x on the line (track 11)
+            poke(arm, c, car + o, 0x1100000)
+    return test_loop(dump, 70, setup)
 
 
 def test_run(dump):
@@ -419,7 +434,7 @@ def test_run(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop}
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish}
 
 
 def main():

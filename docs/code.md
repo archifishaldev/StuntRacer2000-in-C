@@ -83,7 +83,7 @@ Each pass:
 4. Draw the overlay (`&70204`) into the bank just drawn. The lap time uses the big font (`&73B78`, 16×16 glyphs with an AND and an OR mask, table at `&73AB4`). The laps left, position and radar arrows use the small font (`&71880`, 8×8, at `&71A54`). The arrows show the nearest car on each side, found by `&5D830` every eighth frame. Messages (best lap, checkpoint, laps) stay up while their countdowns at `&703F4`–`&70404` run.
 5. While left Ctrl (internal key 4) is held, wait (`&70850`).
 6. Play the checkpoint sounds (`&70868`).
-7. Count down `[&701AC]` (the end-of-race timer; `&FF` is off, 0 ends the race at `&70ADC`).
+7. Count down `[&701AC]` (the end-of-race timer; `&FF` is off). At 0 (`&70ADC`) the race ends (`[&7504C]` = 0), unless a car's `+&FC` is between 1 and &1D; then the timer restarts at &3C.
 8. Loop while `[&7504C]` = `&FF`.
 
 ## Car record
@@ -126,7 +126,7 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&6F77C` race frame, one player | `race_frame` | `frame` |
 | `&6F0EC` race control pass (no replay or timed mode) | `race_run` | `run` |
 | `&2B4B0`, `&2B64C`, `&2B594` track animations | `world_animate` | `run` |
-| `&6FFC0` race loop pass (one player) | `race_loop` | `loop` |
+| `&6FFC0` race loop pass (one player) | `race_loop` | `loop`, `finish` |
 | `&70204` overlay, `&73B78` big font, `&71880` small font | `hud_draw` | `loop` |
 | `&5D830` nearest car each side | `car_nearest` | `loop` |
 
