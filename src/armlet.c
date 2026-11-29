@@ -17,30 +17,6 @@ struct cpu {
 	int n, z, c, v;
 };
 
-static uint32_t load(uint32_t a)
-{
-	uint8_t *p;
-
-	if (a < ARC_MEM_SIZE)
-		return (uint32_t)rd32(a);
-	p = screen_at(a);
-	if (a - ARC_SCREEN > ARC_SCREEN_SIZE - 4)
-		return 0;
-	return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-
-static void store(uint32_t a, uint32_t v)
-{
-	int i;
-
-	if (a < ARC_MEM_SIZE) {
-		wr32(a, (int32_t)v);
-		return;
-	}
-	for (i = 0; i < 4; i++)
-		*screen_at(a + (uint32_t)i) = (uint8_t)(v >> (8 * i));
-}
-
 static int cond(const struct cpu *s, uint32_t op)
 {
 	switch (op >> 28) {
@@ -153,9 +129,9 @@ static void single(struct cpu *s, uint32_t op, uint32_t pc)
 	a = op & (1u << 24) ? base + off : base;
 	rd = (op >> 12) & 15;
 	if (op & (1u << 20))
-		s->r[rd] = load(a);
+		s->r[rd] = arc_load(a);
 	else
-		store(a, reg(s, rd, pc) + (rd == 15 ? 4 : 0));
+		arc_store(a, reg(s, rd, pc) + (rd == 15 ? 4 : 0));
 	if (!(op & (1u << 24)) || (op & (1u << 21)))
 		s->r[(op >> 16) & 15] = base + off;
 }
@@ -173,9 +149,9 @@ static void multiple(struct cpu *s, uint32_t op, uint32_t pc)
 		if (!(op & (1u << i)))
 			continue;
 		if (op & (1u << 20))
-			s->r[i] = load(a);
+			s->r[i] = arc_load(a);
 		else
-			store(a, reg(s, i, pc));
+			arc_store(a, reg(s, i, pc));
 		a += 4;
 	}
 	if ((op & (1u << 21)) && !((op & (1u << 20)) && (op & (1u << rn))))
@@ -198,7 +174,7 @@ int armlet_call(uint32_t addr, uint32_t r0, uint32_t r1, uint32_t r2)
 		pc = s.r[15] & 0x03FFFFFCu;
 		if (pc == (RETURN & 0x03FFFFFCu))
 			return 0;
-		op = load(pc);
+		op = arc_load(pc);
 		s.r[15] = pc + 4;
 		if (!cond(&s, op))
 			continue;

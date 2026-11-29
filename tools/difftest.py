@@ -24,7 +24,8 @@ SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
             0x249A0, 0x249BC, 0x25E2C,  # and the scene loop LR and SP
             # and the dashboard sprites R2-R14 (caller scratch)
             *range(0x61064, 0x61098, 4), *range(0x68C50, 0x68C84, 4),
-            0x6F044, 0x6F724, 0x70C50, 0x751E8)  # and the race control LRs
+            0x6F044, 0x6F724, 0x70C50, 0x751E8,  # and the race control LRs
+            0x73B5C)  # and the big font SP
 
 
 class C:
@@ -375,17 +376,38 @@ def test_frame(dump):
     return True
 
 
+def no_input(arm):
+    """The input driver (&7555C) reads nothing; C gets race_input = 0."""
+    def hook(uc, a, sz, u):
+        uc.reg_write(UC_ARM_REG_R3, 0)
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+    arm.uc.hook_add(UC_HOOK_CODE, hook, begin=0x7555C, end=0x7555C)
+
+
+def test_loop(dump, frames=30):
+    """The top-level race loop (&6FFC0-&709B4) with the overlay."""
+    arm, c = Machine(dump), C(dump)
+    loop = c.fn("race_loop", 0)
+    keep_r10(arm)
+    skip_sound(arm)
+    no_input(arm)
+    for i in range(frames):
+        poke(arm, c, 0x6ED10, 1)
+        arm.uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
+        arm.uc.emu_start(0x6FFC0, 0x709B4, count=50_000_000)
+        loop()
+        if not diff_mem(arm, c, "loop %d" % i):
+            return False
+    return True
+
+
 def test_run(dump):
     """The race control pass (&6F0EC) one frame at a time, no input."""
     arm, c = Machine(dump), C(dump)
     run = c.fn("race_run", 3)
     keep_r10(arm)
     skip_sound(arm)
-
-    def no_input(uc, a, sz, u):  # the input driver (&7555C) reads nothing
-        uc.reg_write(UC_ARM_REG_R3, 0)
-        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
-    arm.uc.hook_add(UC_HOOK_CODE, no_input, begin=0x7555C, end=0x7555C)
+    no_input(arm)
     for i in range(30):
         poke(arm, c, 0x6ED10, 1)
         play = 1 - arm.word(0x75054)
@@ -397,7 +419,7 @@ def test_run(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run}
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop}
 
 
 def main():

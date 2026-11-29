@@ -45,6 +45,9 @@ void car_update(uint32_t car, int32_t ai, int32_t player);
  */
 void car_collide(void);
 
+/* &5D830: the nearest other car on each side of `car`, or 0. */
+void car_nearest(uint32_t car, uint32_t *l, uint32_t *r);
+
 /* Keys down, by RISC OS internal key number. Filled in by the platform. */
 extern uint8_t key_state[256];
 

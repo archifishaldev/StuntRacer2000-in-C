@@ -73,6 +73,19 @@ The EventV handler (`&6E8B8`) acts only on event 4 (vsync). It swaps the display
 
 The timed mode (`[&6FCA4]` ≠ 0, `&6F1C4`–`&6F30C`) is not translated yet.
 
+## Race loop (`&6FFC0`–`&709C0`)
+
+Each pass:
+
+1. Advance the race order of the computer cars on a checkpoint or the line (`&6FFE4`: car `+&120`, once per visit by `+&11C`).
+2. Run one control pass (`&6F0EC`).
+3. If `[&6FC78]` = 1 (the race is over), hand the players' cars to the computer (`&70070`–`&70200`).
+4. Draw the overlay (`&70204`) into the bank just drawn. The lap time uses the big font (`&73B78`, 16×16 glyphs with an AND and an OR mask, table at `&73AB4`). The laps left, position and radar arrows use the small font (`&71880`, 8×8, at `&71A54`). The arrows show the nearest car on each side, found by `&5D830` every eighth frame. Messages (best lap, checkpoint, laps) stay up while their countdowns at `&703F4`–`&70404` run.
+5. While left Ctrl (internal key 4) is held, wait (`&70850`).
+6. Play the checkpoint sounds (`&70868`).
+7. Count down `[&701AC]` (the end-of-race timer; `&FF` is off, 0 ends the race at `&70ADC`).
+8. Loop while `[&7504C]` = `&FF`.
+
 ## Car record
 
 The records are &124 bytes each; seven of them start at `&6E0BC`.
@@ -113,6 +126,9 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&6F77C` race frame, one player | `race_frame` | `frame` |
 | `&6F0EC` race control pass (no replay or timed mode) | `race_run` | `run` |
 | `&2B4B0`, `&2B64C`, `&2B594` track animations | `world_animate` | `run` |
+| `&6FFC0` race loop pass (one player) | `race_loop` | `loop` |
+| `&70204` overlay, `&73B78` big font, `&71880` small font | `hud_draw` | `loop` |
+| `&5D830` nearest car each side | `car_nearest` | `loop` |
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.

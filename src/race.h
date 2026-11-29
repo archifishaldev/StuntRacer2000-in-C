@@ -18,4 +18,10 @@ void race_run(int32_t frames, int32_t r1, int32_t play);
 
 extern int32_t race_input[2];
 
+/* &6FFC0-&709BC: one pass of the race loop: the computer cars' race order,
+ * race_run for one frame and the overlay. Returns 0 when the race should stop
+ * ([&7504C] is no longer &FF).
+ */
+int race_loop(void);
+
 #endif

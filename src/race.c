@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include "car.h"
 #include "fixmath.h"
+#include "hud.h"
 #include "mem.h"
 #include "model.h"
 #include "view.h"
@@ -519,4 +520,54 @@ void race_run(int32_t frames, int32_t r1, int32_t play)
 		wr32(0x5ACA4, 1 - rd32(0x6F058));
 		race_step(rd32(0x6F054), 1);
 	}
+}
+
+/* &6FFE4: the computer cars on a checkpoint or the line move one step on in
+ * the race order (+&120), once per visit (+&11C).
+ */
+static void ai_progress(void)
+{
+	int32_t s;
+	uint32_t car;
+	int32_t t;
+
+	for (s = 5; s >= 0; s--) {
+		if (s == rd32(R_P1) || s == rd32(R_P2))
+			continue;
+		car = car_at(s);
+		t = rd32(car + 0xA0);
+		if (t != -3 && t != -4) {
+			wr32(car + 0x11C, 0);
+		} else if (rd32(car + 0x11C) != 1) {
+			wr32(car + 0x11C, 1);
+			wr32(car + 0x120, rd32(car + 0x120) + 1);
+		}
+	}
+}
+
+int race_loop(void)
+{
+	int s;
+	int32_t c;
+
+	/* ponytail: the attract mode exit on any key ([&6FB4C] = 1, &70174) is
+	 * the front end's.
+	 */
+	if (rd32(0x70BE8) != 0)
+		ai_progress();
+	race_run(1, 0, 1 - rd32(R_FROZEN));
+	/* ponytail: the end of the race ([&6FC78] = 1, &70070-&70200: the
+	 * finished players' cars drive on as computer cars) is not translated yet.
+	 */
+	hud_draw();
+	/* &70850: the original holds the frame while left Ctrl is down (a debug
+	 * freeze); not kept. &70868: the checkpoint sound (M4) clears its flag.
+	 */
+	for (s = 1; s >= 0; s--)
+		wr32(0x70420u + (uint32_t)s * 4, 0);
+	c = rd32(0x701AC);
+	/* ponytail: the countdown reaching 0 (&70ADC) ends the race. */
+	if (c != 0 && c != 0xFF)
+		wr32(0x701AC, c - 1);
+	return rd32(0x7504C) == 0xFF;
 }

@@ -19,7 +19,6 @@
 #define FRAME_MS 100		/* the race loop waits for 5 vsyncs at 50 Hz */
 #define SCREEN_BASE 0x5ACBCu
 #define BANK 0x5AD78u
-#define PAUSED 0x75054u
 
 /* The race palette as VIDC1 words (&BGR, 4 bits a gun), from the kernel's
  * copy at &1388 in an emulator dump.
@@ -37,7 +36,7 @@ static const struct {
 	{ SDL_SCANCODE_F1, 0x71 }, { SDL_SCANCODE_F2, 0x72 }, { SDL_SCANCODE_F3, 0x73 },
 	{ SDL_SCANCODE_F4, 0x14 }, { SDL_SCANCODE_LEFT, 0x19 }, { SDL_SCANCODE_RIGHT, 0x79 },
 	{ SDL_SCANCODE_UP, 0x39 }, { SDL_SCANCODE_DOWN, 0x29 }, { SDL_SCANCODE_LCTRL, 0x01 },
-	{ SDL_SCANCODE_P, 0x37 },
+	{ SDL_SCANCODE_P, 0x37 }, { SDL_SCANCODE_ESCAPE, 0x70 },
 };
 
 /* ponytail: fixed keys for the player's control bits; the original
@@ -160,10 +159,11 @@ int main(int argc, char **argv)
 	next = SDL_GetTicks();
 	while (!quit) {
 		while (SDL_PollEvent(&ev))
-			if (ev.type == SDL_QUIT || (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE))
+			if (ev.type == SDL_QUIT)
 				quit = 1;
 		read_keys();
-		race_run(1, 0, 1 - rd32(PAUSED));
+		if (!race_loop())
+			quit = 1;
 		present(ren, tex, pal, frame == shot_at);
 		if (frame++ == shot_at)
 			quit = 1;

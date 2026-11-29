@@ -1466,3 +1466,94 @@ void car_collide(void)
 	}
 	particles();
 }
+
+/* Sideways offset of `other` (a car list entry, at +&64) as seen from the
+ * position (x, y), with the matrix of &5D2C8 already built.
+ */
+static int32_t side(uint32_t other, int32_t x, int32_t y)
+{
+	rotate(asr(rd32(other) - x, 10), asr(rd32(other + 4) - y, 10), 0);
+	return rd32(0x5D170);
+}
+
+/* &5D830: the nearest two other cars, by the larger of |dx| and |dy|, sorted
+ * into the one on the left (*l) and the one on the right (*r) of `car`, for
+ * the radar arrows. A slot is 0 when no car is on that side.
+ */
+void car_nearest(uint32_t car, uint32_t *l, uint32_t *r)
+{
+	uint32_t me;
+	int32_t x;
+	int32_t y;
+	int32_t best;
+	int32_t next;
+	uint32_t a;
+	uint32_t b;
+	int i;
+	uint32_t e;
+	int32_t d;
+	int32_t sa;
+	int32_t sb;
+
+	me = car + 0x64;
+	x = rd32(me);
+	y = rd32(me + 4);
+	best = 0x800000;
+	next = best;
+	a = 0;
+	b = 0;
+	for (i = 0; i < 6; i++) {
+		e = (uint32_t)rd32(0x5D808u + (uint32_t)i * 4);
+		if (e == me)
+			continue;
+		d = iabs(rd32(e) - x);
+		if (d < iabs(rd32(e + 4) - y))
+			d = iabs(rd32(e + 4) - y);
+		if (d <= best) {
+			best = d;
+			a = e;
+		}
+	}
+	for (i = 0; i < 6; i++) {
+		e = (uint32_t)rd32(0x5D808u + (uint32_t)i * 4);
+		if (e == me || e == a)
+			continue;
+		d = iabs(rd32(e) - x);
+		if (d < iabs(rd32(e + 4) - y))
+			d = iabs(rd32(e + 4) - y);
+		if (d <= next) {
+			next = d;
+			b = e;
+		}
+	}
+	*l = 0;
+	*r = 0;
+	if (a == 0)
+		return;
+	wr32(0x5D2B4, asr(rd32(car + 0x58), 12) * 4);
+	wr32(0x5D2B8, 0);
+	wr32(0x5D2BC, 0);
+	matrix();
+	sa = side(a, x, y);
+	a -= 0x64;
+	if (b == 0) {
+		if (sa > 0)
+			*l = a;
+		else
+			*r = a;
+		return;
+	}
+	sb = side(b, x, y);
+	b -= 0x64;
+	if (sa > 0 && sb > 0)
+		*l = sa < sb ? a : b;
+	else if (sa <= 0 && sb <= 0)
+		*r = sa > sb ? a : b;
+	else if (sa > 0) {
+		*l = a;
+		*r = b;
+	} else {
+		*l = b;
+		*r = a;
+	}
+}

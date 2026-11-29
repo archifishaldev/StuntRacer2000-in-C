@@ -1,0 +1,140 @@
+/* Race overlay text (Control &70204-&70618, one-player race). */
+#include "hud.h"
+#include "car.h"
+#include "mem.h"
+
+#define CARS 0x6ECF0u
+#define P1 0x6FB0Cu
+#define H_BASE 0x70C28u		/* the screen base, bank 0 */
+#define H_SCREEN 0x70C18u	/* the bank being drawn */
+#define NUMBER 0x708D8u		/* one-character string for the small font */
+
+/* &73B78: n characters of the big font from the string at s, at screen
+ * address at. Each glyph is 16 rows of 16 pixels (an AND and an OR word
+ * pair a row); the table at &73AB4 holds its address and its advance.
+ */
+static void text(uint32_t at, uint32_t s, int n)
+{
+	int i;
+	int c;
+	uint32_t g;
+	int32_t adv;
+	uint32_t p;
+	int row;
+
+	for (i = 0; i < n; i++) {
+		c = rd8(s + (uint32_t)i);
+		g = (uint32_t)rd32(0x73AB4u + (uint32_t)c * 8);
+		adv = rd32(0x73AB8u + (uint32_t)c * 8);
+		p = at;
+		for (row = 0; row < 16; row++) {
+			arc_store(p, (arc_load(p) & (uint32_t)rd32(g)) | (uint32_t)rd32(g + 4));
+			arc_store(p + 4, (arc_load(p + 4) & (uint32_t)rd32(g + 8)) | (uint32_t)rd32(g + 12));
+			g += 16;
+			p += 0xA0;
+		}
+		at += (uint32_t)adv;
+	}
+}
+
+/* &71880: characters s[0..n] (n + 1 of them) of the small font, 8 pixels by
+ * 8 rows, ORed over the screen at at + bg and written at at, then a ninth row
+ * copied plain.
+ */
+static void small(uint32_t at, uint32_t s, int n, int32_t bg)
+{
+	uint32_t src;
+	uint32_t end;
+	uint32_t g;
+	int row;
+
+	src = at + (uint32_t)bg;
+	end = s + (uint32_t)n;
+	do {
+		g = 0x71A54u + (uint32_t)rd8(s++) * 32;
+		for (row = 0; row < 8; row++) {
+			arc_store(at, arc_load(src) | (uint32_t)rd32(g));
+			g += 4;
+			at += 0xA0;
+			src += 0xA0;
+		}
+		arc_store(at, arc_load(src));
+		at -= 0x4FC;
+		src -= 0x4FC;
+	} while (s < end);
+}
+
+/* &70328: the radar arrow for a nearby car, its colour from the car's
+ * model (+&F8) in the table at &70B88.
+ */
+static void arrow(uint32_t car, uint32_t at, int left)
+{
+	uint32_t e;
+	int n;
+
+	e = 0x70B88u + (uint32_t)rd32(car + 0xF8) * 16;
+	n = rd8(e + 0xF);
+	if (!left)
+		at += (uint32_t)(0x10 - n) * 4;
+	small(at, e, n, 0);
+}
+
+/* A countdown in [t]: while it runs draw n characters of s at at. */
+static void flash(uint32_t t, uint32_t at, uint32_t s, int n)
+{
+	if (rd32(t) == 0)
+		return;
+	text(at, s, n);
+	wr32(t, rd32(t) - 1);
+}
+
+void hud_draw(void)
+{
+	uint32_t base;
+	uint32_t scr;
+	int32_t n;
+	uint32_t car;
+	uint32_t l;
+	uint32_t r;
+
+	base = (uint32_t)rd32((uint32_t)rd32(0x703EC));
+	wr32(H_BASE, (int32_t)base);
+	scr = base + (uint32_t)rd32(0x5AD78) * 0xA000;
+	wr32(H_SCREEN, (int32_t)scr);
+	wr32(0x70C30, (int32_t)scr);
+	/* ponytail: the replay captions ([&6FB18] = 1, &70234-&702DC) come with M6. */
+	car = (uint32_t)rd32(CARS + (uint32_t)rd32(P1) * 4);
+	if (rd32(0x70BE8) != 0) {
+		n = rd32(0x70B70) - 1;
+		wr32(0x70B70, n < 0 ? 7 : n);
+		if (n < 0) {
+			car_nearest(car, &l, &r);
+			wr32(0x70B74, (int32_t)l);
+			wr32(0x70B78, (int32_t)r);
+		}
+		if (rd32(0x70B74) != 0)
+			arrow((uint32_t)rd32(0x70B74), scr + 0x10E0, 1);
+		if (rd32(0x70B78) != 0)
+			arrow((uint32_t)rd32(0x70B78), scr + 0x1140, 0);
+	}
+	/* ponytail: states 6 and 7 of [&6FC8C] (&70428-&70494, the timed mode
+	 * countdowns) and the second player's half (&70624-&70820) are not
+	 * translated yet.
+	 */
+	if (rd32(0x6FC8C) == 7)
+		return;
+	text(scr, (uint32_t)rd32(0x6FC20), 7);
+	if (rd32(0x6FC8C) == 6)
+		return;
+	flash(0x703F4, scr + 0x66, (uint32_t)rd32(0x6FC18), 8);
+	flash(0x703FC, scr + 0x50, 0x70B48, 2);
+	if (rd32(0x708DC) != 0 && rd32(car + 0x18) == 0) {
+		wr32(NUMBER, rd32(0x70260) - rd32(0x6FC30) + 0x10);
+		small(scr + (rd32(0x6FB50) == 0 ? 0x8D20u : 0x4AD8u), NUMBER, 0, 0);
+		if (rd32(0x70BE8) != 0) {
+			wr32(NUMBER, rd32(car + 0x118) + 0x10);
+			small(scr + (rd32(0x6FB50) == 0 ? 0x94A0u : 0x4AE0u), NUMBER, 0, 0);
+		}
+	}
+	flash(0x70404, base + 0x50, 0x70B68, 2);
+}

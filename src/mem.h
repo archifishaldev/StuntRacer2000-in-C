@@ -58,4 +58,29 @@ static inline void wr8(uint32_t a, uint8_t v)
 	arc_mem[a & (ARC_MEM_SIZE - 1)] = v;
 }
 
+/* A word anywhere: game memory or screen (0 outside both). */
+static inline uint32_t arc_load(uint32_t a)
+{
+	uint8_t *p;
+
+	if (a < ARC_MEM_SIZE)
+		return (uint32_t)rd32(a);
+	p = screen_at(a);
+	if (a - ARC_SCREEN > ARC_SCREEN_SIZE - 4)
+		return 0;
+	return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static inline void arc_store(uint32_t a, uint32_t v)
+{
+	int i;
+
+	if (a < ARC_MEM_SIZE) {
+		wr32(a, (int32_t)v);
+		return;
+	}
+	for (i = 0; i < 4; i++)
+		*screen_at(a + (uint32_t)i) = (uint8_t)(v >> (8 * i));
+}
+
 #endif
