@@ -84,9 +84,26 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&244E4` display-list insert | `world_insert` | `insert` |
 | `&5BA5C` car update | `car_update` | `car` |
 | `&5D35C` collisions and sparks | `car_collide` | `car` |
+| `&C480` set window | `poly_window` | — |
+| `&C6B0` polygon and line fill | `poly_draw` | `poly` |
+| `&C5EC` plot a byte | `poly_plot` | `poly` |
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.
+
+## Screen and polygons
+
+The race screen is mode 9: 320 × 256, 4 bits a pixel, 160 bytes a row, two
+banks of &A000 bytes from `&1FEC000`. A colour byte holds two nibbles: even
+pixels take the low one and odd pixels the high one. Polygons swap the nibbles
+on every other row, so two-nibble colours dither. Lines (`n` = 2) do not swap,
+and their single edge pixels take the swapped nibble.
+
+`&C6B0` (R0 = points, R1 = colour, R2 = count 2–8) moves the points by half the
+window in place, copies the first point after the last, walks each edge into
+the (left, right) table at `&B824` and fills the rows with unrolled span
+writers (tables at `&CC24`, indexed by x & 7 and then width). Upward edges
+fill the left column and downward edges the right one, so either winding works.
 
 ## OS calls used
 

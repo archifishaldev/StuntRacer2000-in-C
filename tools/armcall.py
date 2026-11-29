@@ -11,7 +11,7 @@ As a module:     m = Machine(dump); m.call(addr, r0, r1, ...); m.read(addr, n)
 import ctypes
 import sys
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_INTR, UC_PROT_ALL
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_CPSR, UC_ARM_REG_SPSR
 
 LOW = 0x2000000          # logical memory mapped (dump + screen area)
 STACK = 0x3F0000
@@ -56,6 +56,7 @@ class Machine:
         for i, v in (regs or {}).items():
             uc.reg_write(REGS[i], v & 0xFFFFFFFF)
         uc.reg_write(UC_ARM_REG_CPSR, 0xD3)
+        uc.reg_write(UC_ARM_REG_SPSR, 0xD3)    # MOVS PC, LR returns stay in SVC32
         uc.reg_write(UC_ARM_REG_SP, STACK)
         uc.reg_write(UC_ARM_REG_LR, SENTINEL)
         uc.emu_start(addr, SENTINEL, count=count)

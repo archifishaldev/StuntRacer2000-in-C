@@ -15,6 +15,8 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from armcall import Machine  # noqa: E402
 
 SIZE = 0x80000
+SCREEN, SCREEN_SIZE = 0x1FEC000, 0x14000
+SP_SAVES = (0xC4C0, 0xCF24)    # Poly_Code saves SP in its literal pool
 
 
 class C:
@@ -23,6 +25,8 @@ class C:
         self.mem = (ctypes.c_uint8 * SIZE).in_dll(self.lib, "arc_mem")
         data = open(dump, "rb").read()[:SIZE]
         ctypes.memmove(self.mem, data, len(data))
+        self.screen = (ctypes.c_uint8 * SCREEN_SIZE).in_dll(self.lib, "arc_screen")
+        ctypes.memmove(self.screen, data[SCREEN:SCREEN + SCREEN_SIZE], len(data[SCREEN:SCREEN + SCREEN_SIZE]))
 
     def fn(self, name, nargs):
         f = getattr(self.lib, name)
@@ -39,11 +43,16 @@ def s32(v):
 def diff_mem(arm, c, label):
     a = arm.read(0, SIZE)
     b = bytes(c.mem)
-    bad = [o for o in range(0, SIZE, 4) if a[o:o + 4] != b[o:o + 4]]
+    bad = [o for o in range(0, SIZE, 4) if a[o:o + 4] != b[o:o + 4] and o not in SP_SAVES]
     for o in bad[:20]:
         print("%s: &%05X arm=%08X c=%08X" % (label, o, int.from_bytes(a[o:o + 4], "little"),
                                              int.from_bytes(b[o:o + 4], "little")))
-    return not bad
+    a = arm.read(SCREEN, SCREEN_SIZE)
+    b = bytes(c.screen)
+    sbad = [o for o in range(SCREEN_SIZE) if a[o] != b[o]]
+    for o in sbad[:10]:
+        print("%s: screen &%X (row %d byte %d) arm=%02X c=%02X" % (label, SCREEN + o, o // 160, o % 160, a[o], b[o]))
+    return not bad and not sbad
 
 
 def test_div(dump):
@@ -179,7 +188,44 @@ def test_car(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car}
+def test_poly(dump):
+    """Random polygons and lines, mostly inside the window, some clipped."""
+    arm, c = Machine(dump), C(dump)
+    draw = c.fn("poly_draw", 3)
+    plot = c.fn("poly_plot", 3)
+    rnd = random.Random(5)
+    pts = 0x4A764                       # the display list's point buffer
+    for i in range(3000):
+        n = rnd.choice([2, 2, 3, 3, 4, 4, 5, 6, 7, 8])
+        r = rnd.choice([20, 80, 160, 300, 0x40000])
+        cx, cy = rnd.randint(-200, 200), rnd.randint(-150, 150)
+        if rnd.random() < 0.7:          # convex, either winding
+            import math
+            ang = sorted(rnd.uniform(0, 6.283) for _ in range(n))
+            if rnd.random() < 0.5:
+                ang.reverse()
+            rad = rnd.uniform(0, r)
+            p = [(cx + int(rad * math.cos(t)), cy + int(rad * math.sin(t))) for t in ang]
+        else:
+            p = [(cx + rnd.randint(-r, r), cy + rnd.randint(-r, r)) for _ in range(n)]
+        words = [v for xy in p for v in xy]
+        words += [rnd.randint(-5, 5) for _ in range(18 - len(words))]
+        for k, v in enumerate(words):
+            poke(arm, c, pts + 4 * k, v)
+        col = rnd.randrange(256)
+        if i % 10 == 9:
+            x, y = rnd.randint(-170, 170), rnd.randint(-130, 130)
+            arm.call(0xC5EC, x, y, col)
+            plot(x, y, col)
+        else:
+            arm.call(0xC6B0, pts, col, n)
+            draw(pts, col, n)
+        if not diff_mem(arm, c, "poly %d n=%d %s" % (i, n, p)):
+            return False
+    return True
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly}
 
 
 def main():

@@ -33,6 +33,21 @@ static inline void wr32(uint32_t a, int32_t v)
 	p[3] = (uint8_t)(u >> 24);
 }
 
+/* Screen memory: two mode 9 banks of &A000 bytes at the top of the low 32 MB. */
+#define ARC_SCREEN 0x1FEC000u
+#define ARC_SCREEN_SIZE 0x14000u
+
+extern uint8_t arc_screen[ARC_SCREEN_SIZE];
+
+/* Writes outside the screen are dropped. */
+static inline uint8_t *screen_at(uint32_t a)
+{
+	static uint8_t sink;
+
+	a -= ARC_SCREEN;
+	return a < ARC_SCREEN_SIZE ? arc_screen + a : &sink;
+}
+
 static inline uint8_t rd8(uint32_t a)
 {
 	return arc_mem[a & (ARC_MEM_SIZE - 1)];
