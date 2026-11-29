@@ -575,10 +575,15 @@ int main(int argc, char **argv)
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 				save_options(options_path, &f);
 			}
-			else if (act == FRONT_REPLAY) {
+			else if (act == FRONT_REPLAY || act == FRONT_DEMO) {
 				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);
-				game_replay();
-				if (start(dev, &f)) {
+				if (act == FRONT_REPLAY)
+					game_replay();
+				else if (load_race(argv[1], 1, f.d.league, f.d.track) == 0)
+					game_demo();
+				else
+					act = FRONT_MENU;
+				if (act != FRONT_MENU && start(dev, &f)) {
 					racing = 1;
 					replaying = 1;
 					break;

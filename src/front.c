@@ -20,7 +20,7 @@ const char *const front_control[CONTROLS] = {
 static const char *const main_row[] = {
 	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "New driver", "Options", "Quit"
 };
-static const char *const practice_row[] = { "Practice alone", "With the other cars", "Back" };
+static const char *const practice_row[] = { "Practice alone", "With the other cars", "Demonstration", "Back" };
 static const char *const two_row[] = {
 	"Head to head", "With the other cars", "Killer track 1", "Killer track 2", "Killer lives", "Back"
 };
@@ -40,7 +40,7 @@ static int rows(const struct front *f, int screen)
 	case MAIN:
 		return 10;
 	case PRACTICE:
-		return f->two ? 6 : 3;
+		return f->two ? 6 : 4;
 	case GARAGE:
 		return GARAGE_ITEMS + 1;
 	case GEARS:
@@ -167,6 +167,10 @@ int front_key(struct front *f, int key)
 		}
 		if (key != KEY_OK)
 			return FRONT_MENU;
+		if (!f->two && f->row == 2) {
+			go(f, MAIN);
+			return FRONT_DEMO;
+		}
 		f->killer = f->two && f->row >= 2 ? f->row - 1 : 0;
 		f->kind = f->killer ? GAME_KILLER : GAME_PRACTICE;
 		f->others = f->row == 1;

@@ -341,6 +341,8 @@ The replay plays the same streams through `&753F0`. Keys 1 to 7 pick the camera 
 
 `tests/test_replay.c` (run by `make difftest`, as it needs the game files) races with scripted controls, then checks that the replay and the rewound replay match the live cars word for word on each frame.
 
+The practice menu's Demonstration (PROCNa, `game_demo`) plays the track's recording file, `Tracks-S1.Rec<league><track>`, which `load_race` already loads to `&75CCC`. The file is a whole video: six `&1000`-byte streams, then the header at `&7BCCC` (the `dh%` bytes, the track, the car tables PROCIa copies to `&6FB54`, the players `!hd%`, `!jd%` and `!kd%`, the length `[&7BDF0]` and the recorder's name). PROCq runs with the header's players and state 3, `!Ik%` (`&715D4`) = 5, `!Fd%` (`&6ED0C`) = 1 so no car counts as a player's, a random camera and the drivers named "Demo Driver 1" to 6. Every track's demonstration runs to its recorded length without a wreck.
+
 ## Music
 
 `src/music.c` translates ExSound's player: the 100 Hz sequencer (`&13D8`),

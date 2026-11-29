@@ -4,6 +4,7 @@
  */
 #include "game.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "load.h"
 #include "mem.h"
@@ -134,6 +135,43 @@ void game_replay(void)
 	wr32(0x6FC8C, 3);			/* !Lk% */
 	for (s = 0; s < 6; s++)			/* PROC`a from dh%: every car follows its recording */
 		wr32(0x75024 + s * 4, rd8(0x7BCCC + s));
+}
+
+void game_demo(void)
+{
+	int32_t players;
+	int32_t p1;
+	uint32_t s;
+	char name[16];
+
+	/* PROCNa: PROCq with the recording's players (!hd%, !jd%, !kd%) and
+	 * state 3, then the drivers named "Demo Driver n"
+	 */
+	players = rd32(0x7BDE8);
+	p1 = rd32(0x7BDE0);
+	wr32(0x6F734, 0);			/* !sk% */
+	wr32(0x6F738, 0);
+	wr32(0x7046C, 0);			/* !wk% */
+	wr32(0x70BE8, 0);			/* !xk% */
+	wr32(0x75060, 0);			/* !Ak% */
+	wr32(0x75064, 0);			/* !Bk% */
+	wr32(0x75040, 0);			/* !Ck% */
+	wr32(0x7503C, players);			/* !Dk% */
+	wr32(0x701A4, players);			/* !Ek% */
+	wr32(0x6FB0C, p1);			/* !md% */
+	wr32(0x6FB10, players == 2 ? rd32(0x7BDE4) : 0xFF);	/* !nd% */
+	wr32(0x6FB50, players == 2);		/* !Fk% */
+	wr32(0x6FB4C, 0);			/* !Kk% */
+	wr32(0x715D4, 5);			/* !Ik% */
+	wr32(0x6FC8C, 3);			/* !Lk% */
+	for (s = 0; s < 6; s++)			/* PROC`a from dh% */
+		wr32(0x75024 + s * 4, rd8(0x7BCCC + s));
+	wr32(0x6ED0C, 1);			/* !Fd%: no car is a player's */
+	wr32(0x6FC14, rand() % 6);		/* !Gd% = RND(6) - 1 */
+	for (s = 0; s < 6; s++) {		/* PROCA(..., -2) */
+		snprintf(name, sizeof name, "Demo Driver %u", (unsigned)s + 1);
+		load_name(0x70B88 + s * 16, name);
+	}
 }
 
 /* PROCq with _% = 2 (not the tag game): both players' slots, the split

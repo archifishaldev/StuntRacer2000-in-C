@@ -51,6 +51,12 @@ struct result {
  */
 void game_replay(void);
 
+/* After load_race: set up the track's demonstration, its recording file
+ * (Tracks-S1.Rec<league><track>) played as a replay (PROCNa); call
+ * race_start next.
+ */
+void game_demo(void);
+
 /* PROCN: a new driver with 2000 credits in league 1, track 1. */
 void game_new(struct driver *d, const char *name);
 
