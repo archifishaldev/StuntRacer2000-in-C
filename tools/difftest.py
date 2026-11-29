@@ -22,6 +22,7 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from armcall import Machine, REGS, STACK, SENTINEL  # noqa: E402
 
 SIZE = 0x80000
+GEAR_WORDS, GEAR_STEPS = 20, 397
 SCREEN, SCREEN_SIZE = 0x1FEC000, 0x14000
 SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
             0x255E8, 0x255FC, 0x2604C,  # and the model code saves LR
@@ -719,7 +720,34 @@ def test_fuzz(game, calls=12):
     return ok
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music, "fuzz": test_fuzz}
+def test_gears(dump):
+    """ki% (&5DE00), the garage's gear test, on random gears, engines and nitro."""
+    arm, c = Machine(dump), C(dump)
+    f = c.lib.game_gear_test
+    rnd = random.Random(3)
+    for t in range(300):
+        gears = sorted(rnd.randrange(20, 241) for _ in range(4))
+        if t % 3:
+            gears = [g + 20 * i for i, g in enumerate(sorted(rnd.randrange(10, 160) for _ in range(4)))]
+        block = [0, 0, int(rnd.randrange(50, 301) / 100 * 65536), rnd.randrange(2)] + [int(g * 628.7) for g in gears]
+        block += [rnd.getrandbits(31) for _ in range(GEAR_WORDS - len(block))]
+        block[8] = 0x60098
+        block[15:19] = [0x126B4, 0x29B, 0x17061, 0x1EB2C]
+        arm.uc.mem_write(0x5DDB0, struct.pack("<20i", *block))
+        arm.call(0x5DE00)
+        n = (ctypes.c_int32 * GEAR_WORDS)(*block)
+        curve = (ctypes.c_int32 * GEAR_STEPS)()
+        f(n, curve)
+        want = [arm.word(0x5DDB0 + 4 * i) for i in range(GEAR_WORDS)]
+        got = list(n)
+        wc = [arm.word(0x60098 + 4 * i) for i in range(GEAR_STEPS)]
+        if want != got or wc != list(curve):
+            print("gears %s: arm=%s c=%s" % (block[:8], want, got))
+            return False
+    return True
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music, "fuzz": test_fuzz, "gears": test_gears}
 
 
 def main():

@@ -39,6 +39,7 @@ struct front {
 	int32_t practice_league;	/* O%: practice's league, up to the driver's and 4 */
 	int32_t practice_track;		/* `a%: practice's track, 1-4 */
 	int bind;		/* the binding being redefined, or -1 */
+	int full;		/* jf%: the gears are tested with full nitro (else 1/3) */
 	struct result r;
 	const char *note;	/* a message under the menu */
 	char name[16];		/* the name being entered */

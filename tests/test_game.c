@@ -30,10 +30,12 @@ int main(void)
 	struct driver e;
 	struct result r;
 	int i;
-	char t[16];
+	struct gear_run run;
+	double top;
 	const char *path = "build/test_game.txt";
 	FILE *fp;
 	int c;
+	char t[16];
 
 	game_new(&d, "ACE");
 	assert(game_refuse(&d, GAME_RACE) != NULL);
@@ -119,6 +121,18 @@ int main(void)
 	game_gear(&d, 0, 1);
 	game_gear(&d, 0, 1);
 	assert(d.gear[0] == 64 && d.gear[1] == 84 && d.gear[2] == 105);
+
+	/* PROCVa: 50cr for gears at least as fast, kept in order */
+	game_new(&e, "ACE");
+	game_gear_run(e.gear, e.engine, 1, &run);
+	top = run.top;
+	assert(game_optimise(&e, 1, 1) && e.money == 1950);
+	game_gear_run(e.gear, e.engine, 1, &run);
+	assert(run.top >= top && run.flats < 3);
+	for (i = 1; i < 4; i++)
+		assert(e.gear[i] >= e.gear[i - 1] + 20 && e.gear[i] <= 220);
+	e.money = 49;
+	assert(game_optimise(&e, 2, 0) == 0 && e.money == 49);
 
 	/* saving */
 	d.places[2] = 3;

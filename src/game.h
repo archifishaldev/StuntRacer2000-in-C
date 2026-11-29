@@ -138,6 +138,38 @@ int game_buy(struct driver *d, int item, int dir);
  */
 void game_gear(struct driver *d, int g, int dir);
 
+/* ki% (&5DE00): the gears tested from a standing start. n is the block N%
+ * (&5DDB0): 0 the speed (the last step's), 1 the speed, 2 the engine power
+ * (engine * 65536 / 100), 3 full nitro (else a boost each fourth step), 4-7
+ * the change speeds (gear * 628.7); out: 9-12 the step that reaches each of
+ * four speeds (-1 none), 13-14 and 19 the routine's own. The speed after
+ * each step goes to curve.
+ */
+enum { GEAR_WORDS = 20, GEAR_STEPS = 397 };
+void game_gear_test(int32_t n[GEAR_WORDS], int32_t curve[GEAR_STEPS]);
+
+/* FNq and PROCWa: the gears' top speed in mph, the steps to the third
+ * speed (c, acceleration) and the fourth (l), the steps between the first
+ * and third (h, mid range) and the second and fourth (i, top range), each
+ * 1000 if never reached, and FNN's flat spots in the curve.
+ */
+struct gear_run {
+	double top;
+	int32_t accel;
+	int32_t top_time;
+	int32_t mid;
+	int32_t high;
+	int flats;
+};
+void game_gear_run(const int32_t gear[4], int32_t engine, int full, struct gear_run *r);
+
+/* PROCVa: for 50cr, search for gears with a higher top speed (mode 1),
+ * acceleration (2), mid range (3) or top range power (4), with full nitro
+ * or not. Returns 0 if the driver cannot pay.
+ */
+enum { OPTIMISE_TRIES = 200 };
+int game_optimise(struct driver *d, int mode, int full);
+
 /* Save and load a driver as text. Return 0, or -1 on an error. */
 int game_save(const struct driver *d, const char *path);
 int game_load(struct driver *d, const char *path);

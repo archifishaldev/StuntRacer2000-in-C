@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "fixmath.h"
 #include "load.h"
 #include "mem.h"
 
@@ -629,6 +630,214 @@ void game_gear(struct driver *d, int g, int dir)
 		if (d->gear[i] > 220)
 			d->gear[i] = 220;
 	}
+}
+
+/* ki% (&5DE00): a standing start through the gears, GEAR_STEPS steps. n is
+ * the block N% (&5DDB0); the speed after each step goes to curve, which the
+ * original keeps at N%!32 (&60098). The original also sets &5DDA8 and &5DDAC
+ * to -1, which nothing reads.
+ */
+void game_gear_test(int32_t n[GEAR_WORDS], int32_t curve[GEAR_STEPS])
+{
+	int32_t step;
+	int32_t cycle;
+	int32_t speed;
+	int32_t last;
+	int32_t top;
+	int32_t low;
+	int32_t ratio;
+	int32_t rev;
+	int32_t power;
+	int32_t drive;
+	int g;
+
+	n[19] = 0;
+	n[9] = n[10] = n[11] = n[12] = -1;
+	for (step = 0; step <= 0x18C; step++) {
+		cycle = n[19] - 1;		/* &5DE38: 3, 2, 1, 0 */
+		if (cycle < 0)
+			cycle = 3;
+		n[19] = cycle;
+		speed = n[1];
+		last = n[0];
+		/* &5DE50: the gear the speed is in, from the top: its change speed
+		 * and the last one's (the top gear's is &6000 higher) */
+		rev = speed;
+		top = n[7] + 0x6000;
+		low = n[7];
+		for (g = 7; g > 4 && rev <= low; g--) {
+			top = low;
+			low = n[g - 1];
+		}
+		if (g == 4 && rev <= low) {
+			top = low;
+			low = 0;
+			if (rev < 0)
+				rev = -rev;
+		}
+		top = ((low + top) >> 1) - low;	/* &5DEA4 */
+		rev -= low;
+		ratio = arc_div(0xC00000, top);
+		n[14] = ratio;
+		n[13] = ((int32_t)((uint32_t)rev * (uint32_t)ratio) >> 9) + 0x2800;
+		n[2]--;
+		power = (int32_t)((uint32_t)n[2] * 0x600u) >> 15;
+		drive = n[13];			/* &5DEF4: a peak at &8000 revs */
+		if (drive > 0x8000)
+			drive = 0x10000 - drive;
+		drive += 0x2000;
+		if (drive < 0)
+			drive = 0;
+		if (cycle == 0 || n[3] != 0) {	/* &5DF24: the nitro */
+			drive += 0x1000;
+			drive += drive >> 2;
+			n[2]--;
+			speed += 0x200;
+		}
+		drive = (int32_t)((uint32_t)power * (uint32_t)drive) >> 10;	/* &5DF3C */
+		speed += (int32_t)((uint32_t)n[14] * (uint32_t)drive) >> 15;
+		speed = (speed + last) >> 1;
+		speed -= speed >> 6;
+		last = speed;
+		speed -= speed >> 7;
+		n[1] = speed;
+		n[0] = last;
+		/* &5DF70: the steps to reach each speed */
+		if (speed >= 0x126B4 >> 1) {
+			if (n[9] <= 0)
+				n[9] = step;
+			if (speed >= 0x126B4) {
+				if (n[10] <= 0)
+					n[10] = step;
+				if (speed >= 0x17061) {
+					if (n[11] <= 0)
+						n[11] = step;
+					if (speed >= 0x1EB2C && n[12] <= 0)
+						n[12] = step;
+				}
+			}
+		}
+		curve[step] = (int32_t)((uint32_t)speed * 0x29Bu) >> 18;	/* &5DFD8 */
+	}
+}
+
+/* FNN: the flat spots in the curve, steps of 12 that gain less than 16. */
+static int flats(const int32_t curve[GEAR_STEPS])
+{
+	int flat;
+	int count;
+	int32_t last;
+	int i;
+
+	flat = 0;
+	count = 0;
+	last = 0;
+	for (i = 0; i <= 384; i += 12) {
+		if (curve[i] - last < 16) {
+			if (!flat)
+				count++;
+			flat = 1;
+		} else
+			flat = 0;
+		last = curve[i];
+	}
+	return count;
+}
+
+void game_gear_run(const int32_t gear[4], int32_t engine, int full, struct gear_run *r)
+{
+	int32_t n[GEAR_WORDS] = { 0 };
+	int32_t curve[GEAR_STEPS];
+	int i;
+
+	/* FNq (line 7730): the second run, without full nitro, is di% = 2's */
+	n[2] = (int32_t)(engine / 100.0 * 65536);
+	n[3] = full;
+	for (i = 0; i < 4; i++)
+		n[4 + i] = (int32_t)(gear[i] * 628.7);
+	game_gear_test(n, curve);
+	r->top = 130.0 * n[0] / 81731;
+	r->accel = n[11];
+	r->top_time = n[12];
+	r->mid = n[11] - n[9];
+	r->high = n[12] - n[10];
+	r->flats = flats(curve);
+	/* PROCWa: no time is a long time */
+	if (r->top_time <= 0)
+		r->top_time = r->high = 1000;
+	if (r->accel <= 0)
+		r->accel = r->mid = 1000;
+	if (r->mid <= 0)
+		r->mid = 1000;
+	if (r->high <= 0)
+		r->high = 1000;
+}
+
+/* PROCVa's better: g > Q, c < R, h < S or i < T. */
+static int better(int mode, const struct gear_run *a, const struct gear_run *b)
+{
+	switch (mode) {
+	case 1:
+		return a->top > b->top;
+	case 2:
+		return a->accel < b->accel;
+	case 3:
+		return a->mid < b->mid;
+	default:
+		return a->high < b->high;
+	}
+}
+
+/* RND(n): 1 to n */
+static int32_t rnd(int32_t n)
+{
+	return rand() % n + 1;
+}
+
+int game_optimise(struct driver *d, int mode, int full)
+{
+	static const int32_t low[5] = { 0, 35, 10, 20, 30 };	/* tf% */
+	static const int32_t spread[5] = { 0, 3, -4, -2, 2 };	/* uf% */
+	struct gear_run best;
+	struct gear_run r;
+	int32_t g[4];
+	int32_t prev[4];
+	int tries;
+	int i;
+	int k;
+
+	if (d->money < 50)
+		return 0;
+	d->money -= 50;
+	memcpy(g, d->gear, sizeof g);
+	game_gear_run(g, d->engine, full, &best);
+	/* ponytail: the original searches for 7.5 s (or 1 s and a key); a fixed
+	 * count of tries stands for that, about an A5000's worth */
+	for (i = 0, tries = 0; i < OPTIMISE_TRIES; i++) {
+		memcpy(prev, g, sizeof g);
+		if (++tries == 5) {	/* line 5510: start again somewhere */
+			g[0] = low[mode] + rnd(50);
+			for (k = 1; k < 4; k++)
+				g[k] = g[k - 1] + rnd(50);
+			tries = 0;
+		}
+		for (k = 0; k < 4; k++) {
+			g[k] += rnd(40 + spread[mode]) - 20;
+			if (g[k] < (k == 0 ? low[mode] : g[k - 1] + 20))
+				g[k] = k == 0 ? low[mode] : g[k - 1] + 20;
+			else if (g[k] > 220)
+				g[k] = 220;
+		}
+		game_gear_run(g, d->engine, full, &r);
+		if (r.flats < 3 && better(mode, &r, &best)) {	/* PROCH */
+			best = r;
+			tries = 0;
+			memcpy(d->gear, g, sizeof g);
+			game_gear(d, 0, 0);	/* PROCUa: g may go on past 220 */
+		} else		/* PROCI */
+			memcpy(g, prev, sizeof g);
+	}
+	return 1;
 }
 
 #define FIELDS                                                                    \

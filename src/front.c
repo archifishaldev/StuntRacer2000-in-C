@@ -48,7 +48,7 @@ static int rows(const struct front *f, int screen)
 	case GARAGE:
 		return GARAGE_ITEMS + 1;
 	case GEARS:
-		return 5;
+		return 10;
 	case KEYS:
 		return BINDINGS + 1;
 	case OPTIONS:
@@ -142,6 +142,7 @@ static int pick_main(struct front *f)
 		return FRONT_MENU;
 	case 6:
 		go(f, GEARS);
+		f->full = 1;
 		return FRONT_MENU;
 	case 7:
 		go(f, KEYS);
@@ -293,8 +294,16 @@ int front_key(struct front *f, int key)
 			f->note = NULL;
 		return FRONT_MENU;
 	case GEARS:
-		if (dir != 0 && key != KEY_OK)
-			game_gear(&f->d, f->row, dir);
+		if (f->row < 4) {
+			if (dir != 0 && key != KEY_OK)
+				game_gear(&f->d, f->row, dir);
+		} else if (key != KEY_OK)
+			return FRONT_MENU;
+		else if (f->row < 8) {	/* PROCVa */
+			if (!game_optimise(&f->d, f->row - 3, f->full))
+				f->note = "Not enough money";
+		} else
+			f->full = !f->full;	/* jf% */
 		return FRONT_MENU;
 	case KEYS:
 		if (key != KEY_OK)
@@ -761,11 +770,13 @@ void front_video(uint8_t *px, const char *date)
 void front_draw(const struct front *f, uint8_t *px, const char *const bound[BINDINGS])
 {
 	static const char *const gear_name[] = { "2nd gear", "3rd gear", "4th gear", "5th gear" };
+	static const char *const optimise_name[] = { "High top speed", "Acceleration", "Mid range power", "Top range power" };
 	const struct driver *d;
 	char line[48];
 	int32_t v[GARAGE_ITEMS];
 	int i;
 	int y;
+	struct gear_run run;
 
 	d = &f->d;
 	memset(px, BLACK, FRONT_W * FRONT_H);
@@ -817,13 +828,20 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		break;
 	case GEARS:
 		status(px, d);
-		for (i = 0, y = 80; i < 4; i++, y += 14) {
+		for (i = 0, y = 72; i < 4; i++, y += 13) {
 			row(px, f, i, y, gear_name[i]);
 			snprintf(line, sizeof line, "%3ld", (long)d->gear[i]);
 			put(px, 232, y, GREEN, line);
 		}
-		row(px, f, 4, y, "Back");
-		centre(px, 220, GREY, "Left and right change speed");
+		for (i = 0; i < 4; i++, y += 13)
+			row(px, f, 4 + i, y, optimise_name[i]);
+		row(px, f, 8, y, f->full ? "Nitro (Full)" : "Nitro (1/3)");
+		row(px, f, 9, y + 13, "Back");
+		game_gear_run(d->gear, d->engine, f->full, &run);
+		snprintf(line, sizeof line, "Top speed %ld mph", (long)run.top);
+		centre(px, 204, GREEN, line);
+		if (f->row < 8)
+			centre(px, 220, GREY, f->row < 4 ? "Left and right change speed" : "Search for gears: 50 cr");
 		break;
 	case KEYS:
 		for (i = 0, y = 32; i < BINDINGS; i++, y += 14) {
