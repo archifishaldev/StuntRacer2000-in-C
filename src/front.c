@@ -413,6 +413,18 @@ static void results(uint8_t *px, const struct front *f)
 		centre(px, y + 12, GREEN, f->d.track == 1 ? "League Advance" : "Track Advance");
 }
 
+/* A CR-terminated name of up to 15 characters in memory. */
+static const char *name_at(uint32_t at)
+{
+	static char out[16];
+	int i;
+
+	for (i = 0; i < 15 && rd8(at + (uint32_t)i) >= ' '; i++)
+		out[i] = (char)rd8(at + (uint32_t)i);
+	out[i] = '\0';
+	return out;
+}
+
 static void box(uint8_t *px, int x, int y, int w, int h, int c)
 {
 	int i;
@@ -515,6 +527,44 @@ static void series(uint8_t *px, const struct front *f)
 		put(px, 16, y, i < 4 ? WHITE : i < 11 ? YELLOW : GREEN, label[i]);
 		put(px, 208, y, i < 4 ? WHITE : i < 11 ? YELLOW : GREEN, line);
 	}
+}
+
+void front_video(uint8_t *px, const char *date)
+{
+	char line[48];
+	char type[16];
+	uint32_t at;
+	int i;
+	int32_t n;
+
+	/* FNK: the name at ap% (&715D8) + 16 * !pd%, up to a character below '0' */
+	at = 0x715D8u + (uint32_t)rd32(0x7BCD4) * 16;
+	for (i = 0; i < 15 && rd8(at + (uint32_t)i) > 47; i++)
+		type[i] = (char)rd8(at + (uint32_t)i);
+	type[i] = '\0';
+	box(px, 37, 80, 250, 125, 1);
+	box(px, 34, 77, 250, 125, 3);
+	box(px, 34, 77, 250, 1, BLACK);
+	box(px, 34, 201, 250, 1, BLACK);
+	box(px, 34, 77, 1, 125, BLACK);
+	box(px, 283, 77, 1, 125, BLACK);
+	snprintf(line, sizeof line, "Video type : %s", type);
+	centre(px, 85, YELLOW, line);
+	snprintf(line, sizeof line, "DATED %s", date);
+	centre(px, 110, WHITE, line);
+	snprintf(line, sizeof line, "Number of players : %d", (int)rd32(0x7BDE8));
+	centre(px, 123, YELLOW, line);
+	snprintf(line, sizeof line, "Player 1 : %s", name_at(0x7BDF4));
+	centre(px, 148, RED, line);
+	if (rd32(0x7BDE8) == 2) {
+		snprintf(line, sizeof line, "Player 2 : %s", name_at(0x7BE04));
+		centre(px, 160, RED, line);
+	}
+	snprintf(line, sizeof line, "(Series %d)", (int)rd32(0x7BD10));
+	centre(px, 175, YELLOW, line);
+	n = rd32(0x7BDF0);	/* FNn(!sd%) */
+	snprintf(line, sizeof line, "Recording Length %02d:%02d.%d", (int)(n / 600 % 60), (int)(n / 10 % 60), (int)(n % 10));
+	centre(px, 185, 8, line);
 }
 
 void front_draw(const struct front *f, uint8_t *px, const char *const bound[BINDINGS])

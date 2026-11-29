@@ -10,6 +10,8 @@
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
+#include <sys/stat.h>
 #include <SDL.h>
 
 #include "car.h"
@@ -419,6 +421,19 @@ static int intro(SDL_Renderer *ren, SDL_Texture *tex, SDL_AudioDeviceID dev, con
 /* The car sounds, then race_start. */
 static char pref_dir[1024];
 
+/* A file's date as OS_ConvertStandardDateAndTime gives it. */
+static void video_date(char *out, size_t n, const char *path)
+{
+	struct stat st;
+	time_t t;
+
+	out[0] = '\0';
+	if (stat(path, &st) != 0)
+		return;
+	t = st.st_mtime;
+	strftime(out, n, "%a,%d %b %Y.%H:%M:%S", localtime(&t));
+}
+
 /* Driver 1 to driver.txt, driver 2 to driver2.txt, whichever is chosen. */
 static void save_drivers(const struct front *f, const char *path1, const char *path2)
 {
@@ -482,10 +497,8 @@ static int start(SDL_AudioDeviceID dev, const struct front *f)
 	snd_attach(base + 4, "Start");
 	snd_stereo(base + 3, 90);
 	snd_stereo(base + 1, -90);
-	/* ponytail: a loaded video (state 4) goes straight on (ud%), without
-	 * PROCQ's panel of its type, date, players, series and length
-	 */
-	ok = race_start() || (rd32(0x6FC8C) == 4 && race_resume());
+	/* 2: a loaded video (state 4), its panel to show before race_resume (ud%) */
+	ok = race_start() ? 1 : rd32(0x6FC8C) == 4 ? 2 : 0;
 	SDL_UnlockAudioDevice(dev);
 	return ok;
 }
@@ -527,6 +540,10 @@ int main(int argc, char **argv)
 	char names[BINDINGS][48];
 	const char *bound[BINDINGS];
 	int racing;
+	int panel;		/* a loaded video's panel is showing */
+	Uint32 panel_at;
+	char date[40];
+	const uint8_t *scr;
 	int replaying;
 	int recorded;
 	int attract;
@@ -607,6 +624,8 @@ int main(int argc, char **argv)
 	/* LEAGUE TRACK: a practice there, without the front end */
 	racing = 0;
 	replaying = 0;
+	panel = 0;
+	panel_at = 0;
 	if (argc == 4) {
 		league = atoi(argv[2]);
 		track = atoi(argv[3]);
@@ -626,6 +645,7 @@ int main(int argc, char **argv)
 			add_pad(&ev);
 			if (ev.type == SDL_KEYDOWN || ev.type == SDL_CONTROLLERBUTTONDOWN) {
 				idle = SDL_GetTicks();
+				panel_at -= 5000;	/* PROCg(5): a key ends the panel */
 				if (attract) {		/* PROCmb: a key ends it */
 					attract = 0;
 					racing = 0;
@@ -671,9 +691,12 @@ int main(int argc, char **argv)
 					f.note = f.d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
 					act = FRONT_MENU;
 				}
-				if (act != FRONT_MENU && start(dev, &f)) {
+				if (act != FRONT_MENU && (k = start(dev, &f)) != 0) {
 					racing = 1;
 					replaying = 1;
+					panel = k == 2;
+					panel_at = SDL_GetTicks();
+					video_date(date, sizeof date, path);
 					break;
 				}
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
@@ -688,7 +711,21 @@ int main(int argc, char **argv)
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 			}
 		}
-		if (racing) {
+		if (racing && panel && SDL_GetTicks() - panel_at < 5000) {
+			scr = screen_at((uint32_t)rd32(SCREEN_BASE) + (uint32_t)rd32(BANK) * 0xA000);
+			for (i = 0; i < W * H / 2; i++) {
+				menu[2 * i] = scr[i] & 15;
+				menu[2 * i + 1] = scr[i] >> 4;
+			}
+			front_video(menu, date);
+			present(ren, tex, pal, frame == shot_at, menu, NULL);
+		} else if (racing) {
+			if (panel) {
+				SDL_LockAudioDevice(dev);
+				race_resume();
+				SDL_UnlockAudioDevice(dev);
+				panel = 0;
+			}
 			read_keys();
 			SDL_LockAudioDevice(dev);
 			k = race_loop();

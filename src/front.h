@@ -82,6 +82,11 @@ int front_won(const struct front *f);
 /* PROCT: the picture (Pictures/Pic2-8) behind the current screen, or 0. */
 int front_picture(const struct front *f);
 
+/* PROCQ's panel (line 2920) over a loaded video's first frame: its type,
+ * date, players, series and length, from the header in memory.
+ */
+void front_video(uint8_t *px, const char *date);
+
 /* The palette number front_draw clears to: a picture shows through it. */
 #define FRONT_CLEAR 9
 
