@@ -1,4 +1,5 @@
-/* Player view (Car_code &5B120). */
+/* view.h -- player view (Car_code &5B120) */
+
 #ifndef SR_VIEW_H
 #define SR_VIEW_H
 
@@ -9,6 +10,11 @@
  * is the dashboard sprite code; radar_on is 1 for the radar. r4 and r5 are
  * stored for the sound code.
  */
-void view_draw(uint32_t car, int32_t split, uint32_t dash, int32_t radar_on, int32_t r4, int32_t r5);
+void view_draw(uint32_t car,
+               int32_t  split,
+               uint32_t dash,
+               int32_t  radar_on,
+               int32_t  r4,
+               int32_t  r5);
 
 #endif

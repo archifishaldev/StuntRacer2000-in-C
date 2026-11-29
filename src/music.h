@@ -1,3 +1,5 @@
+/* music.h -- ExSound tune player and ExtensionMod voice */
+
 /* Music: the ExSound module's tune player (Code/ExSound, v3.30) and its
  * ExtensionMod voice, which the front end attaches to channels 1-4.
  */

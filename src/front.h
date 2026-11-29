@@ -1,3 +1,5 @@
+/* front.h -- the front end */
+
 /* The front end: menus for the season, the garage, the gears and the
  * controls, drawn with the game's small font into a 320 by 256 picture of
  * palette numbers. A rewrite: the original's is BASIC with sprites.
@@ -23,46 +25,48 @@ extern const char *const front_control[CONTROLS];
 /* What the front end wants next. */
 enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY, FRONT_DEMO,
        FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO, FRONT_LIST, FRONT_SAVE_DRIVER, FRONT_LOAD_DRIVER,
-       FRONT_INFO, FRONT_WIPE };
+       FRONT_INFO, FRONT_WIPE
+     };
 
-struct front {
-	struct driver d;	/* the driver chosen: one session's, player 1's in two */
-	struct driver other;	/* the other driver: player 2 in a two-player session */
-	int who;		/* which of the two drivers d is, 0 or 1 */
-	int screen;
-	int row;
-	int kind;		/* the session to run: GAME_PRACTICE... */
-	int others;		/* practice with the computer cars */
-	int two;		/* a two-player session */
-	int killer;		/* Killer's track, 1 or 2 (0: off) */
-	int32_t lives;		/* Killer's lives, 1-99 */
-	int32_t map_x;		/* View Track (PROCLa): Tk%, the plan's offset across */
-	int32_t map_y;		/* Uk%, down */
-	int32_t map_zoom;	/* Vk%, the shift, 7 (near) to 11 */
-	int32_t practice_league;	/* O%: practice's league, up to the driver's and 4 */
-	int32_t practice_track;		/* `a%: practice's track, 1-4 */
-	int bind;		/* the binding being redefined, or -1 */
-	int full;		/* jf%: the gears are tested with full nitro (else 1/3) */
-	struct result r;
-	const char *note;	/* a message under the menu */
-	char name[16];		/* the name being entered */
-	int saving;		/* the file name is to save (else load) */
-	int drivers;		/* the file is a driver's (else a video's) */
-	char file[16];		/* the file name being entered */
-	char list[40][11];	/* FNy: the files there are, shown as the name is entered */
-	int listed;
-	int have;		/* a driver exists */
-	int menu_music;		/* M%: music in the menus (default on) */
-	int drive_music;	/* W%: music while driving, the car sounds on 5-8 */
-	int tune;		/* ib%: the menus' tune, 0-2 */
-	int pictures;		/* _f%: pictures behind the results (default on) */
-	int32_t series;		/* d%: the track series, 1 or 2 (Tracks-S1, Tracks-S2) */
-	int detail;		/* na%: graphics detail, 0 V.High to 3 Low */
-	int car_detail;		/* oa%: the cars' models, 1 High or 0 Amiga */
-	int volume;		/* cb%: 0 Sound Off, 1-3, 4 Full */
-	int sound_fx;		/* la%: the car sounds with driving music, and any sound without */
-	int fast;		/* ma%: Fast Menu, no zoom (FNk) before a screen (default off) */
-	int pressed;		/* fb%: "Do not press" was pressed once */
+struct front
+{
+  struct driver d;  /* the driver chosen: one session's, player 1's in two */
+  struct driver other;  /* the other driver: player 2 in a two-player session */
+  int who;    /* which of the two drivers d is, 0 or 1 */
+  int screen;
+  int row;
+  int kind;   /* the session to run: GAME_PRACTICE... */
+  int others;   /* practice with the computer cars */
+  int two;    /* a two-player session */
+  int killer;   /* Killer's track, 1 or 2 (0: off) */
+  int32_t lives;    /* Killer's lives, 1-99 */
+  int32_t map_x;    /* View Track (PROCLa): Tk%, the plan's offset across */
+  int32_t map_y;    /* Uk%, down */
+  int32_t map_zoom; /* Vk%, the shift, 7 (near) to 11 */
+  int32_t practice_league;  /* O%: practice's league, up to the driver's and 4 */
+  int32_t practice_track;   /* `a%: practice's track, 1-4 */
+  int bind;   /* the binding being redefined, or -1 */
+  int full;   /* jf%: the gears are tested with full nitro (else 1/3) */
+  struct result r;
+  const char *note; /* a message under the menu */
+  char name[16];    /* the name being entered */
+  int saving;   /* the file name is to save (else load) */
+  int drivers;    /* the file is a driver's (else a video's) */
+  char file[16];    /* the file name being entered */
+  char list[40][11];  /* FNy: the files there are, shown as the name is entered */
+  int listed;
+  int have;   /* a driver exists */
+  int menu_music;   /* M%: music in the menus (default on) */
+  int drive_music;  /* W%: music while driving, the car sounds on 5-8 */
+  int tune;   /* ib%: the menus' tune, 0-2 */
+  int pictures;   /* _f%: pictures behind the results (default on) */
+  int32_t series;   /* d%: the track series, 1 or 2 (Tracks-S1, Tracks-S2) */
+  int detail;   /* na%: graphics detail, 0 V.High to 3 Low */
+  int car_detail;   /* oa%: the cars' models, 1 High or 0 Amiga */
+  int volume;   /* cb%: 0 Sound Off, 1-3, 4 Full */
+  int sound_fx;   /* la%: the car sounds with driving music, and any sound without */
+  int fast;   /* ma%: Fast Menu, no zoom (FNk) before a screen (default off) */
+  int pressed;    /* fb%: "Do not press" was pressed once */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */
@@ -115,12 +119,20 @@ void front_video(uint8_t *px, const char *date);
 /* FNk (line 13350): the entrant browser's text over its view of grid slot
  * `slot`: the entrant's name, position and rating with its word.
  */
-void front_browse(uint8_t *px, const char *name, int slot, int rating, const char *word);
+void front_browse(uint8_t    *px,
+                  const char *name,
+                  int         slot,
+                  int         rating,
+                  const char *word);
 
 /* PROCib (line 13840): the browser's Information, a table of the six
  * entrants (the player in slot `player`) on the loaded track.
  */
-void front_entrants(uint8_t *px, const struct driver *d, int league, int track, int player);
+void front_entrants(uint8_t             *px,
+                    const struct driver *d,
+                    int                  league,
+                    int                  track,
+                    int                  player);
 
 /* The browser's Advice (line 13460): PROCMa(FALSE), the loaded track's
  * advice and information as Track information shows them.
@@ -130,7 +142,12 @@ void front_advice(uint8_t *px);
 /* PROCjb (line 14030): the browser's Performance, slot's engine, tyres,
  * nitro, turbo boost and rating, its gears and FNq's top speed with them.
  */
-void front_performance(uint8_t *px, const struct driver *d, int league, int track, int slot, int player);
+void front_performance(uint8_t             *px,
+                       const struct driver *d,
+                       int                  league,
+                       int                  track,
+                       int                  slot,
+                       int                  player);
 
 /* PROCnb's attract mode: Messages entry 0 (the title) scrolled `up` pixel
  * rows (one each 1/50 s) over the picture, as Zb% (&717D8) draws it with
@@ -142,6 +159,8 @@ void front_scroll(uint8_t *px, int32_t up);
 #define FRONT_CLEAR 9
 
 /* Draw the current screen. `bound` names each binding's key. */
-void front_draw(const struct front *f, uint8_t *px, const char *const bound[BINDINGS]);
+void front_draw(const struct front *f,
+                uint8_t            *px,
+                const char *const   bound[BINDINGS]);
 
 #endif

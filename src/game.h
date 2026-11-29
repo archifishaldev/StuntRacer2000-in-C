@@ -1,3 +1,5 @@
+/* game.h -- the single-player season */
+
 /* The single-player season: the driver's record, the race settings the
  * front end pokes before a race, the results and the garage (runimage
  * PROCN, PROCq, PROC_a, PROC`a, PROCA, FN`, FNs, PROCGa, PROCSa and PROCwa).
@@ -8,53 +10,55 @@
 
 #include <stdint.h>
 
-enum { GAME_PRACTICE, GAME_QUALIFY, GAME_RACE, GAME_KILLER = 7 };	/* [&6FC8C] */
+enum { GAME_PRACTICE, GAME_QUALIFY, GAME_RACE, GAME_KILLER = 7 }; /* [&6FC8C] */
 
 /* A driver, with the a%(player, n) index of each field. */
-struct driver {
-	char name[16];		/* b$(0, player), up to 15 characters */
-	int32_t money;		/* 7, credits */
-	int32_t grip;		/* 8, 40-200 */
-	int32_t engine;		/* 9, 60-300 */
-	int32_t nitro;		/* 10, 0-100 */
-	int32_t turbo;		/* 11, 0 or 1: one turbo boost */
-	int32_t scanner;	/* 4, 0 or 1: the radar */
-	int32_t sabotage;	/* 5, 0 or 1 */
-	int32_t gear[4];	/* 19-22, the change speeds of gears 2 to 5 */
-	int32_t series;		/* d%, the series the next five fields are for: 1 or 2 */
-	int32_t league;		/* 30 + series, 1-5 (5 is the final) */
-	int32_t track;		/* 40 + series, 1-4 */
-	int32_t grid;		/* 50 + series, the grid place 0-5 once qualified */
-	int32_t qualified;	/* 60 + series */
-	int32_t best;		/* 70 + series, the qualifying lap in 1/10 s */
-	int32_t practices;	/* 14 */
-	int32_t qualifies;	/* 15 */
-	int32_t races;		/* 16 */
-	int32_t poles;		/* 26 */
-	int32_t places[3];	/* 27-29, firsts, seconds and thirds */
-	int32_t other[5];	/* league, track, grid, qualified and best in the other series */
-	int32_t time;		/* 12, driving time in 1/10 s */
-	int32_t crashes;	/* 13 */
-	int32_t distance;	/* 17, in 1/100 mile */
-	int32_t speed;		/* 18, the highest average speed in 1/100 mph */
-	int32_t killers;	/* 0, Killer games played */
-	int32_t killer_wins;	/* 3 */
+struct driver
+{
+  char name[16];    /* b$(0, player), up to 15 characters */
+  int32_t money;    /* 7, credits */
+  int32_t grip;   /* 8, 40-200 */
+  int32_t engine;   /* 9, 60-300 */
+  int32_t nitro;    /* 10, 0-100 */
+  int32_t turbo;    /* 11, 0 or 1: one turbo boost */
+  int32_t scanner;  /* 4, 0 or 1: the radar */
+  int32_t sabotage; /* 5, 0 or 1 */
+  int32_t gear[4];  /* 19-22, the change speeds of gears 2 to 5 */
+  int32_t series;   /* d%, the series the next five fields are for: 1 or 2 */
+  int32_t league;   /* 30 + series, 1-5 (5 is the final) */
+  int32_t track;    /* 40 + series, 1-4 */
+  int32_t grid;   /* 50 + series, the grid place 0-5 once qualified */
+  int32_t qualified;  /* 60 + series */
+  int32_t best;   /* 70 + series, the qualifying lap in 1/10 s */
+  int32_t practices;  /* 14 */
+  int32_t qualifies;  /* 15 */
+  int32_t races;    /* 16 */
+  int32_t poles;    /* 26 */
+  int32_t places[3];  /* 27-29, firsts, seconds and thirds */
+  int32_t other[5]; /* league, track, grid, qualified and best in the other series */
+  int32_t time;   /* 12, driving time in 1/10 s */
+  int32_t crashes;  /* 13 */
+  int32_t distance; /* 17, in 1/100 mile */
+  int32_t speed;    /* 18, the highest average speed in 1/100 mph */
+  int32_t killers;  /* 0, Killer games played */
+  int32_t killer_wins;  /* 3 */
 };
 
 /* Make d's season fields those of series s (1 or 2). */
 void game_series(struct driver *d, int32_t s);
 
 /* A results table, fastest first. */
-struct result {
-	int n;			/* entries */
-	char name[7][16];
-	int32_t time[7];	/* 1/10 s; 35998 and up: no time */
-	int place;		/* the driver's place 0..n-1, or 7 for no place */
-	int32_t award;		/* credits won */
-	int advance;		/* the driver moved to the next track */
-	int suspended;		/* more than three cars wrecked */
-	int incomplete;		/* no lap finished: nothing counts */
-	int crashed;		/* the driver's car was wrecked (PROCT's j%()) */
+struct result
+{
+  int n;      /* entries */
+  char name[7][16];
+  int32_t time[7];  /* 1/10 s; 35998 and up: no time */
+  int place;    /* the driver's place 0..n-1, or 7 for no place */
+  int32_t award;    /* credits won */
+  int advance;    /* the driver moved to the next track */
+  int suspended;    /* more than three cars wrecked */
+  int incomplete;   /* no lap finished: nothing counts */
+  int crashed;    /* the driver's car was wrecked (PROCT's j%()) */
 };
 
 /* After a session: set up its instant replay (PROCQ(FALSE)); call
@@ -101,8 +105,16 @@ const char *game_ai_name(int league, int track, int slot);
  * and turbo, the place and the track, at most 1000); FNfa, the rating's
  * word (line 14390).
  */
-const char *game_entrant(const struct driver *d, int league, int track, int slot, int player);
-int game_rating(const struct driver *d, int league, int track, int slot, int player);
+const char *game_entrant(const struct driver *d,
+                         int                  league,
+                         int                  track,
+                         int                  slot,
+                         int                  player);
+int game_rating(const struct driver *d,
+                int                  league,
+                int                  track,
+                int                  slot,
+                int                  player);
 const char *game_rating_name(int rating);
 
 /* FNe 1-4 and 8-11 (line 13560): slot's engine, grip, nitro, turbo (0 or 1)
@@ -110,7 +122,10 @@ const char *game_rating_name(int rating);
  * from PROCq's car tables.
  */
 enum { STATS = 8 };
-void game_stats(const struct driver *d, int slot, int player, int32_t out[STATS]);
+void game_stats(const struct driver *d,
+                int                  slot,
+                int                  player,
+                int32_t              out[STATS]);
 
 /* Why the driver may not start a session of `kind`, or NULL. */
 const char *game_refuse(const struct driver *d, int kind);
@@ -119,12 +134,20 @@ const char *game_refuse(const struct driver *d, int kind);
  * loaded track (PROCq for one player, PROC`a, PROC_a and PROCA). `others` is
  * the practice choice of computer cars. Returns the player's grid slot.
  */
-int game_setup(const struct driver *d, int kind, int league, int track, int others);
+int game_setup(const struct driver *d,
+               int                  kind,
+               int                  league,
+               int                  track,
+               int                  others);
 
 /* After the race: update the driver from the session that ran in memory
  * (FNM, PROCQa, PROCS, PROCSa, FNs and PROCGa) and fill in r.
  */
-void game_finish(struct driver *d, int kind, int league, int track, struct result *r);
+void game_finish(struct driver *d,
+                 int            kind,
+                 int            league,
+                 int            track,
+                 struct result *r);
 
 /* A two-player session in split screen after load_race: a practice with d1
  * in slot 4 (top) and d2 in slot 5 (bottom), or Killer (PROCEa, league 9)
@@ -132,8 +155,13 @@ void game_finish(struct driver *d, int kind, int league, int track, struct resul
  * or for Killer the lives left, the winner the one with more, and add to
  * both drivers' statistics (PROCS, line 3580).
  */
-void game_setup2(const struct driver *d1, const struct driver *d2, int kind, int league, int track,
-		 int others, int32_t lives);
+void game_setup2(const struct driver *d1,
+                 const struct driver *d2,
+                 int                  kind,
+                 int                  league,
+                 int                  track,
+                 int                  others,
+                 int32_t              lives);
 void game_finish2(struct driver *d1, struct driver *d2, struct result *r);
 
 /* d's season in series s (1 or 2): its league, track, grid, qualified and
@@ -169,15 +197,19 @@ void game_gear_test(int32_t n[GEAR_WORDS], int32_t curve[GEAR_STEPS]);
  * and third (h, mid range) and the second and fourth (i, top range), each
  * 1000 if never reached, and FNN's flat spots in the curve.
  */
-struct gear_run {
-	double top;
-	int32_t accel;
-	int32_t top_time;
-	int32_t mid;
-	int32_t high;
-	int flats;
+struct gear_run
+{
+  double top;
+  int32_t accel;
+  int32_t top_time;
+  int32_t mid;
+  int32_t high;
+  int flats;
 };
-void game_gear_run(const int32_t gear[4], int32_t engine, int full, struct gear_run *r);
+void game_gear_run(const int32_t    gear[4],
+                   int32_t          engine,
+                   int              full,
+                   struct gear_run *r);
 
 /* PROCVa: for 50cr, search for gears with a higher top speed (mode 1),
  * acceleration (2), mid range (3) or top range power (4), with full nitro

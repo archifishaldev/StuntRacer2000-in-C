@@ -1,3 +1,5 @@
+/* intro.h -- the intro (Intro.Intro) */
+
 /* The intro (Intro.Intro): television static over two MODE 8 screen banks
  * that breaks up into the promotional picture, with the Fuzz voice.
  */
@@ -6,17 +8,18 @@
 
 #include <stdint.h>
 
-#define INTRO_W 640		/* MODE 8: 640 by 256, 2 bits a pixel */
+#define INTRO_W 640   /* MODE 8: 640 by 256, 2 bits a pixel */
 #define INTRO_H 256
 #define INTRO_BANK 40960
 
-struct intro {
-	uint8_t mem[2 * INTRO_BANK];	/* bank 1 the picture, bank 2 the static */
-	uint32_t r1, r2;		/* fuzzy%'s generator */
-	uint32_t merge;			/* !merge%: 0 static, else bits 2 and 3 */
-	uint32_t start;			/* the display start (OS_Word 22) */
-	int phase;
-	int time;			/* TIME in centiseconds */
+struct intro
+{
+  uint8_t mem[2 * INTRO_BANK];  /* bank 1 the picture, bank 2 the static */
+  uint32_t r1, r2;    /* fuzzy%'s generator */
+  uint32_t merge;     /* !merge%: 0 static, else bits 2 and 3 */
+  uint32_t start;     /* the display start (OS_Word 22) */
+  int phase;
+  int time;     /* TIME in centiseconds */
 };
 
 /* PROCsetup: load Intro/PromoPic from the game directory into bank 1 and

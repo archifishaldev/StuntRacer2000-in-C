@@ -1,3 +1,5 @@
+/* sound.h -- SoundChannels SWIs and voice generators */
+
 /* Sound: the RISC OS 3.10 SoundChannels SWIs the game calls and the voice
  * generator modules in Code/Sounds, mixed to stereo 16-bit samples.
  */
@@ -6,7 +8,7 @@
 
 #include <stdint.h>
 
-#define SND_RATE 20833	/* samples a second per channel (48 us, the game's Sound_Configure) */
+#define SND_RATE 20833  /* samples a second per channel (48 us, the game's Sound_Configure) */
 
 /* Load the voice modules from the game directory `dir` and set up the
  * channels as the BASIC front end does for one player. Returns 0, or -1 if a

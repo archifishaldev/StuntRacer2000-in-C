@@ -1,4 +1,5 @@
-/* A small ARM interpreter for the compiled dashboard sprites (see armlet.c). */
+/* armlet.h -- ARM interpreter for the compiled dashboard sprites */
+
 #ifndef SR_ARMLET_H
 #define SR_ARMLET_H
 

@@ -1,4 +1,5 @@
-/* Race frame loop (Control). */
+/* race.h -- race frame loop (Control) */
+
 #ifndef SR_RACE_H
 #define SR_RACE_H
 

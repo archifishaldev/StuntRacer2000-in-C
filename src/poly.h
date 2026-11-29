@@ -1,3 +1,5 @@
+/* poly.h -- 2D drawing into the 4 bpp screen (Poly_Code) */
+
 /* Poly_Code: 2D drawing into the 4 bpp screen (mode 9, 160 bytes a row).
  *
  * Coordinates are relative to the centre of the view window. A colour is one
@@ -22,6 +24,10 @@ void poly_draw(uint32_t pts, int32_t colour, int32_t n);
 void poly_plot(int32_t x, int32_t y, int32_t colour);
 
 /* &C4C4: filled ellipse at x, y, half-height ry, half-width rx. */
-void poly_ellipse(int32_t x, int32_t y, int32_t ry, int32_t rx, int32_t colour);
+void poly_ellipse(int32_t x,
+                  int32_t y,
+                  int32_t ry,
+                  int32_t rx,
+                  int32_t colour);
 
 #endif
