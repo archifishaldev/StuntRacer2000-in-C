@@ -28,7 +28,7 @@ static const char *const two_row[] = {
 static const char *const garage_row[GARAGE_ITEMS] = {
 	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
 };
-static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Back" };
+static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Track series", "Back" };
 static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
 static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
 
@@ -49,7 +49,7 @@ static int rows(const struct front *f, int screen)
 	case KEYS:
 		return BINDINGS + 1;
 	case OPTIONS:
-		return 5;
+		return 6;
 	default:
 		return 1;
 	}
@@ -72,7 +72,14 @@ void front_init(struct front *f, int have_driver)
 	f->drive_music = 0;
 	f->tune = 1;
 	f->pictures = 1;
+	f->series = 1;
 	go(f, have_driver ? MAIN : NAME);
+}
+
+void front_series(struct front *f)
+{
+	game_series(&f->d, f->series);
+	game_series(&f->other, f->series);
 }
 
 void front_swap(struct front *f)
@@ -141,6 +148,7 @@ static int name_key(struct front *f, int key)
 		go(f, MAIN);
 	else if (key == KEY_OK && n > 0) {
 		game_new(&f->d, f->name);
+		game_series(&f->d, f->series);
 		f->have = 1;
 		go(f, MAIN);
 		return FRONT_SAVE;
@@ -248,7 +256,11 @@ int front_key(struct front *f, int key)
 			f->drive_music = !f->drive_music;
 		else if (f->row == 2)
 			f->tune = (f->tune + dir + 3) % 3;
-		else {
+		else if (f->row == 4) {
+			f->series = 3 - f->series;
+			front_series(f);
+			return FRONT_OPTION;
+		} else {
 			f->pictures = !f->pictures;
 			return FRONT_OPTION;
 		}
@@ -345,7 +357,7 @@ static void status(uint8_t *px, const struct driver *d)
 	else if (d->league == 5)
 		snprintf(line, sizeof line, "The Final");
 	else
-		snprintf(line, sizeof line, "League %ld  Track %ld", (long)d->league, (long)d->track);
+		snprintf(line, sizeof line, "League %ld  Track %ld  Series %ld", (long)d->league, (long)d->track, (long)d->series);
 	centre(px, 44, GREEN, line);
 	if (d->qualified)
 		snprintf(line, sizeof line, "Qualified: grid %ld", (long)d->grid + 1);
@@ -464,8 +476,10 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		row(px, f, BINDINGS, y, "Back");
 		break;
 	case OPTIONS:
-		for (i = 0, y = 80; i < 5; i++, y += 14)
+		for (i = 0, y = 80; i < 6; i++, y += 14)
 			row(px, f, i, y, option_row[i]);
+		snprintf(line, sizeof line, "%d", (int)f->series);
+		put(px, 176, 136, GREEN, line);
 		put(px, 176, 122, GREEN, f->pictures ? "On" : "Off");
 		put(px, 176, 80, GREEN, f->menu_music ? "On" : "Off");
 		put(px, 176, 94, GREEN, f->drive_music ? "On" : "Off");

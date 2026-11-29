@@ -333,6 +333,8 @@ mouse. Its common tail (`&7557C`) adds bit `&40` once the player's laps are done
 
 As in the original, whose main menu has New, Load, Save, Garage and Series table items for drivers 1 and 2, there are two drivers, each with its own season. The main menu's Driver row picks which one plays a one-player session and is shown by the other screens; a two-player session pairs the chosen driver (player 1) with the other (player 2). Driver 1 is kept in `driver.txt`, driver 2 in `driver2.txt`.
 
+The Options screen's Track series (`d%`, runimage line 15430) picks Tracks-S1 or Tracks-S2. Each driver has a season in each series (`a%(player, 30 + series)` to `70 + series`: league, track, grid place, qualified and best lap); the port keeps the chosen series' in the driver's fields and the other's beside them, and swaps them when the series changes. The series goes into a video's header (`!ed%`, `&7BD10`), and loading a video loads its series' track, so the original's own Recorder videos, among them the series 2 `First`, play to their recorded length.
+
 ## Instant Replay
 
 After any session the front end offers its replay (PROCQ(FALSE), `game_replay`). PROCq runs with `_%` = −1, which keeps the players, and state 3. It clears the scanners and sets `!Ck%` (`[&75040]`) = 0, so no input player drives. Every car that took part (the `dh%` bytes at `&7BCCC`) follows its recording, so the players' cars replay the bits they recorded.

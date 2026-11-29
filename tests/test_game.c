@@ -124,6 +124,17 @@ int main(void)
 	assert(memcmp(&d, &e, sizeof d) == 0);
 	remove(path);
 
+	/* each series keeps its own season; the file holds both */
+	d.league = 3;
+	game_series(&d, 2);
+	assert(d.series == 2 && d.league == 1 && d.track == 1);
+	d.league = 2;
+	assert(game_save(&d, path) == 0 && game_load(&e, path) == 0);
+	assert(e.series == 1 && e.league == 3);
+	game_series(&e, 2);
+	assert(memcmp(&d, &e, sizeof d) == 0);
+	remove(path);
+
 	game_time(t, 754);
 	assert(strcmp(t, "01:15.4") == 0);
 	game_time(t, 35998);

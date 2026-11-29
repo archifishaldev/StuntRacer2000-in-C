@@ -1,7 +1,7 @@
 /* The single-player season: the driver's record, the race settings the
  * front end pokes before a race, the results and the garage (runimage
  * PROCN, PROCq, PROC_a, PROC`a, PROCA, FN`, FNs, PROCGa, PROCSa and PROCwa).
- * One player and series 1 only.
+ * One player.
  */
 #ifndef SR_GAME_H
 #define SR_GAME_H
@@ -21,6 +21,7 @@ struct driver {
 	int32_t scanner;	/* 4, 0 or 1: the radar */
 	int32_t sabotage;	/* 5, 0 or 1 */
 	int32_t gear[4];	/* 19-22, the change speeds of gears 2 to 5 */
+	int32_t series;		/* d%, the series the next five fields are for: 1 or 2 */
 	int32_t league;		/* 30 + series, 1-5 (5 is the final) */
 	int32_t track;		/* 40 + series, 1-4 */
 	int32_t grid;		/* 50 + series, the grid place 0-5 once qualified */
@@ -31,7 +32,11 @@ struct driver {
 	int32_t races;		/* 16 */
 	int32_t poles;		/* 26 */
 	int32_t places[3];	/* 27-29, firsts, seconds and thirds */
+	int32_t other[5];	/* league, track, grid, qualified and best in the other series */
 };
+
+/* Make d's season fields those of series s (1 or 2). */
+void game_series(struct driver *d, int32_t s);
 
 /* A results table, fastest first. */
 struct result {

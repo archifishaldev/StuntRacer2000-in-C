@@ -1,7 +1,7 @@
 /* SDL2 platform: window, palette, keys, sound and the 10 Hz frame clock.
  *
  * Usage: sr2000 GAMEDIR [LEAGUE TRACK]
- * GAMEDIR holds the original game's Code and Tracks-S1 directories. Without
+ * GAMEDIR holds the original game's Code and Tracks-S1 (and Tracks-S2) directories. Without
  * LEAGUE TRACK it starts at the front end, the driver and the controls kept
  * in the SDL preference directory; with them, a practice on that track of
  * series 1 and nothing else.
@@ -150,14 +150,14 @@ static void save_options(const char *path, const struct front *f)
 	o = fopen(path, "w");
 	if (o == NULL)
 		return;
-	fprintf(o, "%d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures);
+	fprintf(o, "%d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series);
 	fclose(o);
 }
 
 static void load_options(const char *path, struct front *f)
 {
 	FILE *o;
-	int v[4];
+	int v[5];
 
 	o = fopen(path, "r");
 	if (o == NULL)
@@ -167,6 +167,8 @@ static void load_options(const char *path, struct front *f)
 		f->drive_music = v[1] != 0;
 		f->tune = v[2];
 		f->pictures = v[3] != 0;
+		if (fscanf(o, "%d", &v[4]) == 1 && (v[4] == 1 || v[4] == 2))
+			f->series = v[4];
 	}
 	fclose(o);
 }
@@ -496,7 +498,7 @@ static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f)
 
 	league = f->killer ? 9 : f->d.league;
 	track = f->killer ? 6 + f->killer : f->d.track;
-	if (load_race(dir, 1, league, track) != 0)
+	if (load_race(dir, f->d.series, league, track) != 0)
 		return 0;
 	if (f->two)
 		game_setup2(&f->d, &f->other, f->kind, league, track, f->others, f->lives);
@@ -569,6 +571,7 @@ int main(int argc, char **argv)
 	if (game_load(&f.other, driver2_path) != 0)
 		game_new(&f.other, "Player 2");
 	load_options(options_path, &f);
+	front_series(&f);
 	win = SDL_CreateWindow("Stunt Racer 2000", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W * SCALE,
 			       H * SCALE, SDL_WINDOW_RESIZABLE);
 	ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC);
@@ -660,7 +663,7 @@ int main(int argc, char **argv)
 					f.note = "Cannot load the video";
 					act = FRONT_MENU;
 				}
-				else if (act == FRONT_DEMO && load_race(argv[1], 1, f.d.league, f.d.track) == 0)
+				else if (act == FRONT_DEMO && load_race(argv[1], f.d.series, f.d.league, f.d.track) == 0)
 					game_demo();
 				else if (act == FRONT_DEMO)
 					act = FRONT_MENU;

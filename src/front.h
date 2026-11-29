@@ -46,6 +46,7 @@ struct front {
 	int drive_music;	/* W%: music while driving, the car sounds on 5-8 */
 	int tune;		/* ib%: the menus' tune, 0-2 */
 	int pictures;		/* _f%: pictures behind the results (default on) */
+	int32_t series;		/* d%: the track series, 1 or 2 (Tracks-S1, Tracks-S2) */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */
@@ -59,6 +60,9 @@ void front_init(struct front *f, int have_driver);
  * FRONT_LOAD_VIDEO ask to save or load the video named f->file.
  */
 int front_key(struct front *f, int key);
+
+/* Make both drivers' season fields those of f->series. */
+void front_series(struct front *f);
 
 /* Choose the other driver (the original's menu items for drivers 1 and 2). */
 void front_swap(struct front *f);

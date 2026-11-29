@@ -46,8 +46,32 @@ void game_new(struct driver *d, const char *name)
 	d->gear[1] = 75;
 	d->gear[2] = 105;
 	d->gear[3] = 130;
+	d->series = 1;
 	d->league = 1;
 	d->track = 1;
+	d->other[0] = 1;
+	d->other[1] = 1;
+}
+
+void game_series(struct driver *d, int32_t s)
+{
+	int32_t *f[5];
+	int32_t t;
+	int i;
+
+	if (d->series == s)
+		return;
+	f[0] = &d->league;
+	f[1] = &d->track;
+	f[2] = &d->grid;
+	f[3] = &d->qualified;
+	f[4] = &d->best;
+	for (i = 0; i < 5; i++) {
+		t = *f[i];
+		*f[i] = d->other[i];
+		d->other[i] = t;
+	}
+	d->series = s;
 }
 
 const char *game_ai_name(int league, int track, int slot)
@@ -113,7 +137,7 @@ int game_setup(const struct driver *d, int kind, int league, int track, int othe
 	put_name(0x7BDF4, d->name);		/* $qd% */
 	wr32(0x7BD08, track);			/* !gd% */
 	wr32(0x7BD0C, league);			/* !fd% */
-	wr32(0x7BD10, 1);			/* !ed%, the series */
+	wr32(0x7BD10, d->series);		/* !ed%, the series */
 	wr32(0x7BDE8, 1);			/* !hd% */
 	wr32(0x7BDEC, 1);			/* !id% */
 	wr32(0x715D4, kind);			/* !Ik% */
@@ -560,13 +584,20 @@ void game_gear(struct driver *d, int g, int dir)
 	F(money) F(grip) F(engine) F(nitro) F(turbo) F(scanner) F(sabotage)      \
 	F(gear[0]) F(gear[1]) F(gear[2]) F(gear[3]) F(league) F(track) F(grid)    \
 	F(qualified) F(best) F(practices) F(qualifies) F(races) F(poles)          \
-	F(places[0]) F(places[1]) F(places[2])
+	F(places[0]) F(places[1]) F(places[2]) F(other[0]) F(other[1])          \
+	F(other[2]) F(other[3]) F(other[4])
 
-int game_save(const struct driver *d, const char *path)
+/* The file holds series 1 in league... and series 2 in other[]. */
+int game_save(const struct driver *driver, const char *path)
 {
+	struct driver one;
+	const struct driver *d;
 	FILE *f;
 	int ok;
 
+	one = *driver;
+	game_series(&one, 1);
+	d = &one;
 	f = fopen(path, "w");
 	if (f == NULL)
 		return -1;
