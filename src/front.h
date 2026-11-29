@@ -54,6 +54,8 @@ struct front {
 	int tune;		/* ib%: the menus' tune, 0-2 */
 	int pictures;		/* _f%: pictures behind the results (default on) */
 	int32_t series;		/* d%: the track series, 1 or 2 (Tracks-S1, Tracks-S2) */
+	int detail;		/* na%: graphics detail, 0 V.High to 3 Low */
+	int car_detail;		/* oa%: the cars' models, 1 High or 0 Amiga */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */

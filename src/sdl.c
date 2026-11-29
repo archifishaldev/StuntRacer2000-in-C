@@ -154,14 +154,15 @@ static void save_options(const char *path, const struct front *f)
 	o = fopen(path, "w");
 	if (o == NULL)
 		return;
-	fprintf(o, "%d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series);
+	fprintf(o, "%d %d %d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series, f->detail,
+		f->car_detail);
 	fclose(o);
 }
 
 static void load_options(const char *path, struct front *f)
 {
 	FILE *o;
-	int v[5];
+	int v[7];
 
 	o = fopen(path, "r");
 	if (o == NULL)
@@ -173,6 +174,10 @@ static void load_options(const char *path, struct front *f)
 		f->pictures = v[3] != 0;
 		if (fscanf(o, "%d", &v[4]) == 1 && (v[4] == 1 || v[4] == 2))
 			f->series = v[4];
+		if (fscanf(o, "%d %d", &v[5], &v[6]) == 2 && v[5] >= 0 && v[5] <= 3) {
+			f->detail = v[5];
+			f->car_detail = v[6] != 0;
+		}
 	}
 	fclose(o);
 }
@@ -421,8 +426,20 @@ static int intro(SDL_Renderer *ren, SDL_Texture *tex, SDL_AudioDeviceID dev, con
 	return quit;
 }
 
-/* The car sounds, then race_start. */
 static char pref_dir[1024];
+
+/* PROCL's !Ba% (&230DC): the scene's detail, 31 V.High, 30 High, 2 Medium
+ * or 1 Low (a model's radius less radius >> it; at 31 the models' distance
+ * is halved), and PROCq's !rk% (&6E9F4): 10 more on the cars' models for
+ * the Amiga ones. The track's load leaves the words as the files have them.
+ */
+static void detail(int na, int oa)
+{
+	static const int32_t level[4] = { 31, 30, 2, 1 };
+
+	wr32(0x230DC, level[na]);
+	wr32(0x6E9F4, (1 - oa) * 10);
+}
 
 /* A file's date as OS_ConvertStandardDateAndTime gives it. */
 static void video_date(char *out, size_t n, const char *path)
@@ -539,6 +556,7 @@ static int attract_step(void)
 	return attract_frames <= 2000;
 }
 
+/* The car sounds, then race_start. */
 static int start(SDL_AudioDeviceID dev, const struct front *f)
 {
 	int32_t base;
@@ -558,6 +576,7 @@ static int start(SDL_AudioDeviceID dev, const struct front *f)
 	snd_stereo(base + 3, 90);
 	snd_stereo(base + 1, -90);
 	/* 2: a loaded video (state 4), its panel to show before race_resume (ud%) */
+	detail(f->detail, f->car_detail);
 	ok = race_start() ? 1 : rd32(0x6FC8C) == 4 ? 2 : 0;
 	SDL_UnlockAudioDevice(dev);
 	return ok;
@@ -692,7 +711,10 @@ int main(int argc, char **argv)
 	if (argc == 4) {
 		league = atoi(argv[2]);
 		track = atoi(argv[3]);
-		if (load_race(argv[1], 1, league, track) != 0 || !race_start())
+		if (load_race(argv[1], 1, league, track) != 0)
+			return 1;
+		detail(0, 1);
+		if (!race_start())
 			return 1;
 		racing = 1;
 	}

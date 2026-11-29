@@ -31,7 +31,9 @@ static const char *const two_row[] = {
 static const char *const garage_row[GARAGE_ITEMS] = {
 	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
 };
-static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Track series", "Load driver", "Save driver", "Back" };
+static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Track series", "Detail", "Car detail", "Load driver",
+						    "Save driver", "Back" };
+static const char *const detail_name[] = { "V.High", "High", "Medium", "Low" };
 static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
 static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
 
@@ -52,7 +54,7 @@ static int rows(const struct front *f, int screen)
 	case KEYS:
 		return BINDINGS + 1;
 	case OPTIONS:
-		return 8;
+		return 10;
 	default:
 		return 1;
 	}
@@ -78,6 +80,8 @@ void front_init(struct front *f, int have_driver)
 	f->tune = 1;
 	f->pictures = 1;
 	f->series = 1;
+	f->detail = 0;
+	f->car_detail = 1;
 	go(f, have_driver ? MAIN : NAME);
 }
 
@@ -311,10 +315,18 @@ int front_key(struct front *f, int key)
 		f->bind = f->row;
 		return FRONT_BIND;
 	case OPTIONS:
-		if (dir == 0 || (f->row >= 5 && key != KEY_OK))
+		if (dir == 0 || (f->row >= 7 && key != KEY_OK))
 			return FRONT_MENU;
-		if (f->row >= 5)
-			return file_screen(f, f->row == 6, 1);
+		if (f->row >= 7)
+			return file_screen(f, f->row == 8, 1);
+		if (f->row == 5) {	/* line 15640: na% -= p%, PROCL wraps 0-3 */
+			f->detail = (f->detail - dir + 4) % 4;
+			return FRONT_OPTION;
+		}
+		if (f->row == 6) {	/* line 15660: oa% = 1 - oa% */
+			f->car_detail = !f->car_detail;
+			return FRONT_OPTION;
+		}
 		if (f->row == 0)
 			f->menu_music = !f->menu_music;
 		else if (f->row == 1)
@@ -852,8 +864,10 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		row(px, f, BINDINGS, y, "Back");
 		break;
 	case OPTIONS:
-		for (i = 0, y = 80; i < 8; i++, y += 14)
+		for (i = 0, y = 80; i < 10; i++, y += 14)
 			row(px, f, i, y, option_row[i]);
+		put(px, 176, 150, GREEN, detail_name[f->detail]);
+		put(px, 176, 164, GREEN, f->car_detail ? "High" : "Amiga");
 		snprintf(line, sizeof line, "%d", (int)f->series);
 		put(px, 176, 136, GREEN, line);
 		put(px, 176, 122, GREEN, f->pictures ? "On" : "Off");
