@@ -56,6 +56,28 @@ static void world_restart(void)
 	model_sort_reset();
 }
 
+/* pn% (&6EEC8): FNk's entrant browser, one frame from the camera car (the
+ * seventh, Qf%!24): the six cars are placed without moving, then the camera,
+ * then the scene with no dashboard. The bank flip and its wait (C% = 1,
+ * &6EF90) are the platform's.
+ */
+void race_view(uint32_t cam)
+{
+	int32_t slot;
+
+	wr32(cam + 0x18, 2);
+	wr32(0x5ACA4, 1);
+	world_restart();
+	wr32(C_COLLIDED, 0);
+	for (slot = 0; slot < 6; slot++)
+		car_update(car_at(slot), 1, 0);
+	wr32(0x5ACA8, 1);
+	car_update(cam, 0, 0);
+	wr32(0x5ACA8, 0);
+	/* ponytail: r2-r5 are left over from the car code; with +&18 = 2 only the radar flag counts */
+	view_draw(cam, 0, 0, 0, 0, 0);
+}
+
 void race_frame(void)
 {
 	int32_t slot;

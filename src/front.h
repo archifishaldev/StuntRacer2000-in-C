@@ -99,6 +99,11 @@ int front_picture(const struct front *f);
  */
 void front_video(uint8_t *px, const char *date);
 
+/* FNk (line 13350): the entrant browser's text over its view of grid slot
+ * `slot`: the entrant's name, position and rating with its word.
+ */
+void front_browse(uint8_t *px, const char *name, int slot, int rating, const char *word);
+
 /* PROCnb's attract mode: Messages entry 0 (the title) scrolled `up` pixel
  * rows (one each 1/50 s) over the picture, as Zb% (&717D8) draws it with
  * the other bank for background (D% = 40960); the top 8 rows stay clear.

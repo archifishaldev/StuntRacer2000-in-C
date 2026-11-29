@@ -96,6 +96,15 @@ extern uint8_t game_names[];
 /* FNR: the name of computer driver slot (0-5) on a track. */
 const char *game_ai_name(int league, int track, int slot);
 
+/* FNk's entrant browser after game_setup for a race, the player in grid
+ * slot `player`: FNe(6), slot's name; FNS, its rating (engine, grip, nitro
+ * and turbo, the place and the track, at most 1000); FNfa, the rating's
+ * word (line 14390).
+ */
+const char *game_entrant(const struct driver *d, int league, int track, int slot, int player);
+int game_rating(const struct driver *d, int league, int track, int slot, int player);
+const char *game_rating_name(int rating);
+
 /* Why the driver may not start a session of `kind`, or NULL. */
 const char *game_refuse(const struct driver *d, int kind);
 

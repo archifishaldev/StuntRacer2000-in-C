@@ -44,6 +44,7 @@ class C:
         scr = data[SCREEN:SCREEN + SCREEN_SIZE].ljust(SCREEN_SIZE, b"\0")
         ctypes.memmove(self.screen, scr, SCREEN_SIZE)
         ctypes.memset((ctypes.c_uint8 * 256).in_dll(self.lib, "key_state"), 0, 256)  # no keys left from a test
+        ctypes.c_int32.in_dll(self.lib, "snd_nlog").value = 0  # nor sound calls
 
     def fn(self, name, nargs):
         f = getattr(self.lib, name)
@@ -459,6 +460,48 @@ def test_start(game):
     return test_loop(arm, 30, None, c)
 
 
+def test_browse(game):
+    """FNk's entrant browser: race start with !Qk% (&6FC5C) = 1, which stops
+    after the grid, then pn% (&6EEC8) from the camera car at random angles,
+    distances and cars (w%!56, !60, !100, !104 and !240)."""
+    c = C(b"")
+    c.lib.load_race.argtypes = [ctypes.c_char_p] + [ctypes.c_int] * 3
+    if c.lib.load_race(game.encode(), 1, 1, 1) != 0:
+        return False
+    arm = Machine(bytes(c.mem))
+    view = c.fn("race_view", 1)
+    poke(arm, c, 0x230DC, 31)          # PROCL's !Ba%: V.High
+    poke(arm, c, 0x5ACBC, arm.word(arm.word(0x703EC)))  # the screen, as an earlier race leaves it
+    poke(arm, c, 0x6FC5C, 1)
+    c.fn("race_start", 0)()
+    arm.uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
+    arm.call(0x6FCD0)
+    poke(arm, c, 0x6FC5C, 0)
+    if not diff_mem(arm, c, "browse start"):
+        return False
+    rnd = random.Random(17)
+    cam = arm.word(0x6ECF0 + 24)
+    keep_r10(arm)
+    for i in range(40):
+        # FNk's flight goes in a line from one car to another (line 13290)
+        car, to = (arm.word(0x6ECF0 + 4 * rnd.randrange(6)) for k in range(2))
+        f = rnd.random()
+        poke(arm, c, cam + 0x38, rnd.randrange(1440) * 4)    # a word table's offset
+        poke(arm, c, cam + 0x3C, rnd.choice([120, 200, 200 + rnd.randrange(17) * 16]))
+        for o in (0x64, 0x68):
+            poke(arm, c, cam + o, int(s32(arm.word(car + o)) * (1 - f) + s32(arm.word(to + o)) * f))
+        poke(arm, c, cam + 0xF0, rnd.choice([3, 3 + 16 * rnd.randrange(17)]))
+        arm.call(0x6EEC8, cam, 0, 0)
+        view(cam)
+        # pn%'s saved registers, and r2-r4 the car code leaves for &5B120
+        # (the dash, the radar flag, r4), unused with +&18 = 2
+        for a in (0x6EE30, 0x6EE34, 0x6EE38, 0x5AD80, 0x5B11C, 0x5BA40):
+            c.mem[a:a + 4] = arm.uc.mem_read(a, 4)
+        if not diff_mem(arm, c, "browse %d" % i):
+            return False
+    return True
+
+
 TRACKS = "11 12 13 14 21 22 23 24 31 32 33 34 41 42 43 44 51".split()
 
 
@@ -747,12 +790,12 @@ def test_gears(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music, "fuzz": test_fuzz, "gears": test_gears}
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music, "fuzz": test_fuzz, "gears": test_gears, "browse": test_browse}
 
 
 def main():
     dump = sys.argv[1]
-    names = sys.argv[2:] or [n for n in TESTS if n not in ("start", "tracks", "music", "fuzz")]  # these take the game directory
+    names = sys.argv[2:] or [n for n in TESTS if n not in ("start", "tracks", "music", "fuzz", "browse")]  # these take the game directory
     ok = True
     for name in names:
         res = TESTS[name](dump)

@@ -10,6 +10,9 @@
  */
 void race_frame(void);
 
+/* pn% (&6EEC8): the entrant browser's view from the camera car `cam`. */
+void race_view(uint32_t cam);
+
 /* &6F0EC: run `frames` frames of the race: keys, control bits, track
  * animations, lap times, checkpoints and laps, then race_frame. `play` is 0
  * while paused. The players' control bits come from race_input.

@@ -5,6 +5,7 @@
 #include "game.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 #include "fixmath.h"
 #include "load.h"
@@ -73,6 +74,48 @@ void game_series(struct driver *d, int32_t s)
 		d->other[i] = t;
 	}
 	d->series = s;
+}
+
+const char *game_entrant(const struct driver *d, int league, int track, int slot, int player)
+{
+	return slot == player ? d->name : game_ai_name(league, track, slot);
+}
+
+int game_rating(const struct driver *d, int league, int track, int slot, int player)
+{
+	uint32_t at;
+	int32_t engine;
+	int32_t grip;
+	int32_t nitro;
+	int32_t turbo;
+	double r;
+
+	at = (uint32_t)slot * 4;
+	if (slot == player) {
+		engine = d->engine;
+		grip = d->grip;
+		nitro = d->nitro;
+		turbo = d->turbo;
+	} else {	/* line 13520: the car tables PROCq wrote */
+		engine = (int32_t)(rd32(0x6FB6C + at) / 65536.0 * 100);
+		grip = (int32_t)(rd32(0x6FB54 + at) / 16384.0 * 100);
+		nitro = (int32_t)(100 - rd32(0x6FB9C + at) / 5120.0 * 100);
+		turbo = rd32(0x6FB84 + at) == 64;
+	}
+	r = engine + grip + nitro + turbo * 100;
+	r += (5 - slot) * 20;
+	r += ((league - 1) * 4 + track) * 13.888888;
+	if (r > 1000)
+		r = 1000;
+	return (int)floor(r);
+}
+
+const char *game_rating_name(int rating)
+{
+	static const char *const name[] = { "Terrible", "Poor", "Dicey", "Mediocre", "Average", "Capable", "Good",
+					    "V.Good", "Excellent", "Professional", "Stunt Racer" };
+
+	return rating >= 0 && rating / 100 <= 10 ? name[rating / 100] : "Cheat";
 }
 
 const char *game_ai_name(int league, int track, int slot)

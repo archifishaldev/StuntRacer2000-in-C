@@ -741,6 +741,23 @@ void front_scroll(uint8_t *px, int32_t up)
 	memcpy(px, top, sizeof top);
 }
 
+void front_browse(uint8_t *px, const char *name, int slot, int rating, const char *word)
+{
+	static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th" };
+	char line[48];
+
+	snprintf(line, sizeof line, "Entrant : %s", name);	/* line 13380 */
+	centre(px, 70, YELLOW, line);
+	snprintf(line, sizeof line, "POSITION %s", nth[slot]);
+	centre(px, 150, WHITE, line);
+	snprintf(line, sizeof line, "RATING : %d (%s)", rating, word);
+	centre(px, 162, 4, line);
+	/* PROCb's buttons, as keys */
+	put(px, 8, 220, WHITE, slot > 0 ? "< Previous" : "");
+	put(px, 264, 220, WHITE, slot < 5 ? "Next >" : "");
+	centre(px, 236, WHITE, "Return: Play   Escape: Back");
+}
+
 void front_video(uint8_t *px, const char *date)
 {
 	char line[48];

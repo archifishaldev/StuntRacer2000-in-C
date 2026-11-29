@@ -8,6 +8,7 @@
  * With SR_SHOT=n in the environment it writes frame n to shot.ppm and stops.
  * The front end starts with the intro and Intro/Pic1; a key skips them.
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -582,7 +583,128 @@ static int start(SDL_AudioDeviceID dev, const struct front *f)
 	return ok;
 }
 
-/* Load the track and the session's settings, then start it. */
+/* FNk (line 13140): the entrant browser before a race, from the camera car
+ * (Qf%!24) over the grid. vn%'s flight from one car to another is a path
+ * of 24 frames, one each pass of the main loop.
+ */
+enum { FLIGHT = 24 };
+static struct {
+	int on;
+	int slot;		/* J%: the car looked at */
+	int to;			/* sn%: the car the flight goes to */
+	int step;		/* the flight's frame, or -1 */
+	int player;		/* a%(i%, 25): the player's grid slot */
+	int league;
+	int track;
+	int32_t path[FLIGHT][5];	/* Ac%: w%!56, !100, !104, !60 and !240 */
+} browse;
+
+static uint32_t grid_car(int slot)
+{
+	return (uint32_t)rd32(0x6ECF0 + (uint32_t)slot * 4);
+}
+
+/* Lines 13180-13190: PROCq's grid with !Qk% = 1, so od% stops after placing
+ * the cars, and the camera on the player's car.
+ */
+static void browse_begin(const struct front *f, int league, int track)
+{
+	uint32_t cam;
+	int i;
+
+	cam = grid_car(6);
+	detail(f->detail, 1);	/* !rk% = 0 */
+	wr32(0x6FC5C, 1);
+	race_start();
+	wr32(0x6FC5C, 0);
+	wr32(0x5ACBC, rd32((uint32_t)rd32(0x703EC)));	/* the screen, as a race leaves it */
+	wr32(cam + 0x38, 130 * 16);
+	wr32(cam + 0x3C, 120);
+	for (i = 0; i <= 6; i++)
+		wr32(grid_car(i) + 0xF0, 3);
+	browse.slot = browse.player;
+	wr32(cam + 0x64, rd32(grid_car(browse.slot) + 0x64));
+	wr32(cam + 0x68, rd32(grid_car(browse.slot) + 0x68));
+	browse.league = league;
+	browse.track = track;
+	browse.step = -1;
+	browse.on = 1;
+	race_view(cam);
+}
+
+/* Lines 13290-13330: the path to car `to`, a straight line on the ground
+ * while the camera turns 15 degrees a frame, pulls in and rises then falls.
+ */
+static void browse_fly(int to)
+{
+	uint32_t cam;
+	uint32_t from;
+	uint32_t dest;
+	double dx;
+	double dz;
+	double x;
+	double z;
+	int32_t t;
+	int32_t ea;
+	double m;
+	int n;
+	int32_t *e;
+
+	cam = grid_car(6);
+	from = grid_car(browse.slot);
+	dest = grid_car(to);
+	dz = (rd32(dest + 0x68) - rd32(from + 0x68)) / (double)FLIGHT;
+	dx = (rd32(dest + 0x64) - rd32(from + 0x64)) / (double)FLIGHT;
+	z = rd32(from + 0x68);
+	x = rd32(from + 0x64);
+	t = rd32(cam + 0x38);
+	ea = t;
+	for (n = 1; n <= FLIGHT; n++) {
+		m = fabs((n - FLIGHT / 2) / (double)FLIGHT * 1000);
+		e = browse.path[n - 1];
+		e[3] = ((int32_t)(700 - m) >> 3) << 2;
+		if (n < FLIGHT) {
+			e[0] = t;
+			e[1] = (int32_t)x;
+			e[2] = (int32_t)z;
+			e[4] = (int32_t)(13 - fabs((n - FLIGHT / 2) / (double)FLIGHT * 20));
+		} else {
+			e[0] = ea;
+			e[1] = rd32(dest + 0x64);
+			e[2] = rd32(dest + 0x68);
+			e[4] = 3;
+		}
+		t = (t + 240) % 5760;
+		x += dx;
+		z += dz;
+	}
+	browse.to = to;
+	browse.step = 0;
+}
+
+/* vn% (&6EE54): one frame of the flight. */
+static void browse_frame(void)
+{
+	uint32_t cam;
+	const int32_t *e;
+
+	cam = grid_car(6);
+	e = browse.path[browse.step];
+	wr32(cam + 0x38, e[0]);
+	wr32(cam + 0x64, e[1]);
+	wr32(cam + 0x68, e[2]);
+	wr32(cam + 0x3C, e[3]);
+	wr32(cam + 0xF0, e[4]);
+	race_view(cam);
+	if (++browse.step == FLIGHT) {
+		browse.step = -1;
+		browse.slot = browse.to;
+	}
+}
+
+/* Load the track and the session's settings, then start it. A race goes
+ * to the entrant browser first (3).
+ */
 static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f)
 {
 	int league;
@@ -598,7 +720,13 @@ static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f)
 	if (f->two)
 		game_setup2(&f->d, &f->other, f->kind, league, track, f->others, f->lives);
 	else
-		game_setup(&f->d, f->kind, league, track, f->others);
+		browse.player = game_setup(&f->d, f->kind, league, track, f->others);
+	if (f->kind == GAME_RACE && !f->two) {
+		SDL_LockAudioDevice(dev);
+		browse_begin(f, league, track);
+		SDL_UnlockAudioDevice(dev);
+		return 3;
+	}
 	return start(dev, f);
 }
 
@@ -743,6 +871,29 @@ int main(int argc, char **argv)
 					continue;
 				}
 			}
+			if (browse.on) {
+				k = menu_key(&ev);
+				if (browse.step >= 0)
+					continue;
+				if (k == KEY_LEFT && browse.slot > 0)
+					browse_fly(browse.slot - 1);
+				else if (k == KEY_RIGHT && browse.slot < 5)
+					browse_fly(browse.slot + 1);
+				else if (k == KEY_OK) {	/* Play: PROCq again, then the race */
+					browse.on = 0;
+					game_setup(&f.d, f.kind, browse.league, browse.track, f.others);
+					if (start(dev, &f)) {
+						racing = 1;
+						break;
+					}
+				}
+				if (k == KEY_BACK || (k == KEY_OK && !racing)) {	/* INKEY-113: Escape */
+					browse.on = 0;
+					recorded = 0;
+					play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+				}
+				continue;
+			}
 			if (racing)
 				continue;
 			if (f.bind >= 0) {
@@ -818,7 +969,10 @@ int main(int argc, char **argv)
 			}
 			else if (act == FRONT_RACE) {
 				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);	/* FNZ */
-				if (session(dev, argv[1], &f)) {
+				k = session(dev, argv[1], &f);
+				if (k == 3)
+					break;
+				if (k) {
 					racing = 1;
 					break;
 				}
@@ -826,7 +980,25 @@ int main(int argc, char **argv)
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 			}
 		}
-		if (racing && panel && SDL_GetTicks() - panel_at < 5000) {
+		if (browse.on) {
+			if (browse.step >= 0) {
+				SDL_LockAudioDevice(dev);
+				browse_frame();
+				SDL_UnlockAudioDevice(dev);
+			}
+			scr = screen_at((uint32_t)rd32(SCREEN_BASE) + (uint32_t)rd32(BANK) * 0xA000);
+			for (i = 0; i < W * H / 2; i++) {
+				menu[2 * i] = scr[i] & 15;
+				menu[2 * i + 1] = scr[i] >> 4;
+			}
+			if (browse.step < 0)
+				front_browse(menu, game_entrant(&f.d, browse.league, browse.track, browse.slot, browse.player),
+					     browse.slot,
+					     game_rating(&f.d, browse.league, browse.track, browse.slot, browse.player),
+					     game_rating_name(game_rating(&f.d, browse.league, browse.track, browse.slot,
+									  browse.player)));
+			present(ren, tex, pal, frame == shot_at, menu, NULL);
+		} else if (racing && panel && SDL_GetTicks() - panel_at < 5000) {
 			scr = screen_at((uint32_t)rd32(SCREEN_BASE) + (uint32_t)rd32(BANK) * 0xA000);
 			for (i = 0; i < W * H / 2; i++) {
 				menu[2 * i] = scr[i] & 15;
