@@ -182,6 +182,20 @@ of the two nearest cars are set with Sound_ControlPacked, unless `[&5ACA4]` is 1
 The radar draws two lines and a dot for each car in the list at `&5D808`,
 rotated by the car's heading (`+&58`).
 
+## Palette
+
+The game never sets the palette with VDU 19 or OS_Word &0C (only the fade in
+the EventV handler touches it). The race palette was read from the kernel's
+VIDC copy at `&1388` in the race dump: `&008 &00A &00F &050 &0A0 &0F0 &500 &A00
+&F44 &000 &555 &666 &0FF &F83 &181 &FFF` (VIDC1 `&BGR`, 4 bits a gun).
+
+## Input
+
+The player's control bits are in car `+&54`: 1 and 2 steer, 4 accelerates,
+8 brakes, `&10` and `&20` are still to be identified. They come from the input
+driver at `&7555C`, which reads the keyboard (redefinable tables), joystick or
+mouse and also records the bits for replays.
+
 ## OS calls used
 
 | SWI | Where | Use |

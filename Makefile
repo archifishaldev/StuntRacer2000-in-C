@@ -23,3 +23,10 @@ difftest: build/libsr.so
 	.venv/bin/python -I tools/difftest.py orig/dumps/dump01_log.bin
 
 .PHONY: difftest
+
+SDL_CFLAGS = $(shell sdl2-config --cflags)
+SDL_LIBS = $(shell sdl2-config --libs)
+
+build/sr2000: $(LIB_SRC) src/sdl.c src/*.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -fwrapv -fno-common $(SDL_CFLAGS) -o $@ $(LIB_SRC) src/sdl.c $(SDL_LIBS)

@@ -5,3 +5,4 @@ orig/
 .venv/
 *.zip
 __pycache__/
+shot.ppm
