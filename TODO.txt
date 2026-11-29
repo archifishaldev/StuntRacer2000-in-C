@@ -1,0 +1,43 @@
+Stunt Racer 2000 port: pending jobs
+====================================
+
+Line numbers are those of orig/re/runimage.bas.
+
+Screen wipes (Vb% &7460C, h% &749F8)
+- Entrant browser: wipe away and back round the camera move (lines 13880
+  and 14020).
+- Startup: wipe away after the intro (line 1620).
+- h% A%=1 B%=1 (a copy between banks) before panels such as PROCQ's video
+  details and PROCd's notices: check what it shows and whether it matters.
+
+Front end
+- Track information (PROCMa(TRUE)) before a practice or qualifying session
+  (line 3930), then the wipe away.
+- FNk(TRUE) zoom backdrop before the championship scroll (PROCgb), the
+  attract-mode title (PROCua) and the race marshals' notices (PROCab,
+  line 7330).
+- PROCa: titles typed letter by letter, with their "Start" clicks (off with
+  Fast Menu).
+- PROCia: palette fades between screens (off with Fast Menu).
+- "Zoom" sounds of FNk's other transitions.
+- Button icons.
+- Speaker option (the machine's internal speaker).
+- Engine sound choice EMOD (src/sound.c loads Engine only).
+
+Entrant browser
+- Graphs (also missing on the Gears screen).
+- Each car's colour in its view.
+
+Approximations to revisit
+- Gear optimiser: a fixed count of tries stands for the original's 7.5 s
+  search (src/game.c).
+- load.c: numbered driver names until PROCA's league tables (FNe) are used
+  (check whether this comment is now stale).
+- race.c: attract-mode exit on any key ([&6FB4C], &70174) and the
+  attract-mode countdown with its restarts ([&6FCC8]) are left out.
+- model.c: OS_Word 4 interval timer (&249E4) left 0.
+- music.c: per-channel hang counters (&1764) left out.
+
+Documentation
+- docs/code.md still says Information (PROCib), Performance (PROCjb) and
+  Advice are left out; they are done (I, P and A in the browser).
