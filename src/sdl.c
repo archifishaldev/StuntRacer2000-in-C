@@ -315,11 +315,14 @@ static void wipe(uint32_t *dst, const uint32_t *src, int step, uint32_t fill)
 /* PROClb (line 14470), an attract mode: h% (&749F8) A%=3 B%=2 copies the
  * screen to the other bank, Vb% A%=1 wipes it away, h% A%=7 turns the other
  * bank upside down, Vb% A%=2 brings it back; then the same again, the right
- * way up. 4 times 32 vsyncs; keys wait for it. `at` is when it started, or 0.
+ * way up. 4 times 32 vsyncs; keys wait for it. PROCtb (line 15720), "Do
+ * not press" pressed again, does it five times. `at` is when it started,
+ * or 0.
  */
 static struct {
 	Uint32 at;
-	int done;		/* the steps shown, 0-128 */
+	int times;
+	int done;		/* the steps shown, up to 128 times `times` */
 	uint32_t src[W * H];
 	uint32_t dst[W * H];
 } lb;
@@ -335,8 +338,8 @@ static void lb_frame(uint32_t *px, uint32_t fill)
 		memcpy(lb.dst, px, sizeof lb.dst);
 	}
 	target = (int)((SDL_GetTicks() - lb.at) / 20);
-	for (; lb.done <= target && lb.done < 128; lb.done++) {
-		if (lb.done == 32 || lb.done == 96)
+	for (; lb.done <= target && lb.done < 128 * lb.times; lb.done++) {
+		if (lb.done % 64 == 32)
 			for (i = 0; i < H / 2; i++) {	/* h% A%=7 (&74CB4) */
 				memcpy(row, lb.src + i * W, sizeof row);
 				memcpy(lb.src + i * W, lb.src + (H - 1 - i) * W, sizeof row);
@@ -1122,7 +1125,11 @@ int main(int argc, char **argv)
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 				save_options(options_path, &f);
 			}
-			else if (act == FRONT_INFO) {	/* FNi and FNj: the track and its Rec file */
+			else if (act == FRONT_WIPE) {
+				lb.at = SDL_GetTicks();
+				lb.times = 5;
+				lb.done = 0;
+			} else if (act == FRONT_INFO) {	/* FNi and FNj: the track and its Rec file */
 				recorded = 0;
 				if (load_race(argv[1], f.d.series, f.practice_league, f.practice_track) != 0) {
 					front_key(&f, KEY_BACK);
@@ -1278,7 +1285,7 @@ int main(int argc, char **argv)
 			 * and PROCnb (the title scrolling up over the menu, 480 rows at
 			 * 50 Hz).
 			 */
-			if (lb.at && (!front_main(&f) || SDL_GetTicks() - lb.at > 129 * 20))
+			if (lb.at && SDL_GetTicks() - lb.at > (Uint32)(128 * lb.times + 1) * 20)
 				lb.at = 0;
 			if (scroll_at && (!front_main(&f) || SDL_GetTicks() - scroll_at > 481 * 20))
 				scroll_at = 0;
@@ -1287,6 +1294,7 @@ int main(int argc, char **argv)
 				act = rand() % 3;
 				if (act == 0) {
 					lb.at = idle;
+					lb.times = 1;
 					lb.done = 0;
 				} else if (act == 2)
 					scroll_at = idle;

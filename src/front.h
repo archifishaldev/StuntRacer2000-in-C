@@ -23,7 +23,7 @@ extern const char *const front_control[CONTROLS];
 /* What the front end wants next. */
 enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY, FRONT_DEMO,
        FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO, FRONT_LIST, FRONT_SAVE_DRIVER, FRONT_LOAD_DRIVER,
-       FRONT_INFO };
+       FRONT_INFO, FRONT_WIPE };
 
 struct front {
 	struct driver d;	/* the driver chosen: one session's, player 1's in two */
@@ -62,6 +62,7 @@ struct front {
 	int volume;		/* cb%: 0 Sound Off, 1-3, 4 Full */
 	int sound_fx;		/* la%: the car sounds with driving music, and any sound without */
 	int fast;		/* ma%: Fast Menu, no zoom (FNk) before a screen (default off) */
+	int pressed;		/* fb%: "Do not press" was pressed once */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */
@@ -75,7 +76,8 @@ void front_init(struct front *f, int have_driver);
  * FRONT_LOAD_VIDEO ask to save or load the video named f->file,
  * FRONT_SAVE_DRIVER and FRONT_LOAD_DRIVER the driver f->d, and FRONT_LIST
  * for f->list, the videos or drivers (f->drivers) there are. FRONT_INFO
- * asks for the practice track to be loaded for its information.
+ * asks for the practice track to be loaded for its information and FRONT_WIPE
+ * for PROClb's wipes five times ("Do not press" pressed again).
  */
 int front_key(struct front *f, int key);
 
