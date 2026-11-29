@@ -17,7 +17,8 @@ from armcall import Machine  # noqa: E402
 SIZE = 0x80000
 SCREEN, SCREEN_SIZE = 0x1FEC000, 0x14000
 SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
-            0x255E8, 0x255FC, 0x2604C)  # and the model code saves LR
+            0x255E8, 0x255FC, 0x2604C,  # and the model code saves LR
+            0x249A0, 0x249BC, 0x25E2C)  # and the scene loop LR and SP
 
 
 class C:
@@ -263,7 +264,32 @@ def test_model(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model}
+def test_scene(dump):
+    """The whole scene from random angles, the camera on and around the track."""
+    arm, c = Machine(dump), C(dump)
+    scene = c.fn("model_scene", 10)
+    reset = c.fn("model_sort_reset", 0)
+    rnd = random.Random(11)
+    n = arm.word(0x249AC) + 1
+    for i in range(300):
+        e = 0x5444C + 0x14 * rnd.randrange(n)
+        pos = [s32(arm.word(e + 4 * k)) + rnd.randint(-0x2000, 0x2000) for k in range(2)]
+        pos.append(rnd.choice([rnd.randint(-0x600, 0), rnd.randint(-0x3000, 0x800)]))
+        angles = [rnd.randrange(0x5A0) * 4 for k in range(3)]
+        if rnd.random() < 0.3:
+            angles[1] = 0x1100 + rnd.randint(-0x300, 0x300) & ~3
+        poke(arm, c, 0x2499C, rnd.random() < 0.2)
+        args = [0x1FEC000 + 0xA000 * (i & 1)] + angles + pos
+        arm.call(0x2313C)
+        reset()
+        arm.call(0x24A18, *args, regs={10: 0x5D030, 11: 0x13F, 12: 0xE6})
+        scene(*args, 0x5D030, 0x13F, 0xE6)
+        if not diff_mem(arm, c, "scene %d %s" % (i, " ".join("%X" % (a & 0xFFFFFFFF) for a in args))):
+            return False
+    return True
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene}
 
 
 def main():

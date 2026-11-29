@@ -637,3 +637,321 @@ void model_draw(uint32_t e)
 	else
 		faces_near((uint32_t)rd32(M_FACES), nf);
 }
+
+/* Depth-sorted draw list (&23164-&23238). Nodes are (entry, key, offset to
+ * the next node) in the buffer at &23238, linked from the largest key (the
+ * furthest model) down to the smallest.
+ */
+#define L_USED 0x23224u
+#define L_MAX 0x23228u
+#define L_HEAD 0x2322Cu
+#define L_MIN 0x23230u
+#define L_MINNODE 0x23234u
+#define L_BUF 0x23238u
+
+/* &2313C */
+void model_sort_reset(void)
+{
+	wr32(L_USED, 0);
+	wr32(L_BUF + 4, 0);
+	wr32(L_MINNODE, 0);
+	wr32(L_HEAD, 0);
+	wr32(L_MAX, -1);
+	wr32(L_MIN, -1);
+}
+
+/* &23164. A middle insert leaves the new node's offset in R10, which the
+ * scene loop goes on to use (see model_scene), so it is passed back in *sl.
+ */
+static void sort_insert(uint32_t e, int32_t key, int32_t *sl)
+{
+	int32_t used;
+	uint32_t node;
+	int32_t min;
+	int32_t next;
+	uint32_t p;
+	uint32_t prev;
+
+	used = rd32(L_USED);
+	node = L_BUF + (uint32_t)used;
+	min = rd32(L_MIN);
+	if (key <= min || min < 0) {
+		if (min == -1) {
+			wr32(L_MAX, key);
+			wr32(L_HEAD, used);
+		}
+		wr32(L_MIN, key);
+		p = L_BUF + (uint32_t)rd32(L_MINNODE);
+		wr32(p + 8, (int32_t)(node - p));
+		wr32(L_MINNODE, used);
+		next = 0;
+	} else if (key >= rd32(L_MAX)) {
+		wr32(L_MAX, key);
+		next = rd32(L_HEAD) - used;
+		wr32(L_HEAD, used);
+	} else {
+		p = L_BUF + (uint32_t)rd32(L_HEAD);
+		prev = p;
+		while (key < rd32(p + 4)) {
+			prev = p;
+			p += (uint32_t)rd32(p + 8);
+		}
+		next = (int32_t)(prev + (uint32_t)rd32(prev + 8) - node);
+		wr32(prev + 8, (int32_t)(node - prev));
+		*sl = next;
+	}
+	wr32(node, (int32_t)e);
+	wr32(node + 4, key);
+	wr32(node + 8, next);
+	wr32(L_USED, used + 12);
+}
+
+/* &25E3C: draw the list, furthest first. */
+static void sort_draw(void)
+{
+	uint32_t p;
+	int32_t next;
+
+	p = L_BUF + (uint32_t)rd32(L_HEAD);
+	for (;;) {
+		model_draw((uint32_t)rd32(p));
+		next = rd32(p + 8);
+		if (next == 0)
+			break;
+		p += (uint32_t)next;
+	}
+}
+
+/* &25F38: the ball size counter bounces between 0 and 6. */
+static void ball_tick(void)
+{
+	int32_t n;
+	int32_t step;
+
+	n = rd32(M_BALL);
+	step = rd32(M_BALL + 4);
+	n += step;
+	if (n < 0) {
+		n = 1;
+		step = 1;
+	}
+	if (n > 6)
+		step = -1;
+	wr32(M_BALL, n);
+	wr32(M_BALL + 4, step);
+}
+
+#define S_NOSKY 0x2499Cu
+#define S_FRAME 0x249A4u
+#define S_LIST 0x249A8u
+#define S_COUNT 0x249ACu
+#define S_SKY 0x249C0u
+#define S_SKY_LEVEL 0x249C4u
+#define S_FILL 0x249D0u
+#define S_SCREEN 0x249E0u
+#define S_TIMER 0x249E4u
+#define S_CAMERA 0x249FCu
+#define S_CULLED 0x24A10u
+#define S_SORTED 0x24DD4u
+#define S_VIEW_SRC 0x230DCu
+#define S_POS 0x24E70u
+#define S_RAW 0x24E7Cu
+
+static int32_t iabs(int32_t v)
+{
+	return v < 0 ? (int32_t)(0u - (uint32_t)v) : v;
+}
+
+/* &24E88: rotate the position at &24E7C into &24E70 (x, depth, y). */
+static void rotate_pos(void)
+{
+	int32_t x;
+	int32_t y;
+	int32_t z;
+	int32_t t;
+	uint32_t m;
+
+	m = M_MATRIX;
+	x = rd32(S_RAW);
+	y = rd32(S_RAW + 4);
+	t = mul12(x, rd32(m + 12)) + mul12(y, rd32(m + 8));
+	wr32(S_POS, t);
+	x = mul12(y, rd32(m)) + mul12(x, rd32(m + 4));
+	z = rd32(S_RAW + 8);
+	wr32(S_POS + 4, mul12(x, rd32(m + 28)) + mul12(z, rd32(m + 24)));
+	z = mul12(z, rd32(m + 16)) + mul12(x, rd32(m + 20));
+	wr32(S_POS + 8, mul12(z, rd32(m + 32)) + mul12(t, rd32(m + 36)));
+	wr32(S_POS, mul12(t, rd32(m + 44)) + mul12(z, rd32(m + 40)));
+}
+
+void model_scene(uint32_t screen, int32_t a0, int32_t a1, int32_t a2, int32_t cx, int32_t cy, int32_t cz,
+		 int32_t sky, int32_t w, int32_t h)
+{
+	int32_t d;
+	uint32_t src;
+	uint32_t p;
+	uint32_t end;
+	int i;
+	int32_t sl;
+	uint32_t e;
+	int32_t n;
+	uint32_t cam;
+	int32_t camx;
+	int32_t camy;
+	int32_t camz;
+	int32_t x;
+	int32_t y;
+	int32_t z;
+	int32_t type;
+	uint32_t hd;
+	int32_t cull;
+	int32_t rad;
+	int32_t sh;
+	int32_t px;
+	int32_t py;
+	int32_t sb;
+	int32_t depth;
+	int32_t t;
+	int32_t key;
+
+	poly_window(screen, w, h);
+	wr32(S_SKY, sky);
+	wr32(0x25E0C, h);
+	wr32(0x25E10, w);
+	wr32(0x25FF8, h);
+	wr32(0x25FFC, w);
+	wr32(S_FILL, (h + 1) * 160);
+	wr32(0x25E20, (int32_t)screen);
+	wr32(0x26004, (int32_t)screen);
+	wr32(S_SCREEN, (int32_t)screen);
+	wr32(M_ANGLES, a0);
+	wr32(M_ANGLES + 4, a1);
+	wr32(M_ANGLES + 8, a2);
+	wr32(S_CAMERA, cx);
+	wr32(S_CAMERA + 4, cy);
+	wr32(S_CAMERA + 8, cz);
+
+	/* &24A88: sky, 40 bytes repeated over the window, 320 bytes a pass.
+	 * The level-view pattern is used when the pitch is near &1100.
+	 */
+	d = a1 - 0x1100;
+	if (d < 0)
+		d = ~d;
+	src = (uint32_t)rd32(d < 0x280 ? S_SKY_LEVEL : S_SKY);
+	sl = sky;
+	if (rd32(S_NOSKY) == 0) {
+		p = (uint32_t)rd32(0x25E20);
+		end = p + (uint32_t)rd32(S_FILL);
+		do {
+			for (i = 0; i < 320; i++, p++)
+				*screen_at(p) = rd8(src + (uint32_t)(i % 40));
+		} while ((int32_t)p < (int32_t)end);
+		sl = (int32_t)p;
+	}
+
+	model_matrix();
+	model_horizon();
+	wr32(S_SORTED, 0);
+	e = (uint32_t)rd32(S_LIST);
+	n = rd32(S_COUNT);
+	cam = (uint32_t)rd32(M_CAM);
+	camx = rd32(cam);
+	camy = rd32(cam + 4);
+	camz = rd32(cam + 8);
+	wr32(M_VIEW, rd32(S_VIEW_SRC));
+
+	/* &24B38: each display-list entry. Entries of negative type keep their
+	 * world position and are tested against R10 as the previous entry left
+	 * it.
+	 */
+	do {
+		x = rd32(e);
+		y = rd32(e + 4);
+		z = rd32(e + 8);
+		type = rd32(e + 12);
+		hd = (uint32_t)rd32(MODELS + (uint32_t)type * 4);
+		x += rd32(hd + 0x28);
+		y += rd32(hd + 0x2C);
+		cull = rd32(hd + 0xC);
+		rad = rd32(hd);
+		if (camz >= 0x400 && cull < 4)
+			continue;
+		if (type < 0) {
+			wr32(S_RAW, x);
+			wr32(S_RAW + 4, y);
+			wr32(S_RAW + 8, z);
+		} else {
+			sh = rd32(M_VIEW) & 0xFF;
+			rad -= asr(rad, sh > 31 ? 31 : sh);
+			sl = rd32(hd + 0x10);
+			x -= camx;
+			wr32(S_RAW, x);
+			x = iabs(x);
+			if (x > rad)
+				continue;
+			y -= camy;
+			wr32(S_RAW + 4, y);
+			y = iabs(y);
+			if (y > rad)
+				continue;
+			z -= camz;
+			wr32(S_RAW + 8, z);
+			z = iabs(z);
+		}
+		rotate_pos();
+		if (rd32(S_POS + 4) < sl)
+			continue;
+
+		/* &24BD8: skip models wholly off the screen. */
+		project_div(rd32(S_POS), rd32(S_POS + 4), rd32(S_POS + 8), &px, &py);
+		px = iabs(px);
+		py = iabs(py);
+		sb = asr((int32_t)((uint32_t)iabs(sl) * (uint32_t)rd32(M_SCALE)), rd32(M_SHIFT));
+		if (px - sb > 0xA0 || py - sb > 0x80) {
+			wr32(S_CULLED, rd32(S_CULLED) + 1);
+			continue;
+		}
+
+		/* &24C50: distance for the face thresholds, and the sort key. */
+		if (x < y)
+			x = y;
+		if (x == 0)
+			continue;
+		if (x < z)
+			x = z;
+		if (rd32(S_POS + 4) < 0)
+			x = (int32_t)(0u - (uint32_t)x);
+		x += sl;
+		/* &24E28 */
+		wr32(S_POS + 4, mul12(rd32(S_RAW + 4), rd32(M_MATRIX)) + mul12(rd32(S_RAW), rd32(M_MATRIX + 4)));
+		depth = rd32(S_POS + 4);
+		if (rd32(SIN + (uint32_t)rd32(M_ANGLES + 4)) < 0)
+			depth = (int32_t)(0u - (uint32_t)depth);
+		t = asr((int32_t)((uint32_t)iabs(rd32(hd + 0x24)) * (uint32_t)iabs(rd32(SIN + (uint32_t)rd32(M_ANGLES)))), 12) +
+		    asr((int32_t)((uint32_t)iabs(rd32(hd + 0x1C)) *
+				  (uint32_t)iabs(rd32(SIN + 0x5A0 + (uint32_t)rd32(M_ANGLES)))), 12);
+		key = depth + iabs(t);
+		if (camz <= 0 && cull == 5)
+			continue;
+		wr32(e + 0x10, x);
+		if (cull == 0 || cull == 2) {
+			/* ponytail: R10 after a model is drawn is whatever its last
+			 * face left; kept as it was. Matters only to a following
+			 * negative-type entry.
+			 */
+			model_draw(e);
+		} else {
+			wr32(S_SORTED, 0x24D24); /* str pc: any non-zero value */
+			sort_insert(e, key + 0x20000, &sl);
+		}
+	} while (e += 0x14, --n >= 0);
+
+	n = rd32(S_FRAME) - 1;
+	wr32(S_FRAME, n < 0 ? 5 : n);
+	if (rd32(S_SORTED) != 0)
+		sort_draw();
+	/* ponytail: OS_Word 4 reads the interval timer into &249E4; left 0. */
+	wr32(S_TIMER, 0);
+	wr32(S_TIMER + 4, 0);
+	ball_tick();
+}
