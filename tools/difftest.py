@@ -6,17 +6,19 @@ in Unicorn (tools/armcall.py) and its C version (build/libsr.so, loaded with
 ctypes), then compares the results and the whole memory image &0-&80000.
 
 Usage: difftest.py DUMP [TEST ...]     (make difftest)
-       difftest.py GAMEDIR start tracks   (from the game files)
+       difftest.py GAMEDIR start tracks music   (from the game files)
 """
 import ctypes
+import os
 import random
 import sys
 
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_R3, UC_ARM_REG_R10, UC_ARM_REG_LR, UC_ARM_REG_SP, UC_ARM_REG_PC
+from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R3, UC_ARM_REG_R10, UC_ARM_REG_LR, UC_ARM_REG_SP, UC_ARM_REG_PC,
+                                UC_ARM_REG_CPSR, UC_ARM_REG_SPSR)
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from armcall import Machine  # noqa: E402
+from armcall import Machine, REGS, STACK, SENTINEL  # noqa: E402
 
 SIZE = 0x80000
 SCREEN, SCREEN_SIZE = 0x1FEC000, 0x14000
@@ -521,12 +523,102 @@ def test_run(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks}
+MOD, SONG, ARENA = 0x100000, 0x200000, 0x300000
+ROM = "orig/ROM310"
+PITCH_TABLE = 0x16B220     # SoundChannels' Sound_Pitch table in the RISC OS 3.10 ROM
+
+
+class ExSound(Machine):
+    """The ExSound module at MOD, with Sound_Pitch from the ROM's table."""
+
+    def __init__(self, game):
+        super().__init__(b"")
+        mod = open(game + "/Code/ExSound,ffa", "rb").read()
+        ctypes.memmove(ctypes.addressof(self.buf) + MOD, mod, len(mod))
+        for a in (0x598, 0x5A0, 0x5D0, 0x13D4, 0x13E8, 0x160C,  # NV (never) on the ARM2, undefined now
+                  0x13E4, 0x1608):                           # and TEQP PC mode switches
+            self.uc.mem_write(MOD + a, (0xE1A00000).to_bytes(4, "little"))
+        # SoundChannels' log scale table at the full volume 127: the identity
+        self.uc.mem_write(0x3F2000, bytes(range(256)))
+        self.uc.mem_write(MOD + 0x50C, (0x3F2000).to_bytes(4, "little"))
+        rom = open(ROM, "rb").read()
+        self.table = [int.from_bytes(rom[PITCH_TABLE + 4 * i:PITCH_TABLE + 4 * i + 4], "little") for i in range(256)]
+
+    def _swi(self, uc, intno, user):
+        pc = uc.reg_read(UC_ARM_REG_PC)
+        num = int.from_bytes(uc.mem_read(pc - 4, 4), "little") & 0xFFFFFF
+        if num & ~0x20000 == 0x40188:        # Sound_Pitch (ROM &16B1F4)
+            p = s32(uc.reg_read(UC_ARM_REG_R0))
+            if p < 0x8000:
+                r = (p + 0x6AB0) & 0xFFFFFFFF
+                r = ((r >> 12) | (r << 20)) & 0xFF00FFFF
+                sh = (r ^ 0xF) & 0xFF
+                uc.reg_write(UC_ARM_REG_R0, 0 if sh >= 32 else self.table[r >> 24] >> sh)
+
+    def run(self, addr, regs=None):
+        """Call addr with LR pushed (a voice's fill returns with LDM SP!, {PC})."""
+        uc = self.uc
+        for i, v in (regs or {}).items():
+            uc.reg_write(REGS[i], v & 0xFFFFFFFF)
+        uc.reg_write(UC_ARM_REG_CPSR, 0xD3)
+        uc.reg_write(UC_ARM_REG_SPSR, 0xD3)
+        uc.mem_write(STACK - 4, SENTINEL.to_bytes(4, "little"))
+        uc.reg_write(UC_ARM_REG_SP, STACK - 4)
+        uc.reg_write(UC_ARM_REG_LR, SENTINEL)
+        uc.emu_start(addr, SENTINEL, count=1_000_000)
+
+
+def test_music(game, tunes=(0, 1, 2, 3), ticks=3000):
+    """Play each tune for `ticks` ticks of the sequencer (&13D8), filling the
+    four voices (&558) after each, against music_tick and music_fill. Tune 0
+    runs past its end (20480 ticks) to the loop."""
+    lib = ctypes.CDLL("build/libsr.so")
+    lib.snd_load(game.encode())
+    lib.music_load.argtypes = [ctypes.c_char_p, ctypes.c_int]
+    out = (ctypes.c_uint8 * 208)()
+    ok = True
+    for tune in tunes:
+        if lib.music_load(game.encode(), tune) != 0:
+            return False
+        arm = ExSound(game)
+        song = open("%s/Music/Type%d,c75" % (game, tune), "rb").read()
+        arm.uc.mem_write(SONG, song)
+        arena = b""
+        for s in range(32):        # the C arena's layout: each file, aligned, then a zero word
+            at = int.from_bytes(song[8 + 4 * s:12 + 4 * s], "little")
+            if at == 0:
+                continue
+            name = song[at:song.index(b"\r", at)].decode().split(".")[-1]
+            note = [n for n in os.listdir(game + "/Notes") if n.lower() == (name + ",c74").lower()][0]
+            data = open(game + "/Notes/" + note, "rb").read()
+            arm.uc.mem_write(MOD + 0x87C + 8 * s, len(arena).to_bytes(4, "little") + len(data).to_bytes(4, "little"))
+            arena += data.ljust(((len(data) + 3) & ~3) + 4, b"\0")
+        arm.uc.mem_write(ARENA, arena)
+        arm.uc.mem_write(MOD + 0x97C, ARENA.to_bytes(4, "little"))
+        arm.uc.mem_write(MOD + 0x1790, SONG.to_bytes(4, "little"))
+        arm.run(MOD + 0x17B8)       # ExS_MusicStart
+        bad = 0
+        for t in range(ticks if tune else max(ticks, 21000)):
+            arm.run(MOD + 0x13D8)
+            lib.music_tick()
+            for v in range(4):
+                arm.run(MOD + 0x558, {7: v, 9: 0, 10: 0x3F0100 + 208, 11: 1, 12: 0x3F0100})
+                lib.music_fill(v, out, 208)
+                if arm.read(0x3F0100, 208) != bytes(out):
+                    if bad < 3:
+                        print("music: tune %d tick %d voice %d differs" % (tune, t, v))
+                    bad += 1
+        print("music: tune %d, %d of %d buffers differ" % (tune, bad, (t + 1) * 4))
+        ok &= bad == 0
+    return ok
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music}
 
 
 def main():
     dump = sys.argv[1]
-    names = sys.argv[2:] or [n for n in TESTS if n not in ("start", "tracks")]  # these take the game directory
+    names = sys.argv[2:] or [n for n in TESTS if n not in ("start", "tracks", "music")]  # these take the game directory
     ok = True
     for name in names:
         res = TESTS[name](dump)

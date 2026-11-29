@@ -15,7 +15,8 @@
 int snd_load(const char *dir);
 
 /* Sound_AttachNamedVoice (&4018A): channel ch (1-8) plays voice `name`.
- * An unknown name leaves the channel as it is.
+ * An unknown name leaves the channel as it is. "ExtensionMod" (channels 1-4)
+ * plays the music voice, which ignores Sound_Control.
  */
 void snd_attach(int32_t ch, const char *name);
 
@@ -24,6 +25,11 @@ void snd_attach(int32_t ch, const char *name);
  * increment) and duration dur in 1/20 s (the game's voices ignore it).
  */
 void snd_control(int32_t ch, int32_t amp, int32_t pitch, int32_t dur);
+
+/* Sound_Pitch (&40188): a pitch below &8000 to the 32-bit increment
+ * (Sound_Control uses its top 16 bits); others unchanged.
+ */
+uint32_t snd_pitch(int32_t p);
 
 /* Sound_Stereo (&40142): channel ch's stereo position, -127 left to 127
  * right.

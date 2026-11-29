@@ -15,6 +15,7 @@
  */
 #include "sound.h"
 #include <math.h>
+#include "music.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,8 @@
 #define BUFFER 208	/* samples a channel per fill (SoundDMA) */
 #define TUNING 0x6AB0	/* Sound_Tuning's default */
 #define MAX_SEG 4
+#define MUSIC -2	/* ExtensionMod, ExSound's voice */
+#define TICK 10000	/* the sequencer's period in us */
 
 struct voice {
 	char name[16];
@@ -57,6 +60,8 @@ static struct chan chan[CHANNELS];
 static uint32_t pitch_table[256];	/* module +&C94: 2^30 * 2^(i/256) */
 static int16_t mixed[BUFFER * 2];
 static int mixed_left;
+static int16_t vidc_lin[256];	/* a VIDC log byte to linear, +-4080 */
+static int32_t tick_us;
 
 static uint32_t w32(const uint8_t *d, uint32_t a)
 {
@@ -134,8 +139,13 @@ int snd_load(const char *dir)
 	long len;
 	uint8_t *buf;
 
-	for (i = 0; i < 256; i++)
+	for (i = 0; i < 256; i++) {
 		pitch_table[i] = (uint32_t)lround(ldexp(pow(2.0, i / 256.0), 30));
+		/* bit 0 sign, bits 1-4 the step in the chord, 5-7 the chord */
+		vidc_lin[i] = (int16_t)((1 << ((i >> 5) + 4)) - 16 + ((i >> 1 & 15) << (i >> 5)));
+		if (i & 1)
+			vidc_lin[i] = (int16_t)-vidc_lin[i];
+	}
 	nvoices = 0;
 	for (k = 0; k < sizeof file / sizeof file[0]; k++) {
 		snprintf(path, sizeof path, "%s/Code/Sounds/%s,ffa", dir, file[k]);
@@ -196,6 +206,10 @@ void snd_attach(int32_t ch, const char *name)
 	log_call(0x4018A, ch, 0, 0, 0, name);
 	if (ch < 1 || ch > CHANNELS)
 		return;
+	if (strcmp(name, "ExtensionMod") == 0 && ch <= 4) {
+		chan[ch - 1].voice = MUSIC;
+		return;
+	}
 	for (i = 0; i < nvoices; i++)
 		if (strcmp(voices[i].name, name) == 0) {
 			chan[ch - 1].voice = i;
@@ -221,6 +235,19 @@ static uint32_t increment(uint32_t p)
 	r = r >> 12 | r << 20;
 	r &= ~0xFF0000u;
 	s = (r ^ 0x1F) & 0xFF;
+	return s >= 32 ? 0 : pitch_table[r >> 24] >> s;
+}
+
+uint32_t snd_pitch(int32_t p)
+{
+	uint32_t r;
+	uint32_t s;
+
+	if (p >= 0x8000)
+		return (uint32_t)p;
+	r = (uint32_t)p + TUNING;
+	r = (r >> 12 | r << 20) & ~0xFF0000u;
+	s = (r ^ 0xF) & 0xFF;
 	return s >= 32 ? 0 : pitch_table[r >> 24] >> s;
 }
 
@@ -279,7 +306,20 @@ static void fill(struct chan *c, int32_t *acc)
 	uint32_t inc;
 	uint32_t pos;
 	int32_t s;
+	uint8_t log[BUFFER];
 
+	l = c->pan <= 0 ? 256 : 256 * (127 - c->pan) / 127;
+	r = c->pan >= 0 ? 256 : 256 * (127 + c->pan) / 127;
+	if (c->voice == MUSIC) {
+		/* VIDC log bytes; +-4080 linear is the voices' +-128 * 32 */
+		c->flags &= 0x1F;
+		music_fill((int)(c - chan), log, BUFFER);
+		for (i = 0; i < BUFFER; i++) {
+			acc[i * 2] += vidc_lin[log[i]] * l >> 5;
+			acc[i * 2 + 1] += vidc_lin[log[i]] * r >> 5;
+		}
+		return;
+	}
 	if (c->flags & 0x80) {
 		c->active = 0;
 	} else if ((c->flags & 0x40) && c->voice >= 0) {
@@ -294,8 +334,6 @@ static void fill(struct chan *c, int32_t *acc)
 	v = &voices[c->voice];
 	/* 2^(-(&7F - amp)/16) in 1/4096 */
 	gain = (int32_t)lround(4096.0 * pow(2.0, -(0x7F - c->amp) / 16.0));
-	l = c->pan <= 0 ? 256 : 256 * (127 - c->pan) / 127;
-	r = c->pan >= 0 ? 256 : 256 * (127 + c->pan) / 127;
 	for (i = 0; i < BUFFER && c->active; i++) {
 		hi = c->pitch >> 16;
 		inc = v->own_pitch ? v->seg[c->seg].pitch : (c->pitch & 0xFFFF);
@@ -331,6 +369,8 @@ void snd_mix(int16_t *out, int frames)
 	while (frames > 0) {
 		if (mixed_left == 0) {
 			memset(acc, 0, sizeof acc);
+			for (tick_us += BUFFER * 48; tick_us >= TICK; tick_us -= TICK)
+				music_tick();
 			for (i = 0; i < CHANNELS; i++)
 				fill(&chan[i], acc);
 			for (i = 0; i < BUFFER * 2; i++) {
