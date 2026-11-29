@@ -12,7 +12,7 @@ import random
 import sys
 
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_R10, UC_ARM_REG_SP
+from unicorn.arm_const import UC_ARM_REG_R10, UC_ARM_REG_SP, UC_ARM_REG_PC
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from armcall import Machine  # noqa: E402
@@ -269,6 +269,13 @@ def test_model(dump):
     return True
 
 
+def skip_sound(arm):
+    """The engine sound section of the view (&5B454-&5B880) is not
+    translated yet: jump over it in the ARM run."""
+    arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: uc.reg_write(UC_ARM_REG_PC, 0x5B884),
+                    begin=0x5B454, end=0x5B454)
+
+
 def keep_r10(arm):
     """The C keeps R10 across a directly drawn model (see model_scene); make
     the ARM do the same so the known divergence does not hide others."""
@@ -356,7 +363,7 @@ def test_frame(dump):
     arm, c = Machine(dump), C(dump)
     frame = c.fn("race_frame", 0)
     keep_r10(arm)
-    poke(arm, c, 0x5ACA4, 1)            # no engine sound (not translated yet)
+    skip_sound(arm)
     uc = arm.uc
     for i in range(8):
         uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
