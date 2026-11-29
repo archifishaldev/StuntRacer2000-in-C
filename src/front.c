@@ -36,7 +36,7 @@ static const char *const garage_row[GARAGE_ITEMS] = {
 	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
 };
 static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Track series", "Detail", "Car detail", "Volume",
-						    "Sound FX", "Load driver", "Save driver", "Back" };
+						    "Sound FX", "Fast menu", "Load driver", "Save driver", "Back" };
 static const char *const volume_name[] = { "Off", "1", "2", "3", "Full" };
 static const char *const detail_name[] = { "V.High", "High", "Medium", "Low" };
 static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
@@ -59,7 +59,7 @@ static int rows(const struct front *f, int screen)
 	case KEYS:
 		return BINDINGS + 1;
 	case OPTIONS:
-		return 12;
+		return 13;
 	default:
 		return 1;
 	}
@@ -89,6 +89,7 @@ void front_init(struct front *f, int have_driver)
 	f->car_detail = 1;
 	f->volume = 4;
 	f->sound_fx = 1;
+	f->fast = 0;
 	go(f, have_driver ? MAIN : NAME);
 }
 
@@ -380,10 +381,14 @@ int front_key(struct front *f, int key)
 		f->bind = f->row;
 		return FRONT_BIND;
 	case OPTIONS:
-		if (dir == 0 || (f->row >= 9 && key != KEY_OK))
+		if (dir == 0 || (f->row >= 10 && key != KEY_OK))
 			return FRONT_MENU;
-		if (f->row >= 9)
-			return file_screen(f, f->row == 10, 1);
+		if (f->row >= 10)
+			return file_screen(f, f->row == 11, 1);
+		if (f->row == 9) {	/* line 15570: ma% = 1 - ma% */
+			f->fast = !f->fast;
+			return FRONT_OPTION;
+		}
 		if (f->row == 7) {	/* PROCB (line 1820): cb% += p%, wrapping 0-4 */
 			f->volume = (f->volume + dir + 5) % 5;
 			return FRONT_OPTION;
@@ -1083,8 +1088,9 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		row(px, f, BINDINGS, y, "Back");
 		break;
 	case OPTIONS:
-		for (i = 0, y = 80; i < 12; i++, y += 14)
+		for (i = 0, y = 80; i < 13; i++, y += 14)
 			row(px, f, i, y, option_row[i]);
+		put(px, 176, 206, GREEN, f->fast ? "On" : "Off");
 		put(px, 176, 178, GREEN, volume_name[f->volume]);
 		put(px, 176, 192, GREEN, f->sound_fx ? "On" : "Off");
 		put(px, 176, 150, GREEN, detail_name[f->detail]);

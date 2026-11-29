@@ -61,6 +61,7 @@ struct front {
 	int car_detail;		/* oa%: the cars' models, 1 High or 0 Amiga */
 	int volume;		/* cb%: 0 Sound Off, 1-3, 4 Full */
 	int sound_fx;		/* la%: the car sounds with driving music, and any sound without */
+	int fast;		/* ma%: Fast Menu, no zoom (FNk) before a screen (default off) */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */

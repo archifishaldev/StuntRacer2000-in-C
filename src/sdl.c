@@ -155,15 +155,15 @@ static void save_options(const char *path, const struct front *f)
 	o = fopen(path, "w");
 	if (o == NULL)
 		return;
-	fprintf(o, "%d %d %d %d %d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series,
-		f->detail, f->car_detail, f->volume, f->sound_fx);
+	fprintf(o, "%d %d %d %d %d %d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series,
+		f->detail, f->car_detail, f->volume, f->sound_fx, f->fast);
 	fclose(o);
 }
 
 static void load_options(const char *path, struct front *f)
 {
 	FILE *o;
-	int v[9];
+	int v[10];
 
 	o = fopen(path, "r");
 	if (o == NULL)
@@ -183,6 +183,8 @@ static void load_options(const char *path, struct front *f)
 			f->volume = v[7];
 			f->sound_fx = v[8] != 0;
 		}
+		if (fscanf(o, "%d", &v[9]) == 1)
+			f->fast = v[9] != 0;
 	}
 	fclose(o);
 }
@@ -686,7 +688,7 @@ static void backdrop_begin(const struct front *f)
 	for (i = 0; i <= 6; i++)
 		wr32(grid_car(i) + 0xF0, 3);
 	wr32(grid_car(0) + 0x38, 180 * 16);
-	backdrop.step = 16;
+	backdrop.step = f->fast ? 0 : 16;	/* ma% = 1: nn% = 0, one frame */
 	backdrop.on = 1;
 }
 
@@ -698,7 +700,7 @@ static void backdrop_frame(SDL_AudioDeviceID dev, const struct front *f)
 	wr32(cam + 0xF0, 3 + backdrop.step * 16);
 	wr32(cam + 0x3C, 200 + (backdrop.step << 4));
 	race_view(cam);
-	if (backdrop.step-- == 0)
+	if (backdrop.step-- == 0 && !f->fast)
 		click(dev, f, "Finished", -15, 5376);
 }
 
@@ -1029,7 +1031,8 @@ int main(int argc, char **argv)
 					f.note = f.d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
 				} else if (front_backdrop(&f)) {	/* PROCMa(TRUE) */
 					backdrop_begin(&f);
-					click(dev, &f, "Zoom", -15, 2560);
+					if (!f.fast)
+						click(dev, &f, "Zoom", -15, 2560);
 				}
 			}
 			else if (act == FRONT_LIST)
