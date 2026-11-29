@@ -1,23 +1,28 @@
 CC ?= cc
 CFLAGS ?= -std=c99 -O2 -Wall -Wextra -pedantic
 
-test: build/test_unpack
+test: build/test_unpack build/test_sound
 	./build/test_unpack
+	./build/test_sound
 
 build/test_unpack: tests/test_unpack.c src/unpack.c src/unpack.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -o $@ tests/test_unpack.c src/unpack.c
+
+build/test_sound: tests/test_sound.c src/sound.c src/sound.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -o $@ tests/test_sound.c -lm
 
 clean:
 	rm -rf build
 
 .PHONY: test clean
 
-LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c src/view.c src/race.c src/hud.c src/unpack.c src/load.c
+LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c src/view.c src/race.c src/hud.c src/unpack.c src/load.c src/sound.c
 
 build/libsr.so: $(LIB_SRC) src/*.h
 	@mkdir -p build
-	$(CC) $(CFLAGS) -fwrapv -fPIC -fno-common -shared -o $@ $(LIB_SRC)
+	$(CC) $(CFLAGS) -fwrapv -fPIC -fno-common -shared -o $@ $(LIB_SRC) -lm
 
 difftest: build/libsr.so
 	.venv/bin/python -I tools/difftest.py orig/dumps/dump01_log.bin
@@ -30,4 +35,4 @@ SDL_LIBS = $(shell sdl2-config --libs)
 
 build/sr2000: $(LIB_SRC) src/sdl.c src/*.h
 	@mkdir -p build
-	$(CC) $(CFLAGS) -fwrapv -fno-common $(SDL_CFLAGS) -o $@ $(LIB_SRC) src/sdl.c $(SDL_LIBS)
+	$(CC) $(CFLAGS) -fwrapv -fno-common $(SDL_CFLAGS) -o $@ $(LIB_SRC) src/sdl.c $(SDL_LIBS) -lm

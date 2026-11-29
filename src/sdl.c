@@ -1,4 +1,4 @@
-/* SDL2 platform: window, palette, keys and the 10 Hz frame clock.
+/* SDL2 platform: window, palette, keys, sound and the 10 Hz frame clock.
  *
  * Usage: sr2000 GAMEDIR [LEAGUE TRACK]
  * GAMEDIR holds the original game's Code and Tracks-S1 directories; the race
@@ -13,6 +13,7 @@
 #include "load.h"
 #include "mem.h"
 #include "race.h"
+#include "sound.h"
 
 #define W 320
 #define H 256
@@ -104,6 +105,12 @@ static void present(SDL_Renderer *r, SDL_Texture *t, const uint32_t *pal, int sa
 	SDL_RenderPresent(r);
 }
 
+static void audio(void *user, Uint8 *stream, int len)
+{
+	(void)user;
+	snd_mix((int16_t *)(void *)stream, len / 4);
+}
+
 int main(int argc, char **argv)
 {
 	uint32_t pal[16];
@@ -118,18 +125,21 @@ int main(int argc, char **argv)
 	int shot_at;
 	int frame;
 	uint32_t now;
+	SDL_AudioSpec want;
+	SDL_AudioDeviceID dev;
 
 	if (argc != 2 && argc != 4) {
 		fprintf(stderr, "usage: %s GAMEDIR [LEAGUE TRACK]\n", argv[0]);
 		return 1;
 	}
-	if (load_race(argv[1], 1, argc == 4 ? atoi(argv[2]) : 1, argc == 4 ? atoi(argv[3]) : 1) != 0 ||
+	if (snd_load(argv[1]) != 0 ||
+	    load_race(argv[1], 1, argc == 4 ? atoi(argv[2]) : 1, argc == 4 ? atoi(argv[3]) : 1) != 0 ||
 	    !race_start())
 		return 1;
 	for (i = 0; i < 16; i++)
 		pal[i] = 0xFF000000u | (vidc[i] & 15u) * 0x110000u | (vidc[i] >> 4 & 15u) * 0x1100u |
 			 (vidc[i] >> 8 & 15u) * 0x11u;
-	if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
 		fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
 		return 1;
 	}
@@ -143,6 +153,16 @@ int main(int argc, char **argv)
 	SDL_RenderSetLogicalSize(ren, W, H);
 	SDL_RenderSetIntegerScale(ren, SDL_TRUE);
 	tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, W, H);
+	SDL_zero(want);
+	want.freq = SND_RATE;
+	want.format = AUDIO_S16SYS;
+	want.channels = 2;
+	want.samples = 512;
+	want.callback = audio;
+	dev = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);	/* SDL resamples */
+	if (dev == 0)
+		fprintf(stderr, "SDL audio: %s\n", SDL_GetError());
+	SDL_PauseAudioDevice(dev, 0);
 	env = getenv("SR_SHOT");
 	shot_at = env != NULL ? atoi(env) : -1;
 	frame = 0;
@@ -153,8 +173,10 @@ int main(int argc, char **argv)
 			if (ev.type == SDL_QUIT)
 				quit = 1;
 		read_keys();
+		SDL_LockAudioDevice(dev);
 		if (!race_loop())
 			quit = 1;
+		SDL_UnlockAudioDevice(dev);
 		present(ren, tex, pal, frame == shot_at);
 		if (frame++ == shot_at)
 			quit = 1;

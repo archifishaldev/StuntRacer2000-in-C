@@ -6,6 +6,7 @@
 #include "hud.h"
 #include "mem.h"
 #include "model.h"
+#include "sound.h"
 #include "view.h"
 #include "world.h"
 
@@ -329,7 +330,8 @@ static void line(int32_t p)
 		}
 	wr32(g, 0);
 	wr32(g + 4, 0);
-	/* ponytail: the lap sound (SWIs &4018A, &40189) comes with M4. */
+	snd_attach(rd32(0x70D8C) + 4, "Lap");	/* &70B50 */
+	snd_control(rd32(0x70D8C) + 4, -15, rd32(0x70B3Cu + (uint32_t)p * 4), -1);
 	laps = rd32(R_LAPS + (uint32_t)p * 4) + 1;
 	wr32(R_LAPS + (uint32_t)p * 4, laps);
 	total = rd32(0x70260);
@@ -354,7 +356,10 @@ static void line(int32_t p)
 		}
 		if (rd32(R_R4 + (uint32_t)p * 4) == 0) {
 			wr32(R_R4 + (uint32_t)p * 4, r4);
-			/* ponytail: the finish sound comes with M4. */
+			snd_attach(rd32(0x70D8C) + 4, "Finished");	/* &70B5C */
+			snd_attach(rd32(0x70D8C) + 2, "Finished");
+			snd_control(rd32(0x70D8C) + 4, -15, rd32(0x70B44), -1);
+			snd_control(rd32(0x70D8C) + 2, -15, rd32(0x70B44), -1);
 			wr32(0x6FC38u + (uint32_t)p * 4, rd32(R_FRAMES));
 			wr32(0x703E8, rd32(0x703E8) + 1);
 			if (rd32(0x703E8) >= rd32(R_PLAYERS))
@@ -437,7 +442,10 @@ static void reset_tile(int32_t p)
 	wr32(car + 0x6C, rd32(src + 8));
 	wr32(car + 0xCC, rd32(src + 8));
 	wr32(0x6F04C, rd32(0x6F04C) + 4);
-	/* ponytail: the reset sound ([&6F188] on) comes with M4. */
+	if (rd32(0x6F188) != 0) {
+		snd_attach(rd32(0x70D8C) + 4, "Transport");	/* &6F18C */
+		snd_control(rd32(0x70D8C) + 4, -15, rd32(0x6F198), -1);
+	}
 }
 
 /* &6F4B8: checkpoints and the line for player p. */
@@ -565,10 +573,14 @@ int race_loop(void)
 	 */
 	hud_draw();
 	/* &70850: the original holds the frame while left Ctrl is down (a debug
-	 * freeze); not kept. &70868: the checkpoint sound (M4) clears its flag.
+	 * freeze); not kept. &70868: a checkpoint passed this frame sounds.
 	 */
 	for (s = 1; s >= 0; s--)
-		wr32(0x70420u + (uint32_t)s * 4, 0);
+		if (rd32(0x70420u + (uint32_t)s * 4) != 0) {
+			snd_attach(rd32(0x70D8C) + 4, "CheckPt");	/* &70B54 */
+			snd_control(rd32(0x70D8C) + 4, -15, rd32(0x70B34u + (uint32_t)s * 4), -1);
+			wr32(0x70420u + (uint32_t)s * 4, 0);
+		}
 	c = rd32(0x701AC);
 	if (c == 0) {
 		/* &70ADC: the race ends, unless a car is still within its first
@@ -768,6 +780,12 @@ static void race_setup(int32_t full)
 	wr32(0x75B0C, 0);
 	car_wipe();
 	stream_reset();
+	if (rd32(0x710E4) == 1) {
+		snd_attach(rd32(0x70D8C) + 1, "Engine");	/* &710DC */
+		snd_attach(rd32(0x70D8C) + 3, "Engine");
+	}
+	snd_stereo(rd32(0x70D8C) + 1, -0x5A);
+	snd_stereo(rd32(0x70D8C) + 3, 0x5A);
 	wr32(0x2B4A4, rd32(0x710EC));	/* the track's animation speed */
 	wr32(0x2B4A0, 0);		/* &712FC: animation phases */
 	wr32(0x2B634, 0);

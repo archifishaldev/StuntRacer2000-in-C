@@ -80,3 +80,40 @@ Offsets are from the start of the unpacked file. Units: 1 tile = `&800`? (unconf
 ## Models (in `Code`, table of 256 pointers at `&2B8CC`)
 
 Header of &30 bytes. Word 2 is the vertex count minus 1. Words `&28` and `&2C` are X and Z offsets. Vertices of 3 words follow at `+&30`, then faces. A face word packs up to four vertex indices as bytes (`&FF` ends the list); the next word, if above `&1000`, marks the end. Read by the front-end track map routine `gl%` at `&25B74`. Details still unconfirmed.
+
+## Voice modules (`Code/Sounds/*`, file type `&FFA`)
+
+Relocatable modules, one voice each, built from the same generator code.
+Word 4 is the init offset. At init+4 is `sub r0, pc, #imm` (the module
+base); the `ldr`s at init+8 and init+`&14` load the offsets of the segment list
+and of the sample data. The voice header is the target of the
+`add r0, pc, #imm` 8 bytes before `swi Sound_InstallVoice` (`&EF040183`):
+`+&1C` is the offset of the voice name, `+&38` is 1 to step by the channel's
+pitch and 0 (`Fuzz`) to step by the segment's.
+
+Segments are 5 words, ending at `-1`: start and end (offsets into the data),
+repeat count, pitch (`&100`, one byte a sample) and stereo (`&80`). Every
+voice has one segment over all its data except `Fuzz` (two, `&270F` repeats).
+The data is 8-bit signed linear.
+
+| File | Voice | Used for |
+|---|---|---|
+| `Engine`, `EMOD` | `Engine` | engines (channels 1 and 3) |
+| `Mod2` | `WHEELMD` | skids on tarmac |
+| `grass_skid` | `grass_skid` | skids on grass |
+| `BottomOut` | `BottomOut` | landing hard |
+| `SCrash` | `SCrash` | scraping a wall |
+| `ExplodeMD2` | `EXPLODEMD2` | crash |
+| `Transport` | `Transport` | reset to the track |
+| `CheckPt`, `Lap`, `Finished` | same | race progress |
+| `Start`, `Fuzz`, `Zoom` | same | front end and the attract mode |
+
+RISC OS 3.10 Sound_Control (SoundChannels `+&B10`): an amplitude of -15..-1
+becomes the logarithmic `((amp - 1) & 15) << 2 ^ &7F` (4 log steps a linear
+step, 16 an octave); a pitch of `&100`–`&7FFF` becomes the increment
+`T[r >> 24] >> ((r ^ &1F) & &FF)`, with `r` = (pitch + `&6AB0`) rotated right
+12 with bits 16–23 cleared and `T[i]` = 2^30 · 2^(i/256). A linear amplitude
+always gates the voice on, so it restarts its sample. Each sample adds the
+increment to the top 16 bits of the channel's pitch word; the byte read is
+256 times the carries plus the top 8 bits, so `&2000` (increment 203) plays
+at about 16.5 kHz at the game's 48 µs a sample.

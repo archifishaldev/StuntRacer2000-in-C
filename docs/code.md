@@ -122,7 +122,7 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&24A18` sky and scene | `model_scene` | `scene` |
 | `&2313C` / `&23164` / `&25E3C` depth-sorted list | `model_sort_reset`, `sort_insert`, `sort_draw` | `scene` |
 | `&61058`, `&68C44` dashboard sprites | `armlet_call` (interpreted) | `dash` |
-| `&5B120` player view (no engine sound yet) | `view_draw` | `view` |
+| `&5B120` player view, with the engine and skid sounds | `view_draw` | `view` |
 | `&6F77C` race frame, one player | `race_frame` | `frame` |
 | `&6F0EC` race control pass (no replay or timed mode) | `race_run` | `run` |
 | `&2B4B0`, `&2B64C`, `&2B594` track animations | `world_animate` | `run` |
@@ -131,6 +131,7 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&5D830` nearest car each side | `car_nearest` | `loop` |
 | `&6FCD0` race start, `&710F8` setup, `&6EA40` grid, `&750DC` streams | `race_start` | `start` |
 | front end file loads and race settings | `load_race` | `start` |
+| SoundChannels SWIs (ROM) and the voice modules | `snd_attach`, `snd_control`, `snd_mix` | every test (SWI log), `make test` |
 
 ## Starting a race from the files
 
@@ -158,7 +159,7 @@ The settings `load_race` makes:
 `race_start` then puts the cars on the grid: the X and Z of slot s come from
 the tables at [&6ED24 + 4g] and [&6ED14 + 4g], where g is the trailer byte
 +15. The heading comes from [&6ECE0 + 4g]. The screen wipes (&7460C, &749F8),
-the "get ready" VDU text (&71388), the sounds and the 1.5 s pause on the grid
+the "get ready" VDU text (&71388) and the 1.5 s pause on the grid
 are left to the platform.
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
@@ -256,8 +257,19 @@ picks the screen bank (or the bottom half for split mode 2), draws the scene
 from the car record's first seven words (angles, camera and an outside-view
 flag at `+&18`) and, unless that flag is set, the dashboard: the sprite with a
 variant from `+&70`, three needles from `+&74`, `+&70` and `+&EC` and a bar
-from `+&8C`. Between the dashboard and the radar, the engine and skid sounds
-of the two nearest cars are set with Sound_ControlPacked, unless `[&5ACA4]` is 1.
+from `+&8C`. Between the dashboard and the radar (`&5B454`–`&5B880`, unless
+`[&5ACA4]` is 1) come the sounds. The two nearest cars in the list at `&5C9C4`
+(normally the player's own car first) get engines on channels base+1 (or +3 in
+split mode 2) and base+3, the base being `[&5ACDC]` (0, or 4 for player 2).
+The pitch is `+&EC >> 4 + &1C00 + speed >> 5` plus half the clamped change in
+distance along the line to the camera (Doppler, kept at `&5B9D8`/`&5B9DC`).
+The amplitude falls by one step per `&4000` of distance. Channel base+2 gets
+the skid (`WHEELMD`, or `grass_skid` on surface 1) and, from the control bits
+at `+&54`, `BottomOut` (bit 0) and `SCrash` (bit 1, set by the sparks).
+The sparks routine (`&5AE2C`) plays `EXPLODEMD2` on base+4 and base+2 for a
+crash and mutes the skids for `&1E` frames (`[&5AE20]`). The race code plays
+`Transport` (reset, if `[&6F188]`), `CheckPt`, `Lap` and `Finished` on
+`[&70D8C]`+4.
 The radar draws two lines and a dot for each car in the list at `&5D808`,
 rotated by the car's heading (`+&58`).
 
@@ -287,7 +299,7 @@ mouse and also records the bits for replays.
 | OS_Word &0B/&0C | EventV handler | Read and write palette (fades). |
 | OS_ReadVduVariables &94/&95 | `Control` | Screen start and display start. |
 | OS_Claim/Release EventV | race loop | Flip on vsync. |
-| Sound_Control(Packed) | `Car_code`, `Control` | Sound effects. |
+| Sound_Control, Sound_AttachNamedVoice | `Car_code`, `Control` | Sound effects. |
 
 ## Ghidra
 

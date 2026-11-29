@@ -45,6 +45,11 @@ void car_update(uint32_t car, int32_t ai, int32_t player);
  */
 void car_collide(void);
 
+/* &5D068: angle of the vector (ip, fp) as a table offset, &1680 a turn.
+ * ret is the caller's return address, which the original keeps at &5D15C.
+ */
+int32_t car_angle(int32_t fp, int32_t ip, uint32_t ret);
+
 /* &5D830: the nearest other car on each side of `car`, or 0. */
 void car_nearest(uint32_t car, uint32_t *l, uint32_t *r);
 

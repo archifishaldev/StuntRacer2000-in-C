@@ -68,7 +68,23 @@ def diff_mem(arm, c, label):
     sbad = [o for o in range(SCREEN_SIZE) if a[o] != b[o]]
     for o in sbad[:10]:
         print("%s: screen &%X (row %d byte %d) arm=%02X c=%02X" % (label, SCREEN + o, o // 160, o % 160, a[o], b[o]))
-    return not bad and not sbad
+    return diff_sound(arm, c, label) and not bad and not sbad
+
+
+def diff_sound(arm, c, label):
+    """The sound SWIs since the last check, then forget them."""
+    n = ctypes.c_int32.in_dll(c.lib, "snd_nlog")
+    log = (ctypes.c_int32 * 5 * 64).in_dll(c.lib, "snd_log")
+    names = (ctypes.c_char * 16 * 64).in_dll(c.lib, "snd_log_name")
+    got = [(e[0], e[1], names[i].value.decode()) if e[0] == 0x4018A else tuple(e)
+           for i, e in enumerate(log[:min(n.value, 64)])]
+    want = arm.sounds[:64]
+    ok = got == want and n.value == len(arm.sounds)
+    if not ok:
+        print("%s: sound arm=%s c=%s (%d, %d calls)" % (label, want[:6], got[:6], len(arm.sounds), n.value))
+    n.value = 0
+    arm.sounds.clear()
+    return ok
 
 
 def test_div(dump):
@@ -277,13 +293,6 @@ def test_model(dump):
     return True
 
 
-def skip_sound(arm):
-    """The engine sound section of the view (&5B454-&5B880) is not
-    translated yet: jump over it in the ARM run."""
-    arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: uc.reg_write(UC_ARM_REG_PC, 0x5B884),
-                    begin=0x5B454, end=0x5B454)
-
-
 def keep_r10(arm):
     """The C keeps R10 across a directly drawn model (see model_scene); make
     the ARM do the same so the known divergence does not hide others."""
@@ -344,7 +353,6 @@ def test_view(dump):
     rnd = random.Random(13)
     car = 0x6E54C
     keep_r10(arm)
-    poke(arm, c, 0x5ACA4, 1)            # no engine sound (not translated yet)
     for i in range(60):
         for k in range(3):
             poke(arm, c, car + 4 * k, rnd.randrange(0x5A0) * 4)
@@ -371,7 +379,6 @@ def test_frame(dump):
     arm, c = Machine(dump), C(dump)
     frame = c.fn("race_frame", 0)
     keep_r10(arm)
-    skip_sound(arm)
     uc = arm.uc
     for i in range(30):
         uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
@@ -398,7 +405,6 @@ def test_loop(dump, frames=30, setup=None, c=None):
     if setup:
         setup(arm, c)
     keep_r10(arm)
-    skip_sound(arm)
     no_input(arm)
     for i in range(frames):
         poke(arm, c, 0x6ED10, 1)
@@ -432,7 +438,6 @@ def test_start(game):
         return False
     arm = Machine(bytes(c.mem))
     c.fn("race_start", 0)()
-    skip_sound(arm)
     # the screen wipes between banks (&7460C, &749F8) are the platform's
     for a in (0x7460C, 0x749F8):
         arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR)),
@@ -504,7 +509,6 @@ def test_run(dump):
     arm, c = Machine(dump), C(dump)
     run = c.fn("race_run", 3)
     keep_r10(arm)
-    skip_sound(arm)
     no_input(arm)
     for i in range(30):
         poke(arm, c, 0x6ED10, 1)

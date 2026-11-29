@@ -32,6 +32,7 @@ class Machine:
             self.uc.mem_map_ptr(flags << 26, LOW, UC_PROT_ALL, self.buf)
         self.keys = set(keys)      # internal key numbers reported as pressed by OS_Byte &81
         self.swis = []
+        self.sounds = []           # Sound_Control and Sound_AttachNamedVoice calls
         self.vsync = 0
         self.uc.hook_add(UC_HOOK_INTR, self._swi)
         for a in PSR_RETURN:
@@ -43,8 +44,15 @@ class Machine:
     def _swi(self, uc, intno, user):
         pc = uc.reg_read(UC_ARM_REG_PC)
         num = int.from_bytes(uc.mem_read(pc - 4, 4), "little") & 0xFFFFFF
-        r = [uc.reg_read(UC_ARM_REG_R0 + i) for i in range(3)]
+        r = [uc.reg_read(UC_ARM_REG_R0 + i) for i in range(4)]
         self.swis.append((pc - 4, num, r[0]))
+        s = [v - (1 << 32) if v & 0x80000000 else v for v in r]
+        if num & ~0x20000 == 0x4018A:
+            self.sounds.append((num & ~0x20000, s[0], bytes(uc.mem_read(r[1], 16)).split(b"\0")[0].decode()))
+        elif num & ~0x20000 == 0x40189:
+            self.sounds.append((num & ~0x20000, *s))
+        elif num & ~0x20000 == 0x40142:
+            self.sounds.append((0x40142, s[0], s[1], 0, 0))
         if num & ~0x20000 == 6 and r[0] == 0x81:            # OS_Byte 129: INKEY
             key = (r[1] & 0xFF) ^ 0xFF if r[2] == 0xFF else None
             hit = 0xFF if key in self.keys else 0

@@ -761,11 +761,6 @@ static void ball_tick(void)
 #define S_POS 0x24E70u
 #define S_RAW 0x24E7Cu
 
-static int32_t iabs(int32_t v)
-{
-	return v < 0 ? (int32_t)(0u - (uint32_t)v) : v;
-}
-
 /* &24E88 (and &5D184 for the radar): rotate the (x, y, z) at out + 12 by the
  * matrix m into out as (x, depth, y).
  */

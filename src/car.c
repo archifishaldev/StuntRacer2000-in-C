@@ -6,6 +6,7 @@
 #include "car.h"
 #include "fixmath.h"
 #include "mem.h"
+#include "sound.h"
 #include "world.h"
 
 uint8_t key_state[256];
@@ -26,11 +27,6 @@ uint8_t key_state[256];
 static int32_t shl(int32_t v, int n)
 {
 	return (int32_t)((uint32_t)v << n);
-}
-
-static int32_t iabs(int32_t v)
-{
-	return v < 0 ? -v : v;
 }
 
 /* Table offset (byte index) of an angle in &5A0000 units. */
@@ -74,7 +70,7 @@ static void bump(uint32_t car)
 /* &5D068: angle of the vector (ip, fp) as a table offset, &1680 a turn.
  * ret is the caller's return address, which the original keeps at &5D15C.
  */
-static int32_t angle(int32_t fp, int32_t ip, uint32_t ret)
+int32_t car_angle(int32_t fp, int32_t ip, uint32_t ret)
 {
 	int32_t sb;
 	int32_t sl;
@@ -163,7 +159,7 @@ static void rotate(int32_t x, int32_t y, int32_t z)
 }
 
 /* &5AE2C: throw up to four sparks from the car into the particle slots at
- * &60098. kind 1 is a crash (the original also plays two sounds here).
+ * &60098. kind 1 is a crash, with the explosion on two channels.
  */
 static void sparks(uint32_t car, int32_t kind)
 {
@@ -185,8 +181,14 @@ static void sparks(uint32_t car, int32_t kind)
 
 	wr32(0x5AF04, (int32_t)car);
 	wr32(0x5AFF8, kind);
-	if (kind == 1)
+	if (kind == 1) {
+		lr = rd32(0x5ACDC);
+		snd_attach(lr + 4, "EXPLODEMD2");
+		snd_attach(lr + 2, "EXPLODEMD2");
+		snd_control(lr + 4, -15, 0x800, 0);
+		snd_control(lr + 2, -15, 0x600, 0);
 		wr32(0x5AE20, 0x1E);
+	}
 	if (rd32(0x5AE20) == 0 && F(0x34) != 6)
 		S(0x54, F(0x54) | 2);
 	r0 = F(0x28);
@@ -288,8 +290,8 @@ static void trackside_camera(uint32_t car)
 	S(0x44, r0);
 	S(0x48, r1);
 	S(0x4C, r2);
-	S(0x00, angle(r0, r1, 0x5DD4C) & ~3);
-	S(0x04, angle(r2, iabs(r0) + iabs(r1), 0x5DD7C) & ~3);
+	S(0x00, car_angle(r0, r1, 0x5DD4C) & ~3);
+	S(0x04, car_angle(r2, iabs(r0) + iabs(r1), 0x5DD7C) & ~3);
 }
 
 /* &5DA10: player keys for the camera, then the camera vector. */
@@ -611,7 +613,7 @@ static void surface_angles(uint32_t car)
 {
 	int32_t r1;
 
-	r1 = angle(asr(rd32(P_LEFT + 4) + rd32(P_RIGHT + 4), 1) - rd32(P_CENTRE + 4), 0x64, 0x5CECC);
+	r1 = car_angle(asr(rd32(P_LEFT + 4) + rd32(P_RIGHT + 4), 1) - rd32(P_CENTRE + 4), 0x64, 0x5CECC);
 	if (rd32(P_CENTRE) == -8) {
 		if (r1 > 0x10E0)
 			r1 = r1 - 0x10E0 + 0x5A0;
@@ -619,7 +621,7 @@ static void surface_angles(uint32_t car)
 			r1 = 0x10E0 - (0x5A0 - r1);
 	}
 	S(0x5C, shl(r1, 10));
-	r1 = angle(rd32(P_LEFT + 4) - rd32(P_RIGHT + 4), 0x78, 0x5CF2C);
+	r1 = car_angle(rd32(P_LEFT + 4) - rd32(P_RIGHT + 4), 0x78, 0x5CF2C);
 	S(0x60, shl(r1, 10));
 }
 
@@ -834,7 +836,7 @@ L5C140:
 		wr32(0x5CF4C, fp);
 		S(0xE8, F(0xE8) + fp);
 		if (F(0x5C) == 0) {
-			r1 = angle(asr(r5, 4), asr(r4, 4), 0x5C2F4);
+			r1 = car_angle(asr(r5, 4), asr(r4, 4), 0x5C2F4);
 			r3 = r1 - asr(F(0x58), 10);
 			if (r3 < 0)
 				r3 += 0x1680;

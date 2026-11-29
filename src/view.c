@@ -11,6 +11,8 @@
 #include "mem.h"
 #include "model.h"
 #include "poly.h"
+#include "sound.h"
+#include "car.h"
 
 #define V_BASE 0x5ACBCu
 #define V_SCREEN 0x5ACE4u
@@ -181,6 +183,171 @@ static void radar(int32_t split)
 	} while (--n >= 0);
 }
 
+/* 15 - d >> n, at least 0, below the channel base: the amplitude of a sound
+ * d away.
+ */
+static int32_t loud(int32_t base, int32_t d, int n)
+{
+	int32_t r1;
+
+	r1 = 15 - asr(d, n);
+	if (r1 < 0)
+		r1 = 0;
+	return base - r1;
+}
+
+/* &5B524-&5B564: the offset (r1, r2) turned by the table angle idx: the
+ * distance along the line from the car to the camera.
+ */
+static int32_t along(int32_t r1, int32_t r2, int32_t idx)
+{
+	return asr(r2 * rd32(SIN + (uint32_t)idx), 10) + asr(r1 * rd32(COS + (uint32_t)idx), 10);
+}
+
+static int32_t clamp_pitch(int32_t v)
+{
+	if (v > 0x1000)
+		v = 0x1000;
+	if (v < -0x1000)
+		v = -0x1001;
+	return v;
+}
+
+/* &5B454-&5B880: the engine of the nearest car (normally this one) and of
+ * the next nearest, with Doppler shift from the change in distance, and
+ * skids, bottoming out and scrapes. Cars are given by their position
+ * (car + &64): +&88 revs, +&10 speed, +&2C skid, +&3C surface, +&98 wreck,
+ * -&10 control bits (1 bottom out, 2 scrape).
+ */
+static void engine_sound(void)
+{
+	uint32_t car;
+	int32_t r1;
+	int32_t r2;
+	int32_t r3;
+	uint32_t list;
+	uint32_t fp;
+	int32_t n;
+	uint32_t r7;
+	uint32_t r8;
+	int32_t sb;
+	int32_t sl;
+	uint32_t lr;
+	int32_t d;
+	int32_t d1;
+	int32_t d2;
+	int32_t a;
+	int32_t old;
+	int32_t split;
+	int32_t r0;
+	int32_t ip;
+	int32_t fpd;
+	int32_t base;
+	uint32_t r6;
+
+	car = (uint32_t)rd32(V_CAR);
+	r1 = (int32_t)((uint32_t)rd32(car + 0xC) << 10);
+	r2 = (int32_t)((uint32_t)rd32(car + 0x10) << 10);
+	r3 = (int32_t)((uint32_t)rd32(car + 0x14) << 10);
+	wr32(0x5B9EC, r1);
+	wr32(0x5B9F0, r2);
+	wr32(0x5B9F4, r3);
+	wr32(0x5B9F8, r1);
+	wr32(0x5B9FC, r2);
+	wr32(0x5BA00, r3);
+	list = (uint32_t)rd32(0x5B9E4);	/* &5C9C4 */
+	fp = (uint32_t)rd32(list + 4);
+	n = rd32(list + 8);
+	r7 = car + 0x64;
+	r8 = r7;
+	sb = 0x10000000;
+	sl = sb;
+	do {
+		lr = (uint32_t)rd32(fp);
+		fp += 4;
+		if (rd32(lr + 0x98) == 0) {
+			d = iabs(rd32(lr) - r1);
+			if (d < iabs(rd32(lr + 4) - r2))
+				d = iabs(rd32(lr + 4) - r2);
+			if (d < iabs(rd32(lr + 8) - r3))
+				d = iabs(rd32(lr + 8) - r3);
+			if (d < sb) {
+				sl = sb;
+				r8 = r7;
+				sb = d;
+				r7 = lr;
+			} else if (d < sl) {
+				sl = d;
+				r8 = lr;
+			}
+		}
+	} while (--n >= 0);
+	d1 = asr(iabs(r1 - rd32(r7)), 10);
+	d2 = asr(iabs(r2 - rd32(r7 + 4)), 10);
+	a = car_angle(d1, d2, 0x5B53C);
+	wr32(0x5B9D4, a);
+	d = along(d1, d2, a & ~3);
+	split = rd32(V_SPLIT);
+	if (split <= 1) {
+		old = rd32(0x5B9D8);
+		wr32(0x5B9D8, d);
+	} else {
+		old = rd32(0x5B9DC);
+		wr32(0x5B9DC, d);
+	}
+	r0 = old - d;
+	sb = d;
+	fpd = r0 + asr(r0, 1);
+	ip = 0;
+	base = rd32(0x5ACDC);
+	if (split < 1) {
+		d1 = asr(r1 - rd32(r8), 10);
+		d2 = asr(r2 - rd32(r8 + 4), 10);
+		a = car_angle(d1, d2, 0x5B5BC);
+		d = along(d1, d2, a & ~3);
+		ip = rd32(0x5B9DC) - d;
+		wr32(0x5B9DC, d);
+		sl = d;
+		ip = clamp_pitch(ip + asr(ip, 1));
+		if (r8 != r7 && rd32(r8 + 0x98) == 0)
+			snd_control(base + 3, loud(base, sl, 14),
+				    asr(rd32(r8 + 0x88), 4) + 0x1C00 + asr(rd32(r8 + 0x10), 5) + asr(ip, 1), 0);
+	}
+	fpd = clamp_pitch(fpd);
+	if (rd32(r7 + 0x98) == 0) {
+		wr32(0x5BA04, loud(base, sb, 14));
+		snd_control(base + (split == 2 ? 3 : 1), loud(base, sb, 14),
+			    asr(rd32(r7 + 0x88), 4) + 0x1C00 + asr(rd32(r7 + 0x10), 5) + asr(fpd, 1), 0);
+	}
+	if (rd32(0x5AE20) == 0) {
+		if (split == 0 && r7 != r8 && rd32(r7 + 0x2C) == 0 && rd32(r8 + 0x2C) != 0) {
+			r6 = (uint32_t)rd32(r8 + 0x2C);
+			snd_attach(base + 2, rd32(r8 + 0x3C) == 1 ? "grass_skid" : "WHEELMD");	/* &5BA28, &5BA20 */
+			snd_control(base + 2, loud(base, sl, 13), (int32_t)r6 + 0x2200 + asr(ip, 1), 0);
+		} else if (rd32(r7 + 0x2C) != 0) {
+			r6 = (uint32_t)rd32(r7 + 0x2C);
+			snd_attach(base + 2, rd32(r7 + 0x3C) == 1 ? "grass_skid" : "WHEELMD");
+			snd_control(base + 2, loud(base, sb, 13), (int32_t)r6 + 0x2200 + asr(fpd, 1), 0);
+		}
+	}
+	if (split == 0 && (rd32(r8 - 0x10) & 1)) {
+		snd_attach(base + 2, "BottomOut");	/* &5BA34 */
+		snd_control(base + 2, loud(base, sl, 14), 0x1C00 + asr(ip, 1), 0);
+	}
+	if (rd32(r7 - 0x10) & 1) {
+		snd_attach(base + 2, "BottomOut");
+		snd_control(base + 2, loud(base, sb, 14), 0x1C00 + asr(fpd, 1), 0);
+	}
+	if (split == 0 && (rd32(r8 - 0x10) & 2)) {
+		snd_attach(base + 2, "SCrash");	/* &5B9CC */
+		snd_control(base + 2, loud(base, sl, 14), 0x1400, 0);
+	}
+	if (rd32(r7 - 0x10) & 2) {
+		snd_attach(base + 2, "SCrash");
+		snd_control(base + 2, loud(base, sb, 14), 0x1400, 0);
+	}
+}
+
 void view_draw(uint32_t car, int32_t split, uint32_t dash, int32_t radar_on, int32_t r4, int32_t r5)
 {
 	int32_t bank;
@@ -222,9 +389,8 @@ void view_draw(uint32_t car, int32_t split, uint32_t dash, int32_t radar_on, int
 		armlet_call((uint32_t)rd32(V_DASH), split ? screen - 0x5000 : screen, (uint32_t)gear, 0);
 		needles(car, split);
 	}
-	/* ponytail: engine and skid sounds (&5B454-&5B880) come with M4; they
-	 * run only when [&5ACA4] is not 1.
-	 */
+	if (rd32(0x5ACA4) != 1)
+		engine_sound();
 	if (rd32(V_RADAR) == 1)
 		radar(split);
 }

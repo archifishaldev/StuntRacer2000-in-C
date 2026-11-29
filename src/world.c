@@ -117,11 +117,6 @@ static struct hit h_box(int32_t x, int32_t y, uint32_t lit, int32_t type)
 	return r;
 }
 
-static int32_t iabs(int32_t v)
-{
-	return v < 0 ? (int32_t)(0u - (uint32_t)v) : v;
-}
-
 /* &296D8 family: kerb or jump of type -30; the height is computed by the caller. */
 static int h_jump_in(int32_t x, int32_t y, int32_t ax, int32_t ay)
 {
