@@ -84,6 +84,9 @@ void front_series(struct front *f);
 /* Choose the other driver (the original's menu items for drivers 1 and 2). */
 void front_swap(struct front *f);
 
+/* The screen shows FNk(TRUE)'s view of the loaded track behind it. */
+int front_backdrop(const struct front *f);
+
 /* The main menu is showing. */
 int front_main(const struct front *f);
 

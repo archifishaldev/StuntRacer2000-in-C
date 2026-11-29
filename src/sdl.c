@@ -645,6 +645,63 @@ static void browse_begin(const struct front *f, int league, int track)
 	race_view(cam);
 }
 
+/* FNk(TRUE) (lines 13170-13260): the view behind a screen such as Track
+ * information. Car 0 is the camera, turned to 180 * 16 on the grid, and it
+ * zooms in over 17 frames, its distance (w%!240) from 3 + 16 * 16 to 3 and
+ * its height (w%!60) from 200 + 16 * 16 to 200.
+ */
+static struct {
+	int on;
+	int step;		/* on%: 16 down to 0, then -1 */
+} backdrop;
+
+static void click(SDL_AudioDeviceID dev, const struct front *f, const char *name, int32_t amp, int32_t pitch);
+
+/* A pixel next to the text, across or diagonally. */
+static int near_text(const uint8_t *text, int i)
+{
+	int x;
+	int y;
+	int dx;
+	int dy;
+
+	x = i % W;
+	y = i / W;
+	for (dy = -1; dy <= 1; dy++)
+		for (dx = -1; dx <= 1; dx++)
+			if (x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H && text[(y + dy) * W + x + dx])
+				return 1;
+	return 0;
+}
+
+static void backdrop_begin(const struct front *f)
+{
+	int i;
+
+	detail(f->detail, 1);
+	wr32(0x6FC5C, 1);	/* !Qk% = 1: CALL od% */
+	race_start();
+	wr32(0x6FC5C, 0);
+	wr32(0x5ACBC, rd32((uint32_t)rd32(0x703EC)));
+	for (i = 0; i <= 6; i++)
+		wr32(grid_car(i) + 0xF0, 3);
+	wr32(grid_car(0) + 0x38, 180 * 16);
+	backdrop.step = 16;
+	backdrop.on = 1;
+}
+
+static void backdrop_frame(SDL_AudioDeviceID dev, const struct front *f)
+{
+	uint32_t cam;
+
+	cam = grid_car(0);
+	wr32(cam + 0xF0, 3 + backdrop.step * 16);
+	wr32(cam + 0x3C, 200 + (backdrop.step << 4));
+	race_view(cam);
+	if (backdrop.step-- == 0)
+		click(dev, f, "Finished", -15, 5376);
+}
+
 /* Lines 13290-13330: the path to car `to`, a straight line on the ground
  * while the camera turns 15 degrees a frame, pulls in and rises then falls.
  */
@@ -796,6 +853,7 @@ int main(int argc, char **argv)
 	Uint32 scroll_at;	/* PROCnb's scroll started, or 0 */
 	uint32_t idle;
 	struct front quiet;
+	static uint8_t text[W * H];	/* the menu's text, to outline over the view */
 	int was_main;		/* the main menu showed before the key */
 	int quit;
 	uint32_t next;
@@ -969,6 +1027,9 @@ int main(int argc, char **argv)
 				if (load_race(argv[1], f.d.series, f.practice_league, f.practice_track) != 0) {
 					front_key(&f, KEY_BACK);
 					f.note = f.d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
+				} else if (front_backdrop(&f)) {	/* PROCMa(TRUE) */
+					backdrop_begin(&f);
+					click(dev, &f, "Zoom", -15, 2560);
 				}
 			}
 			else if (act == FRONT_LIST)
@@ -1132,6 +1193,21 @@ int main(int argc, char **argv)
 				}
 			}
 			front_draw(&f, menu, bound);
+			backdrop.on = backdrop.on && front_backdrop(&f);
+			if (backdrop.on) {
+				if (backdrop.step >= 0) {
+					SDL_LockAudioDevice(dev);
+					backdrop_frame(dev, &f);
+					SDL_UnlockAudioDevice(dev);
+				}
+				/* PROCa's outline in colour 9 round the text, then the view */
+				scr = screen_at((uint32_t)rd32(SCREEN_BASE) + (uint32_t)rd32(BANK) * 0xA000);
+				for (i = 0; i < W * H; i++)
+					text[i] = menu[i] != FRONT_CLEAR;
+				for (i = 0; i < W * H; i++)
+					if (!text[i] && !near_text(text, i))
+						menu[i] = i & 1 ? scr[i / 2] >> 4 : scr[i / 2] & 15;
+			}
 			if (scroll_at)
 				front_scroll(menu, (int32_t)((SDL_GetTicks() - scroll_at) / 20));
 			present(ren, tex, pal, frame == shot_at, menu, picture(argv[1], front_picture(&f)));

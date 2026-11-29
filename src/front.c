@@ -442,6 +442,11 @@ int front_picture(const struct front *f)
 	return r->crashed ? 4 : 3;
 }
 
+int front_backdrop(const struct front *f)
+{
+	return f->screen == INFO;
+}
+
 int front_main(const struct front *f)
 {
 	return f->screen == MAIN;
