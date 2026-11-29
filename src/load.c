@@ -85,7 +85,12 @@ static int load_file(const char *dir, const char *name, uint32_t at)
 
 int load_names(const char *dir, uint8_t *out, uint32_t size)
 {
-	return unpack_file(dir, "Code/Names", out, size) == size ? 0 : -1;
+	return load_unpacked(dir, "Code/Names", out, size);
+}
+
+int load_unpacked(const char *dir, const char *name, uint8_t *out, uint32_t size)
+{
+	return unpack_file(dir, name, out, size) == size ? 0 : -1;
 }
 
 /* PROCob: a name in the font's code (ASCII - 32), its length in byte 15. */

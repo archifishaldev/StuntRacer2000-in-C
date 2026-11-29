@@ -20,6 +20,11 @@ int load_race(const char *dir, int series, int league, int track);
 #define LOAD_NAMES (17 * 6 * 16)
 int load_names(const char *dir, uint8_t *out, uint32_t size);
 
+/* *CLOAD: unpack dir/name (a ,154 packed file such as Pictures/Pic2) to
+ * out, which holds size bytes, the file's unpacked size. Returns 0 or -1.
+ */
+int load_unpacked(const char *dir, const char *name, uint8_t *out, uint32_t size);
+
 /* PROCob: write the name s in the race font's code (ASCII - 32) at `at`,
  * 15 bytes and its length in the 16th.
  */

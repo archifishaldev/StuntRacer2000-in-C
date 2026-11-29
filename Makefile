@@ -23,7 +23,7 @@ clean:
 
 .PHONY: test clean
 
-LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c src/view.c src/race.c src/hud.c src/unpack.c src/load.c src/sound.c src/music.c src/game.c src/front.c
+LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c src/view.c src/race.c src/hud.c src/unpack.c src/load.c src/sound.c src/music.c src/game.c src/front.c src/intro.c
 
 build/libsr.so: $(LIB_SRC) src/*.h
 	@mkdir -p build
@@ -31,7 +31,7 @@ build/libsr.so: $(LIB_SRC) src/*.h
 
 difftest: build/libsr.so
 	.venv/bin/python -I tools/difftest.py orig/dumps/dump01_log.bin
-	.venv/bin/python -I tools/difftest.py orig/SR2000-1998 start tracks music
+	.venv/bin/python -I tools/difftest.py orig/SR2000-1998 start tracks music fuzz
 
 .PHONY: difftest
 

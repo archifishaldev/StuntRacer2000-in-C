@@ -8,9 +8,9 @@
 #define GLYPHS 96
 
 /* the race palette's colours */
-enum { BLACK = 9, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
+enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, MUSIC };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS };
 
 const int32_t front_bit[CONTROLS] = { 1, 2, 4, 8, 0x10, 0x20 };
 const char *const front_control[CONTROLS] = {
@@ -18,7 +18,7 @@ const char *const front_control[CONTROLS] = {
 };
 
 static const char *const main_row[] = {
-	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "New driver", "Music", "Quit"
+	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "New driver", "Options", "Quit"
 };
 static const char *const practice_row[] = { "Practice alone", "With the other cars", "Back" };
 static const char *const two_row[] = {
@@ -27,7 +27,7 @@ static const char *const two_row[] = {
 static const char *const garage_row[GARAGE_ITEMS] = {
 	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
 };
-static const char *const music_row[] = { "Menu music", "Driving music", "Tune", "Back" };
+static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Back" };
 static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
 static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
 
@@ -47,8 +47,8 @@ static int rows(const struct front *f, int screen)
 		return 5;
 	case KEYS:
 		return BINDINGS + 1;
-	case MUSIC:
-		return 4;
+	case OPTIONS:
+		return 5;
 	default:
 		return 1;
 	}
@@ -70,6 +70,7 @@ void front_init(struct front *f, int have_driver)
 	f->menu_music = 1;
 	f->drive_music = 0;
 	f->tune = 1;
+	f->pictures = 1;
 	go(f, have_driver ? MAIN : NAME);
 }
 
@@ -103,7 +104,7 @@ static int pick_main(struct front *f)
 		f->name[0] = '\0';
 		return FRONT_MENU;
 	case 8:
-		go(f, MUSIC);
+		go(f, OPTIONS);
 		return FRONT_MENU;
 	default:
 		return FRONT_QUIT;
@@ -186,18 +187,46 @@ int front_key(struct front *f, int key)
 			return FRONT_MENU;
 		f->bind = f->row;
 		return FRONT_BIND;
-	case MUSIC:
+	case OPTIONS:
 		if (dir == 0)
 			return FRONT_MENU;
 		if (f->row == 0)
 			f->menu_music = !f->menu_music;
 		else if (f->row == 1)
 			f->drive_music = !f->drive_music;
-		else
+		else if (f->row == 2)
 			f->tune = (f->tune + dir + 3) % 3;
+		else {
+			f->pictures = !f->pictures;
+			return FRONT_MENU;
+		}
 		return FRONT_MUSIC;
 	}
 	return FRONT_MENU;
+}
+
+int front_won(const struct front *f)
+{
+	return f->kind == GAME_RACE && f->r.advance && f->d.league == 5 && f->d.track > 1;
+}
+
+int front_picture(const struct front *f)
+{
+	const struct result *r;
+
+	r = &f->r;
+	if (f->screen != RESULTS || !f->pictures || (f->kind != GAME_QUALIFY && f->kind != GAME_RACE))
+		return 0;
+	if (front_won(f))
+		return 8;	/* the championship won (line 12640) */
+	/* ponytail: CRASHED (Pic4) is the car's wreck flag in the original, which
+	 * the port does not keep; a suspended or incomplete session stands in.
+	 */
+	if (r->suspended || r->incomplete)
+		return 4;
+	if (f->kind == GAME_QUALIFY)
+		return r->place < 6 ? 2 : 3;	/* lines 5980-6050 */
+	return r->place < 3 ? 5 + r->place : 3;
 }
 
 void front_results(struct front *f)
@@ -376,9 +405,10 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		}
 		row(px, f, BINDINGS, y, "Back");
 		break;
-	case MUSIC:
-		for (i = 0, y = 80; i < 4; i++, y += 14)
-			row(px, f, i, y, music_row[i]);
+	case OPTIONS:
+		for (i = 0, y = 80; i < 5; i++, y += 14)
+			row(px, f, i, y, option_row[i]);
+		put(px, 176, 122, GREEN, f->pictures ? "On" : "Off");
 		put(px, 176, 80, GREEN, f->menu_music ? "On" : "Off");
 		put(px, 176, 94, GREEN, f->drive_music ? "On" : "Off");
 		put(px, 176, 108, GREEN, tune_name[f->tune]);

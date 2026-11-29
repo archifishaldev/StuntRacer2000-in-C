@@ -40,6 +40,7 @@ struct front {
 	int menu_music;		/* M%: music in the menus (default on) */
 	int drive_music;	/* W%: music while driving, the car sounds on 5-8 */
 	int tune;		/* ib%: the menus' tune, 0-2 */
+	int pictures;		/* _f%: pictures behind the results (default on) */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */
@@ -56,6 +57,15 @@ void front_results(struct front *f);
 
 /* Copy the font from memory loaded by load_race before front_draw. */
 void front_font(void);
+
+/* After a session: the championship has just been won (PROCgb). */
+int front_won(const struct front *f);
+
+/* PROCT: the picture (Pictures/Pic2-8) behind the current screen, or 0. */
+int front_picture(const struct front *f);
+
+/* The palette number front_draw clears to: a picture shows through it. */
+#define FRONT_CLEAR 9
 
 /* Draw the current screen. `bound` names each binding's key. */
 void front_draw(const struct front *f, uint8_t *px, const char *const bound[BINDINGS]);

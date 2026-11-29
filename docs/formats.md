@@ -49,11 +49,15 @@ Verification: unpacked `Code/DashBd2` and `Code/Names` match dump 00 byte for by
 | `Tracks-S1/TrackNN` | 25936 each | 17 tracks (11–44, 51) plus 97 and 98. At `&5444C` in dump 00 (track 11). |
 | `Tracks-S1/RecNN` | 24936 each | One per track. At `&75CCC` in dump 00. Probably AI or demo driving data. |
 | `Pictures/PicN`, `Intro/Pic1` | 81920 | 320×256 at 8 bpp: MODE 13 screen images. |
-| `Intro/PromoPic` | 40960 | 320×256 at 4 bpp (MODE 9?). |
+| `Intro/PromoPic` | 40960 | 640×256 at 2 bpp (MODE 8), the intro's picture. |
 
 ## Screen
 
-The pictures imply 320×256 with 256 colours (MODE 13). This still needs confirming from the VIDC state.
+The pictures are MODE 13 screens in its default palette: a byte is
+B3 G3 G2 R3 B2 R2 T1 T0, the tint bits shared by all three guns (4 bits a
+gun). `Pictures/Pic2`–`Pic8` go behind the results (`PROCM`, `PROCT`): 2
+qualified, 3 failed, 4 crashed or suspended, 5–7 first to third in a race,
+8 the championship won. `Intro/Pic1` shows while the game loads.
 
 ## Memory dumps
 

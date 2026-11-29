@@ -312,8 +312,8 @@ static uint8_t *read_file(const char *path, uint32_t *len, uint32_t pad)
 	return buf;
 }
 
-/* Notes/<name>,c74 with the name in any case. */
-static uint8_t *read_note(const char *dir, const char *name, uint32_t *len)
+/* <notes>/<name>,c74 with the name in any case. */
+static uint8_t *read_note(const char *notes, const char *name, uint32_t *len)
 {
 	char want[64];
 	char path[1024];
@@ -323,8 +323,7 @@ static uint8_t *read_note(const char *dir, const char *name, uint32_t *len)
 	size_t i;
 
 	snprintf(want, sizeof want, "%s,c74", name);
-	snprintf(path, sizeof path, "%s/Notes", dir);
-	d = opendir(path);
+	d = opendir(notes);
 	if (d == NULL)
 		return NULL;
 	buf = NULL;
@@ -332,7 +331,7 @@ static uint8_t *read_note(const char *dir, const char *name, uint32_t *len)
 		for (i = 0; want[i] != '\0' && tolower((unsigned char)e->d_name[i]) == tolower((unsigned char)want[i]); i++)
 			;
 		if (want[i] == '\0' && e->d_name[i] == '\0') {
-			snprintf(path, sizeof path, "%s/Notes/%s", dir, e->d_name);
+			snprintf(path, sizeof path, "%s/%s", notes, e->d_name);
 			buf = read_file(path, len, 0);
 		}
 	}
@@ -341,7 +340,7 @@ static uint8_t *read_note(const char *dir, const char *name, uint32_t *len)
 }
 
 /* &A44: append sample s, named at song offset `at`, to the arena. */
-static int install(const char *dir, int s, uint32_t at)
+static int install(const char *notes, int s, uint32_t at)
 {
 	char name[16];
 	uint32_t i;
@@ -359,9 +358,9 @@ static int install(const char *dir, int s, uint32_t at)
 	n = i - dot < sizeof name - 1 ? i - dot : sizeof name - 1;
 	memcpy(name, song + dot, n);
 	name[n] = '\0';
-	buf = read_note(dir, name, &len);
+	buf = read_note(notes, name, &len);
 	if (buf == NULL || len < 0x10) {
-		fprintf(stderr, "%s/Notes/%s: not found\n", dir, name);
+		fprintf(stderr, "%s/%s: not found\n", notes, name);
 		free(buf);
 		return -1;
 	}
@@ -385,6 +384,7 @@ static int install(const char *dir, int s, uint32_t at)
 int music_load(const char *dir, int tune)
 {
 	char path[1024];
+	char notes[1024];
 	int s;
 	uint32_t at;
 
@@ -397,7 +397,13 @@ int music_load(const char *dir, int tune)
 	memset(voice, 0, sizeof voice);
 	for (s = 0; s < SAMPLES; s++)
 		slot[s].off = 0xFFFFFFFFu;
-	snprintf(path, sizeof path, "%s/Music/Type%d,c75", dir, tune);
+	if (tune < 0) {		/* Intro.Intro: Intro.Start with Sounds$Dir Intro */
+		snprintf(path, sizeof path, "%s/Intro/Start,c75", dir);
+		snprintf(notes, sizeof notes, "%s/Intro", dir);
+	} else {
+		snprintf(path, sizeof path, "%s/Music/Type%d,c75", dir, tune);
+		snprintf(notes, sizeof notes, "%s/Notes", dir);
+	}
 	song = read_file(path, &song_len, 0);
 	if (song == NULL || song_len < 0x88 || w32(song, 4) + 0x600 > song_len) {
 		fprintf(stderr, "%s: not found or bad\n", path);
@@ -407,7 +413,7 @@ int music_load(const char *dir, int tune)
 	}
 	for (s = 0; s < SAMPLES; s++) {
 		at = w32(song, 8 + 4 * (uint32_t)s);
-		if (at != 0 && install(dir, s, at) != 0) {
+		if (at != 0 && install(notes, s, at) != 0) {
 			free(song);
 			song = NULL;
 			return -1;

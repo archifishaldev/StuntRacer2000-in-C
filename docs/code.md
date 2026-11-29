@@ -349,6 +349,20 @@ or carries on into a race and restarts after it. With driving music the car
 sounds move to channels 5–8: `[&70D8C]` and `[&5ACDC]` become 4 (line
 10510).
 
+## Intro
+
+`Intro.Intro` is BASIC around an assembler routine, `fuzzy%`, that fills
+the second MODE 8 screen bank with static from a two-word generator (`EOR
+R0,R0,R1,ROR R1`, `ADD R1,R1,R0`). With `!merge%` set it ORs the static
+onto the picture in the first bank (`Intro/PromoPic`), adding `R1` when bit
+2 is set, sliding the source by `R1 >> 31` bytes (an unaligned `LDR`, which
+the ARM2 rotates) and inverting it with bit 3. The BASIC runs 1.5 s of
+static, then 2.5 s with a random `merge` and the display start jumping (OS_Word
+22), the `Fuzz` voice's volume flickering, then shows the clean bank and
+starts `Intro/Start` on ExSound. `src/intro.c` translates `fuzzy%`;
+`difftest.py GAMEDIR fuzz` assembles it by hand and runs it in Unicorn
+with the rotated loads done in a hook.
+
 ## OS calls used
 
 | SWI | Where | Use |

@@ -6,7 +6,7 @@ in Unicorn (tools/armcall.py) and its C version (build/libsr.so, loaded with
 ctypes), then compares the results and the whole memory image &0-&80000.
 
 Usage: difftest.py DUMP [TEST ...]     (make difftest)
-       difftest.py GAMEDIR start tracks music   (from the game files)
+       difftest.py GAMEDIR start tracks music fuzz   (from the game files)
 """
 import ctypes
 import os
@@ -14,7 +14,7 @@ import random
 import sys
 
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R3, UC_ARM_REG_R10, UC_ARM_REG_LR, UC_ARM_REG_SP, UC_ARM_REG_PC,
+from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R9, UC_ARM_REG_R10, UC_ARM_REG_LR, UC_ARM_REG_SP, UC_ARM_REG_PC,
                                 UC_ARM_REG_CPSR, UC_ARM_REG_SPSR)
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
@@ -613,12 +613,111 @@ def test_music(game, tunes=(0, 1, 2, 3), ticks=3000):
     return ok
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music}
+def fuzzy_code(base):
+    """Intro lines 680-730 (fuzzy% and its data) assembled at base, by hand:
+    no ARM assembler here. Returns (bytes, labels)."""
+    AL, EQ, NE, MI, PL = 0xE, 0, 1, 4, 5
+    AND, EOR, SUB, ADD, TST, CMP, ORR = 0, 1, 2, 4, 8, 10, 12
+    lab = {"off": 0, "bl": 12, "r1": 20, "r2": 24, "countdown": 28, "nextscreen": 32, "merge": 36, "minus": 40}
+    data = [0] * 3 + [0, 0, 1023, 1023, 160 * 255 + 156, -40960 & 0xFFFFFFFF, 0, 0xFFFFFFFF]
+    prog = []   # (label or None, function of (pc, labels) -> word)
+
+    def dp(op, rd, rn, op2, cond=AL, s=0, imm=False):
+        return lambda pc, l: cond << 28 | imm << 25 | op << 21 | (s or op in (TST, CMP)) << 20 | rn << 16 | rd << 12 | op2
+
+    def reg(rm, kind=0, amount=0, rs=None):
+        return rm | kind << 5 | (rs << 8 | 16 if rs is not None else amount << 7)
+
+    def ldr_lit(rd, name):
+        def f(pc, l):
+            off = l[name] - (pc + 8)
+            return 0xE5100000 | (off >= 0) << 23 | 15 << 16 | rd << 12 | abs(off)
+        return f
+
+    def mem(load, rd, rn, rm):
+        return lambda pc, l: 0xE7800000 | load << 20 | rn << 16 | rd << 12 | rm
+
+    def b(name, cond=AL):
+        return lambda pc, l: cond << 28 | 0xA << 24 | ((l[name] - pc - 8) >> 2) & 0xFFFFFF
+
+    def adr(rd, name):
+        return lambda pc, l: 0xE24F0000 | rd << 12 | (pc + 8 - l[name])
+
+    half = [dp(AND, 8, 0, reg(1)), dp(ORR, 8, 8, reg(0)), dp(TST, 0, 7, 4, imm=True),
+            dp(ORR, 8, 8, reg(1), cond=NE)]
+    store = [mem(1, 10, 9, 4), dp(TST, 0, 7, 8, imm=True), dp(EOR, 10, 10, reg(12), cond=NE),
+             dp(ORR, 10, 10, reg(8)), mem(0, 10, 5, 4), dp(SUB, 4, 4, 4, s=1, imm=True), b("leaveloop", MI)]
+    prog = [("fuzzy", ldr_lit(4, "countdown")), (None, ldr_lit(5, "bl")), (None, ldr_lit(6, "nextscreen")),
+            (None, ldr_lit(7, "merge")), (None, ldr_lit(12, "minus")), (None, dp(ADD, 9, 6, reg(5))),
+            ("fuzzyloop", adr(2, "r1")), (None, lambda pc, l: 0xE8920003),
+            (None, dp(EOR, 0, 0, reg(1, 3, rs=1))), (None, dp(ADD, 1, 1, reg(0))),
+            (None, lambda pc, l: 0xE8820003), (None, dp(CMP, 0, 7, 0, imm=True)), (None, b("directstore", EQ))]
+    prog += [(None, f) for f in half]
+    prog += [(None, dp(TST, 0, 7, 4, imm=True)), (None, dp(TST, 0, 0, 15, cond=NE, imm=True)),
+             (None, dp(ADD, 9, 9, reg(1, 1, 31), cond=NE))]
+    prog += [(None, f) for f in store + half + store]
+    prog += [(None, b("fuzzyloop")), ("directstore", mem(0, 0, 5, 4)), (None, dp(SUB, 4, 4, 4, s=1, imm=True)),
+             (None, b("leaveloop", MI)), (None, mem(0, 1, 5, 4)), (None, dp(SUB, 4, 4, 4, s=1, imm=True)),
+             (None, b("fuzzyloop", PL)), ("leaveloop", lambda pc, l: 0xE1A0F00E)]
+    at = 4 * len(data)
+    for name, _ in prog:
+        if name:
+            lab[name] = at
+        at += 4
+    words = data + [f(base + 4 * len(data) + 4 * i, {k: base + v for k, v in lab.items()}) for i, (_, f) in enumerate(prog)]
+    return b"".join(w.to_bytes(4, "little") for w in words), lab
+
+
+def test_fuzz(game, calls=12):
+    """Intro's fuzzy% (hand assembled, with the ARM2's rotated unaligned
+    loads emulated in a hook) against intro_fuzz, through static, every
+    merge mode and the final inverted pass."""
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM
+
+    class Intro(ctypes.Structure):
+        _fields_ = [("mem", ctypes.c_uint8 * 81920), ("r1", ctypes.c_uint32), ("r2", ctypes.c_uint32),
+                    ("merge", ctypes.c_uint32), ("start", ctypes.c_uint32), ("phase", ctypes.c_int), ("time", ctypes.c_int)]
+
+    lib = ctypes.CDLL("build/libsr.so")
+    t = Intro()
+    if lib.intro_init(ctypes.byref(t), game.encode()) != 0:
+        return False
+    code, lab = fuzzy_code(0x8000)
+    uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    uc.mem_map(0, 0x200000)
+    uc.mem_write(0x8000, code)
+    uc.mem_write(0x8000 + lab["bl"], (0x100000 + 40960).to_bytes(4, "little"))
+    uc.mem_write(0x100000, bytes(t.mem))
+    uc.mem_write(0, (0xE1A0F00E).to_bytes(4, "little"))
+
+    def ldr(uc, addr, size, user):   # LDR R10,[R9,R4] as the ARM2 does it: Unicorn loads unaligned words whole
+        if int.from_bytes(uc.mem_read(addr, 4), "little") == 0xE799A004:
+            a = (uc.reg_read(UC_ARM_REG_R9) + uc.reg_read(UC_ARM_REG_R4)) & 0xFFFFFFFF
+            w = int.from_bytes(uc.mem_read(a & ~3, 4), "little")
+            r = (a & 3) * 8
+            uc.reg_write(UC_ARM_REG_R10, (w >> r | w << (32 - r)) & 0xFFFFFFFF if r else w)
+            uc.reg_write(UC_ARM_REG_PC, addr + 4)
+    uc.hook_add(UC_HOOK_CODE, ldr, begin=0x8000, end=0x8000 + len(code))
+    ok = True
+    rng = random.Random(1)
+    for n in range(calls):
+        t.merge = 0 if n < 3 else 8 if n == calls - 1 else rng.getrandbits(32)
+        uc.mem_write(0x8000 + lab["merge"], t.merge.to_bytes(4, "little"))
+        uc.reg_write(UC_ARM_REG_LR, 0)
+        uc.emu_start(0x8000 + lab["fuzzy"], 0, count=2_000_000)
+        lib.intro_fuzz(ctypes.byref(t))
+        if bytes(uc.mem_read(0x100000, 81920)) != bytes(t.mem):
+            print("fuzz: call %d (merge %08X) differs" % (n, t.merge))
+            ok = False
+    return ok
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music, "fuzz": test_fuzz}
 
 
 def main():
     dump = sys.argv[1]
-    names = sys.argv[2:] or [n for n in TESTS if n not in ("start", "tracks", "music")]  # these take the game directory
+    names = sys.argv[2:] or [n for n in TESTS if n not in ("start", "tracks", "music", "fuzz")]  # these take the game directory
     ok = True
     for name in names:
         res = TESTS[name](dump)

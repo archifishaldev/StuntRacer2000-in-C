@@ -7,7 +7,8 @@
 #include <stdint.h>
 
 /* ExS_MusicLoad (SWI 7): load Music/Type<tune> from the game directory `dir`
- * and its samples from Notes, then start it. Returns 0, or -1 if a file is
+ * and its samples from Notes, then start it; tune -1 is the intro's
+ * Intro/Start with its samples in Intro. Returns 0, or -1 if a file is
  * missing or bad (the music then stays stopped).
  */
 int music_load(const char *dir, int tune);

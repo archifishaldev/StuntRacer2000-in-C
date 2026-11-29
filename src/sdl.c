@@ -6,6 +6,7 @@
  * in the SDL preference directory; with them, a practice on that track of
  * series 1 and nothing else.
  * With SR_SHOT=n in the environment it writes frame n to shot.ppm and stops.
+ * The front end starts with the intro and Intro/Pic1; a key skips them.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,7 @@
 #include "car.h"
 #include "front.h"
 #include "game.h"
+#include "intro.h"
 #include "load.h"
 #include "mem.h"
 #include "music.h"
@@ -26,6 +28,8 @@
 #define FRAME_MS 100		/* the race loop waits for 5 vsyncs at 50 Hz */
 #define SCREEN_BASE 0x5ACBCu
 #define BANK 0x5AD78u
+#define NO_TUNE -2
+#define PIC1_MS 5000		/* Intro/Pic1 shows while runimage loads the game */
 
 /* The race palette as VIDC1 words (&BGR, 4 bits a gun), from the kernel's
  * copy at &1388 in an emulator dump.
@@ -131,7 +135,7 @@ static void load_keys(const char *path)
 	fclose(f);
 }
 
-static void shot(const uint32_t *px)
+static void shot(const uint32_t *px, int w)
 {
 	FILE *f;
 	int i;
@@ -139,8 +143,8 @@ static void shot(const uint32_t *px)
 	f = fopen("shot.ppm", "wb");
 	if (f == NULL)
 		return;
-	fprintf(f, "P6 %d %d 255\n", W, H);
-	for (i = 0; i < W * H; i++) {
+	fprintf(f, "P6 %d %d 255\n", w, H);
+	for (i = 0; i < w * H; i++) {
 		putc(px[i] >> 16 & 0xFF, f);
 		putc(px[i] >> 8 & 0xFF, f);
 		putc(px[i] & 0xFF, f);
@@ -148,25 +152,72 @@ static void shot(const uint32_t *px)
 	fclose(f);
 }
 
-/* Show the race screen, or the front end's picture `menu`. */
-static void present(SDL_Renderer *r, SDL_Texture *t, const uint32_t *pal, int save, const uint8_t *menu)
+/* Show w by H pixels of ARGB, stretched to the window (MODE 8 pixels are
+ * half as wide).
+ */
+static void show(SDL_Renderer *r, SDL_Texture *t, const uint32_t *px, int w, int save)
 {
-	uint32_t *px;
-	int pitch;
+	if (save)
+		shot(px, w);
+	SDL_UpdateTexture(t, NULL, px, w * 4);
+	SDL_RenderCopy(r, t, NULL, NULL);
+	SDL_RenderPresent(r);
+}
+
+/* MODE 13's default palette: a byte is B3 G3 G2 R3 B2 R2 and a tint in
+ * bits 1-0 that each gun shares.
+ */
+static uint32_t mode13(int c)
+{
+	int t;
+	int red;
+	int green;
+	int blue;
+
+	t = c & 3;
+	red = (c >> 1 & 8) | (c & 4) | t;
+	green = (c >> 3 & 12) | t;
+	blue = (c >> 4 & 8) | (c >> 1 & 4) | t;
+	return 0xFF000000u | (uint32_t)red * 0x110000u | (uint32_t)green * 0x1100u | (uint32_t)blue * 0x11u;
+}
+
+/* Pictures/Pic2-8 and Intro/Pic1 (picture 1), loaded when first shown;
+ * NULL if missing.
+ */
+static const uint8_t *picture(const char *dir, int n)
+{
+	static uint8_t pic[9][W * H];
+	static int state[9];	/* 0 not tried, 1 loaded, -1 failed */
+	char name[32];
+
+	if (n < 1 || n > 8)
+		return NULL;
+	if (state[n] == 0) {
+		snprintf(name, sizeof name, n == 1 ? "Intro/Pic%d" : "Pictures/Pic%d", n);
+		state[n] = load_unpacked(dir, name, pic[n], W * H) == 0 ? 1 : -1;
+	}
+	return state[n] == 1 ? pic[n] : NULL;
+}
+
+/* Show the race screen, or the front end's screen `menu` over the picture
+ * `pic` (or none).
+ */
+static void present(SDL_Renderer *r, SDL_Texture *t, const uint32_t *pal, int save, const uint8_t *menu,
+		    const uint8_t *pic)
+{
+	static uint32_t px[W * H];
 	const uint8_t *src;
 	int i;
 
 	src = screen_at((uint32_t)rd32(SCREEN_BASE) + (uint32_t)rd32(BANK) * 0xA000);
-	SDL_LockTexture(t, NULL, (void **)&px, &pitch);
 	for (i = 0; i < W * H / 2; i++) {
 		px[2 * i] = pal[menu != NULL ? menu[2 * i] : src[i] & 15];
 		px[2 * i + 1] = pal[menu != NULL ? menu[2 * i + 1] : src[i] >> 4];
 	}
-	if (save)
-		shot(px);
-	SDL_UnlockTexture(t);
-	SDL_RenderCopy(r, t, NULL, NULL);
-	SDL_RenderPresent(r);
+	for (i = 0; pic != NULL && i < W * H; i++)
+		if (menu[i] == FRONT_CLEAR)
+			px[i] = mode13(pic[i]);
+	show(r, t, px, W, save);
 }
 
 static void audio(void *user, Uint8 *stream, int len)
@@ -217,9 +268,9 @@ static int bind(struct front *f, const SDL_Event *ev)
 	return 1;
 }
 
-static int playing = -1;	/* the tune playing, or -1 */
+static int playing = NO_TUNE;	/* the tune playing */
 
-/* Play tune (-1: stop), from the top unless it already plays: runimage's
+/* Play tune (-1 the intro's, NO_TUNE: stop), from the top unless it already plays: runimage's
  * PROCJ attaches ExtensionMod to channels 1-4 and loads the tune.
  */
 static void play(SDL_AudioDeviceID dev, const char *dir, int tune)
@@ -227,16 +278,104 @@ static void play(SDL_AudioDeviceID dev, const char *dir, int tune)
 	int32_t ch;
 
 	SDL_LockAudioDevice(dev);
-	if (tune < 0)
+	if (tune == NO_TUNE)
 		music_stop();
 	else if (tune != playing || !music_playing()) {
 		for (ch = 1; ch <= 4; ch++)
 			snd_attach(ch, "ExtensionMod");
 		if (music_load(dir, tune) != 0)
-			tune = -1;
+			tune = NO_TUNE;
 	}
 	SDL_UnlockAudioDevice(dev);
 	playing = tune;
+}
+
+/* Open a game controller as it arrives. */
+static void add_pad(const SDL_Event *ev)
+{
+	int i;
+
+	if (ev->type == SDL_CONTROLLERDEVICEADDED)
+		for (i = 0; i < 2; i++)
+			if (pad[i] == NULL) {
+				pad[i] = SDL_GameControllerOpen(ev->cdevice.which);
+				break;
+			}
+}
+
+/* Events while the intro shows: 1 for a key or button, *quit for the window. */
+static int skip_key(int *quit)
+{
+	SDL_Event ev;
+	int skip;
+
+	skip = 0;
+	while (SDL_PollEvent(&ev)) {
+		add_pad(&ev);
+		if (ev.type == SDL_QUIT)
+			*quit = 1;
+		if (ev.type == SDL_KEYDOWN || ev.type == SDL_CONTROLLERBUTTONDOWN)
+			skip = 1;
+	}
+	return skip;
+}
+
+/* Intro.Intro at 50 Hz, then Intro/Pic1 with the intro's tune while
+ * runimage would load the game. Returns 1 to quit (the window closed or
+ * the shot taken).
+ */
+static int intro(SDL_Renderer *ren, SDL_Texture *tex, SDL_AudioDeviceID dev, const char *dir, int shot_at,
+		 int *frame)
+{
+	static struct intro t;
+	static uint8_t px[INTRO_W * INTRO_H];
+	static uint32_t argb[INTRO_W * INTRO_H];
+	SDL_Texture *wide;
+	int run;
+	int quit;
+	int skip;
+	int i;
+	const uint8_t *pic;
+	uint32_t end;
+
+	wide = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, INTRO_W, INTRO_H);
+	SDL_LockAudioDevice(dev);
+	run = wide != NULL && intro_init(&t, dir) == 0;
+	SDL_UnlockAudioDevice(dev);
+	quit = 0;
+	skip = 0;
+	while (run && !skip && !quit) {
+		SDL_LockAudioDevice(dev);
+		run = intro_step(&t);
+		SDL_UnlockAudioDevice(dev);
+		intro_pixels(&t, px);
+		for (i = 0; i < INTRO_W * INTRO_H; i++)
+			argb[i] = 0xFF000000u | intro_rgb[px[i]];
+		show(ren, wide, argb, INTRO_W, *frame == shot_at);
+		quit = (*frame)++ == shot_at;
+		skip = skip_key(&quit);
+		SDL_Delay(20);
+	}
+	if (wide != NULL)
+		SDL_DestroyTexture(wide);
+	SDL_LockAudioDevice(dev);
+	snd_control(1, 0, 0x100, 0);	/* the Fuzz off, if skipped */
+	SDL_UnlockAudioDevice(dev);
+	if (quit)
+		return 1;
+	play(dev, dir, -1);		/* line 420: ExS_MusicStart */
+	pic = picture(dir, 1);
+	end = SDL_GetTicks() + PIC1_MS;
+	skip = 0;
+	while (pic != NULL && !skip && !quit && (int32_t)(end - SDL_GetTicks()) > 0) {
+		for (i = 0; i < W * H; i++)
+			argb[i] = mode13(pic[i]);
+		show(ren, tex, argb, W, *frame == shot_at);
+		quit = (*frame)++ == shot_at;
+		skip = skip_key(&quit);
+		SDL_Delay(FRAME_MS);
+	}
+	return quit;
 }
 
 /* Load the track and the session's settings, then start it. */
@@ -345,10 +484,16 @@ int main(int argc, char **argv)
 	if (dev == 0)
 		fprintf(stderr, "SDL audio: %s\n", SDL_GetError());
 	SDL_PauseAudioDevice(dev, 0);
-	if (argc == 2 && f.menu_music)
-		play(dev, argv[1], f.tune);
 	env = getenv("SR_SHOT");
 	shot_at = env != NULL ? atoi(env) : -1;
+	frame = 0;
+	if (argc == 2) {
+		if (intro(ren, tex, dev, argv[1], shot_at, &frame)) {
+			SDL_Quit();
+			return 0;
+		}
+		play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+	}
 	/* LEAGUE TRACK: a practice there, without the front end */
 	racing = 0;
 	if (argc == 4) {
@@ -358,19 +503,13 @@ int main(int argc, char **argv)
 			return 1;
 		racing = 1;
 	}
-	frame = 0;
 	quit = 0;
 	next = SDL_GetTicks();
 	while (!quit) {
 		while (SDL_PollEvent(&ev)) {
 			if (ev.type == SDL_QUIT)
 				quit = 1;
-			if (ev.type == SDL_CONTROLLERDEVICEADDED)
-				for (i = 0; i < 2; i++)
-					if (pad[i] == NULL) {
-						pad[i] = SDL_GameControllerOpen(ev.cdevice.which);
-						break;
-					}
+			add_pad(&ev);
 			if (racing)
 				continue;
 			if (f.bind >= 0) {
@@ -385,14 +524,14 @@ int main(int argc, char **argv)
 			else if (act == FRONT_SAVE)
 				game_save(&f.d, driver_path);
 			else if (act == FRONT_MUSIC)
-				play(dev, argv[1], f.menu_music ? f.tune : -1);
+				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 			else if (act == FRONT_RACE) {
-				play(dev, argv[1], f.drive_music ? f.tune : -1);	/* FNZ */
+				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);	/* FNZ */
 				if (session(dev, argv[1], &f, &two)) {
 					racing = 1;
 					break;
 				}
-				play(dev, argv[1], f.menu_music ? f.tune : -1);
+				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 			}
 		}
 		if (racing) {
@@ -400,7 +539,7 @@ int main(int argc, char **argv)
 			SDL_LockAudioDevice(dev);
 			k = race_loop();
 			SDL_UnlockAudioDevice(dev);
-			present(ren, tex, pal, frame == shot_at, NULL);
+			present(ren, tex, pal, frame == shot_at, NULL, NULL);
 			if (!k) {
 				racing = 0;
 				if (argc == 4)
@@ -411,7 +550,8 @@ int main(int argc, char **argv)
 					game_finish(&f.d, f.kind, f.d.league, f.d.track, &f.r);
 				front_results(&f);
 				game_save(&f.d, driver_path);
-				play(dev, argv[1], f.menu_music ? f.tune : -1);	/* PROCp */
+				/* PROCp, or the Finale for the championship (line 12610) */
+				play(dev, argv[1], front_won(&f) ? 3 : f.menu_music ? f.tune : NO_TUNE);
 			}
 		} else {
 			for (i = 0; i < BINDINGS; i++) {
@@ -420,7 +560,7 @@ int main(int argc, char **argv)
 				bound[i] = names[i];
 			}
 			front_draw(&f, menu, bound);
-			present(ren, tex, pal, frame == shot_at, menu);
+			present(ren, tex, pal, frame == shot_at, menu, picture(argv[1], front_picture(&f)));
 		}
 		if (frame++ == shot_at)
 			quit = 1;
