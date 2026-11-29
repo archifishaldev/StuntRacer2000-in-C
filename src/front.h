@@ -25,7 +25,9 @@ enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, 
        FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO };
 
 struct front {
-	struct driver d;
+	struct driver d;	/* the driver chosen: one session's, player 1's in two */
+	struct driver other;	/* the other driver: player 2 in a two-player session */
+	int who;		/* which of the two drivers d is, 0 or 1 */
 	int screen;
 	int row;
 	int kind;		/* the session to run: GAME_PRACTICE... */
@@ -57,6 +59,9 @@ void front_init(struct front *f, int have_driver);
  * FRONT_LOAD_VIDEO ask to save or load the video named f->file.
  */
 int front_key(struct front *f, int key);
+
+/* Choose the other driver (the original's menu items for drivers 1 and 2). */
+void front_swap(struct front *f);
 
 /* The main menu is showing. */
 int front_main(const struct front *f);

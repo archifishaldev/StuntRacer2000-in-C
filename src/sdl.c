@@ -417,6 +417,13 @@ static int intro(SDL_Renderer *ren, SDL_Texture *tex, SDL_AudioDeviceID dev, con
 /* The car sounds, then race_start. */
 static char pref_dir[1024];
 
+/* Driver 1 to driver.txt, driver 2 to driver2.txt, whichever is chosen. */
+static void save_drivers(const struct front *f, const char *path1, const char *path2)
+{
+	game_save(&f->d, f->who == 0 ? path1 : path2);
+	game_save(&f->other, f->who == 0 ? path2 : path1);
+}
+
 /* A video's file: Recorder.<name> in the preference directory, the
  * original's Recorder directory and file name in one
  */
@@ -482,7 +489,7 @@ static int start(SDL_AudioDeviceID dev, const struct front *f)
 }
 
 /* Load the track and the session's settings, then start it. */
-static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f, const struct driver *two)
+static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f)
 {
 	int league;
 	int track;
@@ -492,7 +499,7 @@ static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f, cons
 	if (load_race(dir, 1, league, track) != 0)
 		return 0;
 	if (f->two)
-		game_setup2(&f->d, two, f->kind, league, track, f->others, f->lives);
+		game_setup2(&f->d, &f->other, f->kind, league, track, f->others, f->lives);
 	else
 		game_setup(&f->d, f->kind, f->d.league, f->d.track, f->others);
 	return start(dev, f);
@@ -512,7 +519,7 @@ int main(int argc, char **argv)
 	char path[1100];
 	static struct front f;
 	static uint8_t menu[W * H];
-	static struct driver two;
+	char driver2_path[1024];
 	char names[BINDINGS][48];
 	const char *bound[BINDINGS];
 	int racing;
@@ -552,13 +559,15 @@ int main(int argc, char **argv)
 	}
 	pref = SDL_GetPrefPath("sr2000", "StuntRacer2000");
 	snprintf(driver_path, sizeof driver_path, "%sdriver.txt", pref != NULL ? pref : "");
+	snprintf(driver2_path, sizeof driver2_path, "%sdriver2.txt", pref != NULL ? pref : "");
 	snprintf(keys_path, sizeof keys_path, "%skeys.txt", pref != NULL ? pref : "");
 	snprintf(options_path, sizeof options_path, "%soptions.txt", pref != NULL ? pref : "");
 	snprintf(pref_dir, sizeof pref_dir, "%s", pref != NULL ? pref : "");
 	SDL_free(pref);
 	load_keys(keys_path);
-	game_new(&two, "Player 2");	/* ponytail: player 2 drives a new car; a second driver file if wanted */
 	front_init(&f, game_load(&f.d, driver_path) == 0);
+	if (game_load(&f.other, driver2_path) != 0)
+		game_new(&f.other, "Player 2");
 	load_options(options_path, &f);
 	win = SDL_CreateWindow("Stunt Racer 2000", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W * SCALE,
 			       H * SCALE, SDL_WINDOW_RESIZABLE);
@@ -631,7 +640,7 @@ int main(int argc, char **argv)
 			if (act == FRONT_QUIT)
 				quit = 1;
 			else if (act == FRONT_SAVE)
-				game_save(&f.d, driver_path);
+				save_drivers(&f, driver_path, driver2_path);
 			else if (act == FRONT_MUSIC || act == FRONT_OPTION) {
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 				save_options(options_path, &f);
@@ -664,7 +673,7 @@ int main(int argc, char **argv)
 			}
 			else if (act == FRONT_RACE) {
 				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);	/* FNZ */
-				if (session(dev, argv[1], &f, &two)) {
+				if (session(dev, argv[1], &f)) {
 					racing = 1;
 					break;
 				}
@@ -690,11 +699,11 @@ int main(int argc, char **argv)
 				}
 				recorded = 1;
 				if (f.two)
-					game_finish2(&f.d, &two, &f.r);
+					game_finish2(&f.d, &f.other, &f.r);
 				else
 					game_finish(&f.d, f.kind, f.d.league, f.d.track, &f.r);
 				front_results(&f);
-				game_save(&f.d, driver_path);
+				save_drivers(&f, driver_path, driver2_path);
 				/* PROCp, or the Finale for the championship (line 12610) */
 				play(dev, argv[1], front_won(&f) ? 3 : f.menu_music ? f.tune : NO_TUNE);
 			}

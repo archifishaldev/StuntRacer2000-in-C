@@ -326,10 +326,12 @@ VIDC copy at `&1388` in the race dump: `&008 &00A &00F &050 &0A0 &0F0 &500 &A00
 The player's control bits are in car `+&54`: 1 and 2 steer, 4 accelerates,
 8 brakes, `&10` burns nitro (with 4 or 8) and `&20` fires the turbo boost.
 The port's keys and game controller buttons for them are redefinable and
-kept in `keys.txt` in the SDL preference directory, beside `driver.txt`; each player has
+kept in `keys.txt` in the SDL preference directory, beside `driver.txt` and `driver2.txt`; each player has
 six bindings (P2 defaults: N, M, A, Q, Tab and left Shift). They come from the input
 driver at `&7555C`, which reads the keyboard (redefinable tables), joystick or
 mouse. Its common tail (`&7557C`) adds bit `&40` once the player's laps are done and records the bits for the instant replay.
+
+As in the original, whose main menu has New, Load, Save, Garage and Series table items for drivers 1 and 2, there are two drivers, each with its own season. The main menu's Driver row picks which one plays a one-player session and is shown by the other screens; a two-player session pairs the chosen driver (player 1) with the other (player 2). Driver 1 is kept in `driver.txt`, driver 2 in `driver2.txt`.
 
 ## Instant Replay
 

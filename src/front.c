@@ -19,7 +19,7 @@ const char *const front_control[CONTROLS] = {
 };
 
 static const char *const main_row[] = {
-	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "New driver", "Load video", "Options", "Quit"
+	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "Driver", "New driver", "Load video", "Options", "Quit"
 };
 static const char *const practice_row[] = { "Practice alone", "With the other cars", "Demonstration", "Back" };
 static const char *const two_row[] = {
@@ -39,7 +39,7 @@ static int rows(const struct front *f, int screen)
 {
 	switch (screen) {
 	case MAIN:
-		return 11;
+		return 12;
 	case PRACTICE:
 		return f->two ? 6 : 4;
 	case GARAGE:
@@ -75,6 +75,16 @@ void front_init(struct front *f, int have_driver)
 	go(f, have_driver ? MAIN : NAME);
 }
 
+void front_swap(struct front *f)
+{
+	struct driver d;
+
+	d = f->d;
+	f->d = f->other;
+	f->other = d;
+	f->who = 1 - f->who;
+}
+
 static int pick_main(struct front *f)
 {
 	switch (f->row) {
@@ -101,15 +111,18 @@ static int pick_main(struct front *f)
 		go(f, KEYS);
 		return FRONT_MENU;
 	case 7:
+		front_swap(f);
+		return FRONT_MENU;
+	case 8:
 		go(f, NAME);
 		f->name[0] = '\0';
 		return FRONT_MENU;
-	case 8:
+	case 9:
 		go(f, VIDEO);
 		f->saving = 0;
 		f->file[0] = '\0';
 		return FRONT_MENU;
-	case 9:
+	case 10:
 		go(f, OPTIONS);
 		return FRONT_MENU;
 	default:
@@ -191,7 +204,9 @@ int front_key(struct front *f, int key)
 	dir = key == KEY_LEFT ? -1 : key == KEY_RIGHT || key == KEY_OK ? 1 : 0;
 	switch (f->screen) {
 	case MAIN:
-		return key == KEY_OK ? pick_main(f) : FRONT_MENU;
+		if (f->row == 7 && dir != 0)
+			front_swap(f);
+		return key == KEY_OK && f->row != 7 ? pick_main(f) : FRONT_MENU;
 	case PRACTICE:
 		if (f->two && f->row == 4) {	/* PROCva: 1 to 99 lives */
 			f->lives += key == KEY_LEFT ? -1 : key == KEY_RIGHT ? 1 : 0;
@@ -394,7 +409,9 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 	case MAIN:
 		status(px, d);
 		for (i = 0; i < rows(f, MAIN); i++)
-			row(px, f, i, 80 + i * 14, main_row[i]);
+			row(px, f, i, 74 + i * 13, main_row[i]);
+		snprintf(line, sizeof line, "%d of 2", f->who + 1);
+		put(px, 152, 74 + 7 * 13, GREEN, line);
 		break;
 	case PRACTICE:
 		status(px, d);
