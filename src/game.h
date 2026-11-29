@@ -57,6 +57,20 @@ void game_replay(void);
  */
 void game_demo(void);
 
+/* A video: the recordings and their header, &75CCC to &7BE34 (ih% to uh%),
+ * the format of the original's Recorder files.
+ */
+#define VIDEO_AT 0x75CCCu
+#define VIDEO_SIZE 0x6168u
+
+/* PROCma: save the last session's recording as a video. */
+int game_save_video(const char *path);
+
+/* PROCQ(TRUE): load a video and its track from GAMEDIR and set up its
+ * replay (state 4); call race_start next.
+ */
+int game_load_video(const char *dir, const char *path);
+
 /* PROCN: a new driver with 2000 credits in league 1, track 1. */
 void game_new(struct driver *d, const char *name);
 

@@ -1,5 +1,6 @@
 /* The front end's menus (a rewrite of runimage's, in the game's small font). */
 #include "front.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include "mem.h"
@@ -10,7 +11,7 @@
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO };
 
 const int32_t front_bit[CONTROLS] = { 1, 2, 4, 8, 0x10, 0x20 };
 const char *const front_control[CONTROLS] = {
@@ -18,7 +19,7 @@ const char *const front_control[CONTROLS] = {
 };
 
 static const char *const main_row[] = {
-	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "New driver", "Options", "Quit"
+	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "New driver", "Load video", "Options", "Quit"
 };
 static const char *const practice_row[] = { "Practice alone", "With the other cars", "Demonstration", "Back" };
 static const char *const two_row[] = {
@@ -38,7 +39,7 @@ static int rows(const struct front *f, int screen)
 {
 	switch (screen) {
 	case MAIN:
-		return 10;
+		return 11;
 	case PRACTICE:
 		return f->two ? 6 : 4;
 	case GARAGE:
@@ -104,6 +105,11 @@ static int pick_main(struct front *f)
 		f->name[0] = '\0';
 		return FRONT_MENU;
 	case 8:
+		go(f, VIDEO);
+		f->saving = 0;
+		f->file[0] = '\0';
+		return FRONT_MENU;
+	case 9:
 		go(f, OPTIONS);
 		return FRONT_MENU;
 	default:
@@ -130,6 +136,26 @@ static int name_key(struct front *f, int key)
 	return FRONT_MENU;
 }
 
+/* PROCma and FNj: a video's name, letters and digits only as it is
+ * part of a file name
+ */
+static int video_key(struct front *f, int key)
+{
+	size_t n;
+
+	n = strlen(f->file);
+	if (key == KEY_DELETE && n > 0)
+		f->file[n - 1] = '\0';
+	else if (key == KEY_BACK)
+		go(f, MAIN);
+	else if (key == KEY_OK && n > 0) {
+		go(f, MAIN);
+		return f->saving ? FRONT_SAVE_VIDEO : FRONT_LOAD_VIDEO;
+	} else if (key < 127 && isalnum(key) && n < 10)
+		f->file[n] = (char)key, f->file[n + 1] = '\0';
+	return FRONT_MENU;
+}
+
 int front_key(struct front *f, int key)
 {
 	int n;
@@ -137,9 +163,16 @@ int front_key(struct front *f, int key)
 
 	if (f->screen == NAME)
 		return name_key(f, key);
+	if (f->screen == VIDEO)
+		return video_key(f, key);
 	if (f->screen == RESULTS) {
 		if (key == KEY_OK || key == KEY_BACK)
 			go(f, MAIN);
+		if (key == 's' || key == 'S') {
+			go(f, VIDEO);
+			f->saving = 1;
+			f->file[0] = '\0';
+		}
 		return key == 'r' || key == 'R' ? FRONT_REPLAY : FRONT_MENU;
 	}
 	n = rows(f, f->screen);
@@ -369,7 +402,7 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		break;
 	case RESULTS:
 		results(px, f);
-		centre(px, 236, GREY, "Return: menu   R: instant replay");
+		centre(px, 236, GREY, "Return: menu  R: replay  S: save");
 		break;
 	case GARAGE:
 		status(px, d);
@@ -420,6 +453,12 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		centre(px, 80, WHITE, "Enter your name");
 		snprintf(line, sizeof line, "%s_", f->name);
 		centre(px, 100, YELLOW, line);
+		break;
+	case VIDEO:
+		centre(px, 80, WHITE, f->saving ? "Save video as" : "Load video");
+		snprintf(line, sizeof line, "%s_", f->file);
+		centre(px, 100, YELLOW, line);
+		centre(px, 220, GREY, "Return: OK   Escape: back");
 		break;
 	}
 	if (f->note != NULL)

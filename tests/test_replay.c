@@ -1,9 +1,11 @@
 /* The instant replay against the race it recorded: a race on track 1 of
  * league 1 with scripted controls, then its replay and the replay rewound
- * must put every car in the same place on every frame. Needs the game
- * files: test_replay GAMEDIR.
+ * must put every car in the same place on every frame; so must the race
+ * saved as a video and loaded back with its track. Needs the game files:
+ * test_replay GAMEDIR.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../src/game.h"
 #include "../src/load.h"
@@ -53,6 +55,7 @@ int main(int argc, char **argv)
 	int f;
 	int n;
 	int bad;
+	char path[1024];
 
 	if (argc != 2 || load_race(argv[1], 1, 1, 1) != 0) {
 		fprintf(stderr, "usage: test_replay GAMEDIR\n");
@@ -90,6 +93,14 @@ int main(int argc, char **argv)
 	race_rewind();
 	wr32(0x75054, 0);
 	bad += compare(1, n);
+
+	snprintf(path, sizeof path, "%s/test_replay.video", getenv("TMPDIR") != NULL ? getenv("TMPDIR") : "/tmp");
+	if (game_save_video(path) != 0 || game_load_video(argv[1], path) != 0 || race_start() || !race_resume()) {
+		printf("replay FAIL: video %s\n", path);
+		return 1;
+	}
+	remove(path);
+	bad += compare(0, n);
 	if (bad != 0) {
 		printf("replay FAIL: %d frames differ\n", bad);
 		return 1;

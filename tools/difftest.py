@@ -416,7 +416,9 @@ def test_loop(dump, frames=30, setup=None, c=None):
         arm.uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
         arm.uc.emu_start(0x6FFC0, 0x709B4, count=50_000_000)
         if not loop():
-            # leaving the race: a race, not a replay, notes its length (&70AB4)
+            # leaving the race: the cars' settings go with the recording
+            # (&709C4) and a race, not a replay, notes its length (&70AB4)
+            arm.uc.emu_start(0x709C4, 0x70A60, count=1000)
             arm.uc.emu_start(0x70AB4, 0x70AD4, count=100)
         if not diff_mem(arm, c, "loop %d" % i):
             return False

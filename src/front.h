@@ -21,7 +21,8 @@ extern const int32_t front_bit[CONTROLS];
 extern const char *const front_control[CONTROLS];
 
 /* What the front end wants next. */
-enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY, FRONT_DEMO };
+enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY, FRONT_DEMO,
+       FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO };
 
 struct front {
 	struct driver d;
@@ -36,6 +37,8 @@ struct front {
 	struct result r;
 	const char *note;	/* a message under the menu */
 	char name[16];		/* the name being entered */
+	int saving;		/* the video name is to save (else load) */
+	char file[16];		/* the video name being entered */
 	int have;		/* a driver exists */
 	int menu_music;		/* M%: music in the menus (default on) */
 	int drive_music;	/* W%: music while driving, the car sounds on 5-8 */
@@ -50,7 +53,8 @@ void front_init(struct front *f, int have_driver);
  * FRONT_BIND asks the caller for the next key or button for f->bind and
  * FRONT_MUSIC says a music setting changed and FRONT_OPTION another option.
  * FRONT_REPLAY asks for the session's instant replay and FRONT_DEMO for the
- * demonstration of the driver's track.
+ * demonstration of the driver's track. FRONT_SAVE_VIDEO and
+ * FRONT_LOAD_VIDEO ask to save or load the video named f->file.
  */
 int front_key(struct front *f, int key);
 

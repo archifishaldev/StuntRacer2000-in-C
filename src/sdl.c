@@ -415,6 +415,16 @@ static int intro(SDL_Renderer *ren, SDL_Texture *tex, SDL_AudioDeviceID dev, con
 }
 
 /* The car sounds, then race_start. */
+static char pref_dir[1024];
+
+/* A video's file: Recorder.<name> in the preference directory, the
+ * original's Recorder directory and file name in one
+ */
+static void video_path(char *out, size_t size, const char *name)
+{
+	snprintf(out, size, "%sRecorder.%s", pref_dir, name);
+}
+
 static int start(SDL_AudioDeviceID dev, const struct front *f)
 {
 	int32_t base;
@@ -433,7 +443,10 @@ static int start(SDL_AudioDeviceID dev, const struct front *f)
 	snd_attach(base + 4, "Start");
 	snd_stereo(base + 3, 90);
 	snd_stereo(base + 1, -90);
-	ok = race_start();
+	/* ponytail: a loaded video (state 4) goes straight on (ud%), without
+	 * PROCQ's panel of its type, date, players, series and length
+	 */
+	ok = race_start() || (rd32(0x6FC8C) == 4 && race_resume());
 	SDL_UnlockAudioDevice(dev);
 	return ok;
 }
@@ -466,6 +479,7 @@ int main(int argc, char **argv)
 	char driver_path[1024];
 	char keys_path[1024];
 	char options_path[1024];
+	char path[1100];
 	static struct front f;
 	static uint8_t menu[W * H];
 	static struct driver two;
@@ -506,6 +520,7 @@ int main(int argc, char **argv)
 	snprintf(driver_path, sizeof driver_path, "%sdriver.txt", pref != NULL ? pref : "");
 	snprintf(keys_path, sizeof keys_path, "%skeys.txt", pref != NULL ? pref : "");
 	snprintf(options_path, sizeof options_path, "%soptions.txt", pref != NULL ? pref : "");
+	snprintf(pref_dir, sizeof pref_dir, "%s", pref != NULL ? pref : "");
 	SDL_free(pref);
 	load_keys(keys_path);
 	game_new(&two, "Player 2");	/* ponytail: player 2 drives a new car; a second driver file if wanted */
@@ -575,13 +590,22 @@ int main(int argc, char **argv)
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 				save_options(options_path, &f);
 			}
-			else if (act == FRONT_REPLAY || act == FRONT_DEMO) {
+			else if (act == FRONT_SAVE_VIDEO) {
+				video_path(path, sizeof path, f.file);
+				f.note = game_save_video(path) == 0 ? "Video saved" : "Cannot save the video";
+			}
+			else if (act == FRONT_REPLAY || act == FRONT_DEMO || act == FRONT_LOAD_VIDEO) {
 				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);
+				video_path(path, sizeof path, f.file);
 				if (act == FRONT_REPLAY)
 					game_replay();
-				else if (load_race(argv[1], 1, f.d.league, f.d.track) == 0)
+				else if (act == FRONT_LOAD_VIDEO && game_load_video(argv[1], path) != 0) {
+					f.note = "Cannot load the video";
+					act = FRONT_MENU;
+				}
+				else if (act == FRONT_DEMO && load_race(argv[1], 1, f.d.league, f.d.track) == 0)
 					game_demo();
-				else
+				else if (act == FRONT_DEMO)
 					act = FRONT_MENU;
 				if (act != FRONT_MENU && start(dev, &f)) {
 					racing = 1;

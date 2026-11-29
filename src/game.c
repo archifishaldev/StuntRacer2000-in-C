@@ -14,6 +14,26 @@
 
 uint8_t game_names[LOAD_NAMES];
 
+/* A name kept with the recording ($qd%, $rd%): 15 characters and CR. */
+static void put_name(uint32_t at, const char *name)
+{
+	size_t n;
+	uint32_t s;
+
+	n = strlen(name);
+	for (s = 0; s < 16; s++)
+		wr8(at + s, s < n ? (uint8_t)name[s] : s == n ? '\r' : 0);
+}
+
+static void get_name(char *out, uint32_t at)
+{
+	uint32_t s;
+
+	for (s = 0; s < 15 && rd8(at + s) >= ' '; s++)
+		out[s] = (char)rd8(at + s);
+	out[s] = '\0';
+}
+
 void game_new(struct driver *d, const char *name)
 {
 	memset(d, 0, sizeof *d);
@@ -75,7 +95,6 @@ int game_setup(const struct driver *d, int kind, int league, int track, int othe
 	int slot;
 	int ai;
 	uint32_t s;
-	size_t n;
 
 	/* the practice slot is the one load_race's fixed settings used;
 	 * qualifying starts from the first; a race from the grid place
@@ -91,9 +110,7 @@ int game_setup(const struct driver *d, int kind, int league, int track, int othe
 	wr32(0x7BDE0, slot);			/* !jd% */
 	wr32(0x7BDDC, slot);			/* !ld% */
 	wr32(0x7BCD4, kind);			/* !pd% */
-	n = strlen(d->name);
-	for (s = 0; s < 16; s++)		/* $qd% */
-		wr8(0x7BDF4 + s, s < n ? (uint8_t)d->name[s] : s == n ? '\r' : 0);
+	put_name(0x7BDF4, d->name);		/* $qd% */
 	wr32(0x7BD08, track);			/* !gd% */
 	wr32(0x7BD0C, league);			/* !fd% */
 	wr32(0x7BD10, 1);			/* !ed%, the series */
@@ -137,18 +154,15 @@ void game_replay(void)
 		wr32(0x75024 + s * 4, rd8(0x7BCCC + s));
 }
 
-void game_demo(void)
+/* PROCq with the recording's players (!hd%, !jd%, !kd%) and its view
+ * (!ld%), as PROCNa and PROCQ(TRUE) call it
+ */
+static void video(int32_t state, int32_t look)
 {
 	int32_t players;
-	int32_t p1;
 	uint32_t s;
-	char name[16];
 
-	/* PROCNa: PROCq with the recording's players (!hd%, !jd%, !kd%) and
-	 * state 3, then the drivers named "Demo Driver n"
-	 */
 	players = rd32(0x7BDE8);
-	p1 = rd32(0x7BDE0);
 	wr32(0x6F734, 0);			/* !sk% */
 	wr32(0x6F738, 0);
 	wr32(0x7046C, 0);			/* !wk% */
@@ -158,20 +172,95 @@ void game_demo(void)
 	wr32(0x75040, 0);			/* !Ck% */
 	wr32(0x7503C, players);			/* !Dk% */
 	wr32(0x701A4, players);			/* !Ek% */
-	wr32(0x6FB0C, p1);			/* !md% */
+	wr32(0x6FB0C, rd32(0x7BDE0));		/* !md% */
 	wr32(0x6FB10, players == 2 ? rd32(0x7BDE4) : 0xFF);	/* !nd% */
 	wr32(0x6FB50, players == 2);		/* !Fk% */
+	wr32(0x6FC14, rd32(0x7BDDC));		/* !Gd% */
 	wr32(0x6FB4C, 0);			/* !Kk% */
-	wr32(0x715D4, 5);			/* !Ik% */
-	wr32(0x6FC8C, 3);			/* !Lk% */
+	wr32(0x715D4, state);			/* !Ik% */
+	wr32(0x6FC8C, look);			/* !Lk% */
 	for (s = 0; s < 6; s++)			/* PROC`a from dh% */
 		wr32(0x75024 + s * 4, rd8(0x7BCCC + s));
-	wr32(0x6ED0C, 1);			/* !Fd%: no car is a player's */
+}
+
+void game_demo(void)
+{
+	uint32_t s;
+	char name[16];
+
+	/* PROCNa: state 5, no car a player's, a random view and the drivers
+	 * named "Demo Driver n"
+	 */
+	video(5, 3);
+	wr32(0x6ED0C, 1);			/* !Fd% */
 	wr32(0x6FC14, rand() % 6);		/* !Gd% = RND(6) - 1 */
 	for (s = 0; s < 6; s++) {		/* PROCA(..., -2) */
 		snprintf(name, sizeof name, "Demo Driver %u", (unsigned)s + 1);
 		load_name(0x70B88 + s * 16, name);
 	}
+}
+
+int game_save_video(const char *path)
+{
+	FILE *f;
+	uint32_t a;
+	int bad;
+
+	/* PROCma: SAVE ih% to uh% */
+	f = fopen(path, "wb");
+	if (f == NULL)
+		return -1;
+	bad = 0;
+	for (a = VIDEO_AT; a < VIDEO_AT + VIDEO_SIZE; a++)
+		bad |= fputc(rd8(a), f) == EOF;
+	return fclose(f) != 0 || bad ? -1 : 0;
+}
+
+int game_load_video(const char *dir, const char *path)
+{
+	static uint8_t buf[VIDEO_SIZE];
+	FILE *f;
+	size_t n;
+	int32_t league;
+	int32_t track;
+	int32_t players;
+	uint32_t s;
+	char name[16];
+
+	/* FNj(TRUE): LOAD to ih% */
+	f = fopen(path, "rb");
+	if (f == NULL)
+		return -1;
+	n = fread(buf, 1, sizeof buf, f);
+	fclose(f);
+	if (n != sizeof buf)
+		return -1;
+	league = (int32_t)(buf[0x7BD0C - VIDEO_AT] | buf[0x7BD0D - VIDEO_AT] << 8);
+	track = (int32_t)(buf[0x7BD08 - VIDEO_AT] | buf[0x7BD09 - VIDEO_AT] << 8);
+	/* FNi: the track (it loads the track's own recording first) */
+	if (load_race(dir, 1, league, track) != 0)
+		return -1;
+	for (s = 0; s < VIDEO_SIZE; s++)
+		wr8(VIDEO_AT + s, buf[s]);
+	players = rd32(0x7BDE8);
+	if (players < 1 || players > 2 || (uint32_t)rd32(0x7BDE0) > 5 || (uint32_t)rd32(0x7BDDC) > 6 ||
+	    (players == 2 && (uint32_t)rd32(0x7BDE4) > 5))
+		return -1;
+	load_cars();				/* PROCIa */
+	/* PROCq with state 4, then PROCA(..., -1): the players' names kept
+	 * with the recording, the computer cars' the league's
+	 */
+	video(4, 4);
+	for (s = 0; s < 6; s++) {
+		if (s == (uint32_t)rd32(0x7BDE0))
+			get_name(name, 0x7BDF4);
+		else if (players == 2 && s == (uint32_t)rd32(0x7BDE4))
+			get_name(name, 0x7BE04);
+		else
+			snprintf(name, sizeof name, "%s", game_ai_name(league, track, (int)s + 1));
+		load_name(0x70B88 + s * 16, name);
+	}
+	return 0;
 }
 
 /* PROCq with _% = 2 (not the tag game): both players' slots, the split
@@ -199,6 +288,7 @@ void game_setup2(const struct driver *d1, const struct driver *d2, int kind, int
 	wr8(0x7BCCC + (uint32_t)slot, 1);
 	car_params(d2, (uint32_t)slot);
 	load_name(0x70B88 + (uint32_t)slot * 16, d2->name);
+	put_name(0x7BE04, d2->name);		/* $rd% */
 }
 
 void game_finish2(const struct driver *d1, const struct driver *d2, struct result *r)

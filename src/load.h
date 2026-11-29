@@ -30,4 +30,10 @@ int load_unpacked(const char *dir, const char *name, uint8_t *out, uint32_t size
  */
 void load_name(uint32_t at, const char *s);
 
+/* PROCIa: each car's grip, engine, turbo, nitro and gears from the
+ * recording's copy at &7BD14 (PROC`a then gives the players' cars their
+ * own). load_race does this for the track's recording.
+ */
+void load_cars(void);
+
 #endif

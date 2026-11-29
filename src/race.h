@@ -31,6 +31,12 @@ int race_loop(void);
  */
 int race_start(void);
 
+/* ud%, &6FE30: the rest of race_start, after it returns 0 for a loaded
+ * video (state 4) so the front end can show the video's details first.
+ * Returns 1.
+ */
+int race_resume(void);
+
 /* &71340: a replay back to its start, paused. */
 void race_rewind(void);
 

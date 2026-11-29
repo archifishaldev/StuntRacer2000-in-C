@@ -105,6 +105,22 @@ void load_name(uint32_t at, const char *s)
 	wr8(at + 15, (uint8_t)n);
 }
 
+void load_cars(void)
+{
+	uint32_t j;
+
+	for (j = 0; j < 24; j += 4) {
+		wr32(0x6FB54 + j, rd32(0x7BD14 + j));
+		wr32(0x6FB6C + j, rd32(0x7BD2C + j));
+		wr32(0x6FB84 + j, rd32(0x7BD5C + j));
+		wr32(0x6FB9C + j, rd32(0x7BD44 + j));
+		wr32(0x6FBB4 + j, rd32(0x7BD74 + j));
+		wr32(0x6FBCC + j, rd32(0x7BD8C + j));
+		wr32(0x6FBE4 + j, rd32(0x7BDA4 + j));
+		wr32(0x6FBFC + j, rd32(0x7BDBC + j));
+	}
+}
+
 int load_race(const char *dir, int series, int league, int track)
 {
 	char file[64];
@@ -132,19 +148,7 @@ int load_race(const char *dir, int series, int league, int track)
 	wr32(0x5ACC4, rd8(TRAILER + 4));	/* PROCq: !Ca% = ?Ma% */
 	for (j = 0; j < 20; j += 4)		/* the checkpoint order */
 		wr32(0x6FB34 + j, rd32(TRAILER + 64 + j));
-	/* PROCIa: each car's grip, engine, turbo, nitro and gears from the
-	 * recording (PROC_a then gives the players' cars their own)
-	 */
-	for (j = 0; j < 24; j += 4) {
-		wr32(0x6FB54 + j, rd32(0x7BD14 + j));
-		wr32(0x6FB6C + j, rd32(0x7BD2C + j));
-		wr32(0x6FB84 + j, rd32(0x7BD5C + j));
-		wr32(0x6FB9C + j, rd32(0x7BD44 + j));
-		wr32(0x6FBB4 + j, rd32(0x7BD74 + j));
-		wr32(0x6FBCC + j, rd32(0x7BD8C + j));
-		wr32(0x6FBE4 + j, rd32(0x7BDA4 + j));
-		wr32(0x6FBFC + j, rd32(0x7BDBC + j));
-	}
+	load_cars();
 	for (i = 0; i < sizeof setting / sizeof setting[0]; i++)
 		wr32(setting[i][0], (int32_t)setting[i][1]);
 	/* PROC`a: the computer cars follow their recordings, the player does not */

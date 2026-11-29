@@ -729,12 +729,22 @@ int race_loop(void)
 	} else if (c != 0xFF) {
 		wr32(0x701AC, c - 1);
 	}
-	/* &709C4: leaving the race. The copies of the cars' settings to
-	 * &7BD14-&7BDD0 are not needed (the port keeps them where they are);
-	 * a race, not a replay, notes its length for the replay (&70AC4).
+	/* &709C4: leaving the race. The cars' settings go with the recording
+	 * (&7BD14-&7BDD0, for a saved video); a race, not a replay, notes its
+	 * length for the replay (&70AC4).
 	 */
 	if (rd32(0x7504C) == 0xFF)
 		return 1;
+	for (s = 5; s >= 0; s--) {
+		wr32(0x7BD14 + (uint32_t)s * 4, rd32(0x6FB54 + (uint32_t)s * 4));
+		wr32(0x7BD2C + (uint32_t)s * 4, rd32(0x6FB6C + (uint32_t)s * 4));
+		wr32(0x7BD5C + (uint32_t)s * 4, rd32(0x6FB84 + (uint32_t)s * 4));
+		wr32(0x7BD44 + (uint32_t)s * 4, rd32(0x6FB9C + (uint32_t)s * 4));
+		wr32(0x7BD74 + (uint32_t)s * 4, rd32(0x6FBB4 + (uint32_t)s * 4));
+		wr32(0x7BD8C + (uint32_t)s * 4, rd32(0x6FBCC + (uint32_t)s * 4));
+		wr32(0x7BDA4 + (uint32_t)s * 4, rd32(0x6FBE4 + (uint32_t)s * 4));
+		wr32(0x7BDBC + (uint32_t)s * 4, rd32(0x6FBFC + (uint32_t)s * 4));
+	}
 	if (rd32(0x6FB18) != 1)
 		wr32(0x7BDF0, rd32(R_FRAMES));
 	return 0;
@@ -977,6 +987,11 @@ int race_start(void)
 	/* &6FE14: the "get ready" text by VDU (&71388) is the platform's */
 	if (m == 4)
 		return 0;
+	return race_resume();
+}
+
+int race_resume(void)
+{
 	/* &6FE30-&6FEE4: the engine sounds (M4) and the 1.5 s pause on the grid */
 	wr32(0x5AD78, 0);
 	stream_reset();
