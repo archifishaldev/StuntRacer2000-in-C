@@ -1160,6 +1160,11 @@ int main(int argc, char **argv)
 				else
 					game_finish(&f.d, f.kind, f.d.league, f.d.track, &f.r);
 				front_results(&f);
+				if (front_backdrop(&f)) {	/* PROCXa */
+					backdrop_begin(&f);
+					if (!f.fast)
+						click(dev, &f, "Zoom", -15, 2560);
+				}
 				save_drivers(&f, driver_path, driver2_path);
 				/* PROCp, or the Finale for the championship (line 12610) */
 				play(dev, argv[1], front_won(&f) ? 3 : f.menu_music ? f.tune : NO_TUNE);

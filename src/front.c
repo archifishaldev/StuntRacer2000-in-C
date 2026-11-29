@@ -449,7 +449,8 @@ int front_picture(const struct front *f)
 
 int front_backdrop(const struct front *f)
 {
-	return f->screen == INFO;
+	/* PROCMa(TRUE), and PROCT's PROCXa (line 6200) when there is no picture */
+	return f->screen == INFO || (f->screen == RESULTS && front_picture(f) == 0);
 }
 
 int front_main(const struct front *f)
