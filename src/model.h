@@ -7,6 +7,19 @@
 /* &25530: build the view matrix at &25594 from the angles at &255C4-&255CC. */
 void model_matrix(void);
 
+/* &25530 for any angles (three words) and matrix (12 words). */
+void model_matrix_from(uint32_t angles, uint32_t m);
+
+/* &24E88: rotate the (x, y, z) at out + 12 by the matrix m into out as
+ * (x, depth, y).
+ */
+void model_rotate(uint32_t m, uint32_t out);
+
+/* &25FDC: draw n points at pts with poly_draw, keeping colour and n at
+ * pts + &40 and + &44.
+ */
+void model_poly(uint32_t pts, int32_t colour, int32_t n);
+
 /* &26054: draw the ground quad (colour &DD) unless the view is near level. */
 void model_horizon(void);
 

@@ -12,7 +12,7 @@ import random
 import sys
 
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_R10
+from unicorn.arm_const import UC_ARM_REG_R10, UC_ARM_REG_SP
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from armcall import Machine  # noqa: E402
@@ -22,7 +22,8 @@ SCREEN, SCREEN_SIZE = 0x1FEC000, 0x14000
 SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
             0x255E8, 0x255FC, 0x2604C,  # and the model code saves LR
             0x249A0, 0x249BC, 0x25E2C,  # and the scene loop LR and SP
-            0x61090, 0x61094, 0x68C7C, 0x68C80)  # and the dashboard sprites SP and LR
+            # and the dashboard sprites R2-R14 (caller scratch)
+            *range(0x61064, 0x61098, 4), *range(0x68C50, 0x68C84, 4))
 
 
 class C:
@@ -268,6 +269,16 @@ def test_model(dump):
     return True
 
 
+def keep_r10(arm):
+    """The C keeps R10 across a directly drawn model (see model_scene); make
+    the ARM do the same so the known divergence does not hide others."""
+    saved = []
+    arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: saved.append(uc.reg_read(UC_ARM_REG_R10)),
+                    begin=0x24D10, end=0x24D10)
+    arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: saved and uc.reg_write(UC_ARM_REG_R10, saved.pop()),
+                    begin=0x24D14, end=0x24D14)
+
+
 def test_scene(dump):
     """The whole scene from random angles, the camera on and around the track."""
     arm, c = Machine(dump), C(dump)
@@ -275,13 +286,7 @@ def test_scene(dump):
     reset = c.fn("model_sort_reset", 0)
     rnd = random.Random(11)
     n = arm.word(0x249AC) + 1
-    # The C keeps R10 across a directly drawn model (see model_scene); make
-    # the ARM do the same so the known divergence does not hide others.
-    saved = []
-    arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: saved.append(uc.reg_read(UC_ARM_REG_R10)),
-                    begin=0x24D10, end=0x24D10)
-    arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: saved and uc.reg_write(UC_ARM_REG_R10, saved.pop()),
-                    begin=0x24D14, end=0x24D14)
+    keep_r10(arm)
     for i in range(300):
         e = 0x5444C + 0x14 * rnd.randrange(n)
         pos = [s32(arm.word(e + 4 * k)) + rnd.randint(-0x2000, 0x2000) for k in range(2)]
@@ -316,7 +321,52 @@ def test_dash(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash}
+def test_view(dump):
+    """The player view: split modes, both dashboards, radar, random dials."""
+    arm, c = Machine(dump), C(dump)
+    view = c.fn("view_draw", 6)
+    reset = c.fn("model_sort_reset", 0)
+    rnd = random.Random(13)
+    car = 0x6E54C
+    keep_r10(arm)
+    poke(arm, c, 0x5ACA4, 1)            # no engine sound (not translated yet)
+    for i in range(60):
+        for k in range(3):
+            poke(arm, c, car + 4 * k, rnd.randrange(0x5A0) * 4)
+        poke(arm, c, car + 0x18, rnd.random() < 0.2)
+        poke(arm, c, car + 0x58, rnd.randrange(0x5A0 << 10))
+        for off, lim in ((0x70, 0x8000), (0x74, 0x10000), (0x8C, 0x1800), (0xEC, 0x10000)):
+            poke(arm, c, car + off, rnd.randint(-lim, lim))
+        poke(arm, c, 0x5BA4C, rnd.random() < 0.2)
+        args = [car, rnd.choice([0, 0, 1, 2]), rnd.choice([0x61058, 0x68C44]), rnd.choice([0, 1]),
+                rnd.randrange(8), rnd.randrange(8)]
+        if args[1] == 2:                # the bottom half follows the top half
+            poke(arm, c, 0x5ACE4, 0x1FEC000 + 0xA000 * arm.word(0x5AD78))
+        arm.call(0x2313C)
+        reset()
+        arm.call(0x5B120, *args)
+        view(*args)
+        if not diff_mem(arm, c, "view %d %s" % (i, " ".join("%X" % a for a in args))):
+            return False
+    return True
+
+
+def test_frame(dump):
+    """Whole race frames from the dump state: every car moves, then the view."""
+    arm, c = Machine(dump), C(dump)
+    frame = c.fn("race_frame", 0)
+    keep_r10(arm)
+    uc = arm.uc
+    for i in range(8):
+        uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
+        uc.emu_start(0x6F780, 0x6F8D0, count=50_000_000)
+        frame()
+        if not diff_mem(arm, c, "frame %d" % i):
+            return False
+    return True
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame}
 
 
 def main():

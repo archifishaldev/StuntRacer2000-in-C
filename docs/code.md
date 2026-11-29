@@ -94,6 +94,7 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&24A18` sky and scene | `model_scene` | `scene` |
 | `&2313C` / `&23164` / `&25E3C` depth-sorted list | `model_sort_reset`, `sort_insert`, `sort_draw` | `scene` |
 | `&61058`, `&68C44` dashboard sprites | `armlet_call` (interpreted) | `dash` |
+| `&5B120` player view (no engine sound yet) | `view_draw` | `view` |
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.
@@ -167,6 +168,18 @@ that copies runs of words from the data after it onto the screen, then masks
 the needle area and branches on R1 (1–5) to more code for each variant. They
 are game data, so the C runs them with a small interpreter (`src/armlet.c`)
 that handles only the instructions they use.
+
+## Player view
+
+`&5B120` (R0 = car, R1 = split mode, R2 = dashboard code, R3 = radar on)
+picks the screen bank (or the bottom half for split mode 2), draws the scene
+from the car record's first seven words (angles, camera and an outside-view
+flag at `+&18`) and, unless that flag is set, the dashboard: the sprite with a
+variant from `+&70`, three needles from `+&74`, `+&70` and `+&EC` and a bar
+from `+&8C`. Between the dashboard and the radar, the engine and skid sounds
+of the two nearest cars are set with Sound_ControlPacked, unless `[&5ACA4]` is 1.
+The radar draws two lines and a dot for each car in the list at `&5D808`,
+rotated by the car's heading (`+&58`).
 
 ## OS calls used
 

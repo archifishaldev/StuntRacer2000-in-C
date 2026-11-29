@@ -62,21 +62,25 @@ static void copy_words(uint32_t to, uint32_t from, int n)
 		wr32(to + (uint32_t)i * 4, rd32(from + (uint32_t)i * 4));
 }
 
-void model_matrix(void)
+/* &25530 (and &5D2C8 for the radar): sines and cosines of three angles. */
+void model_matrix_from(uint32_t angles, uint32_t m)
 {
-	uint32_t m;
 	int i;
 	int32_t o;
 
-	m = M_MATRIX;
 	for (i = 0; i < 3; i++) {
-		o = rd32(M_ANGLES + (uint32_t)i * 4);
+		o = rd32(angles + (uint32_t)i * 4);
 		wr32(m, rd32(SIN + (uint32_t)o));
 		wr32(m + 4, rd32(SIN + (uint32_t)o + 0x5A0));
 		wr32(m + 8, rd32(COS + (uint32_t)o));
 		wr32(m + 12, rd32(COS + (uint32_t)o + 0x5A0));
 		m += 16;
 	}
+}
+
+void model_matrix(void)
+{
+	model_matrix_from(M_ANGLES, M_MATRIX);
 }
 
 /* &262F0 / &26288: perspective from the table at &4BB5C. */
@@ -137,7 +141,7 @@ static void project_at(uint32_t p, uint32_t v)
 }
 
 /* &25FDC */
-static void draw(uint32_t pts, int32_t colour, int32_t n)
+void model_poly(uint32_t pts, int32_t colour, int32_t n)
 {
 	wr32(pts + 0x40, colour);
 	wr32(pts + 0x44, n);
@@ -200,7 +204,7 @@ void model_horizon(void)
 	wr32(p + 4, rd32(p - 4) + dy);
 	wr32(p + 8, rd32(p - 16) + dx);
 	wr32(p + 12, rd32(p - 12) + dy);
-	draw(VERTS, 0xDD, 4);
+	model_poly(VERTS, 0xDD, 4);
 }
 
 /* &258AC: models with &46 or &1A faces get 79 extra vertices from &4AFF8 +
@@ -460,7 +464,7 @@ static void line(int behind)
 		wr32(PROJ, x);
 		wr32(PROJ + 4, y);
 	}
-	draw(PROJ, rd32(M_COLOUR), 2);
+	model_poly(PROJ, rd32(M_COLOUR), 2);
 }
 
 /* Face vertex number i (0-7) of the face words w0, w1. */
@@ -532,7 +536,7 @@ static void faces_near(uint32_t f, int32_t nf)
 			continue;
 		for (i = 3; i < n && i < 8; i++)
 			project_at(PROJ + (uint32_t)i * 8, FACEV + (uint32_t)i * 12);
-		draw(PROJ, rd32(M_COLOUR), n);
+		model_poly(PROJ, rd32(M_COLOUR), n);
 	}
 }
 
@@ -565,7 +569,7 @@ static void faces_far(uint32_t f, int32_t nf)
 		}
 		if (n != 2 && culls() && back_face(FACEV))
 			continue;
-		draw(FACEV, rd32(M_COLOUR), n);
+		model_poly(FACEV, rd32(M_COLOUR), n);
 	}
 }
 
@@ -762,26 +766,26 @@ static int32_t iabs(int32_t v)
 	return v < 0 ? (int32_t)(0u - (uint32_t)v) : v;
 }
 
-/* &24E88: rotate the position at &24E7C into &24E70 (x, depth, y). */
-static void rotate_pos(void)
+/* &24E88 (and &5D184 for the radar): rotate the (x, y, z) at out + 12 by the
+ * matrix m into out as (x, depth, y).
+ */
+void model_rotate(uint32_t m, uint32_t out)
 {
 	int32_t x;
 	int32_t y;
 	int32_t z;
 	int32_t t;
-	uint32_t m;
 
-	m = M_MATRIX;
-	x = rd32(S_RAW);
-	y = rd32(S_RAW + 4);
+	x = rd32(out + 12);
+	y = rd32(out + 16);
 	t = mul12(x, rd32(m + 12)) + mul12(y, rd32(m + 8));
-	wr32(S_POS, t);
+	wr32(out, t);
 	x = mul12(y, rd32(m)) + mul12(x, rd32(m + 4));
-	z = rd32(S_RAW + 8);
-	wr32(S_POS + 4, mul12(x, rd32(m + 28)) + mul12(z, rd32(m + 24)));
+	z = rd32(out + 20);
+	wr32(out + 4, mul12(x, rd32(m + 28)) + mul12(z, rd32(m + 24)));
 	z = mul12(z, rd32(m + 16)) + mul12(x, rd32(m + 20));
-	wr32(S_POS + 8, mul12(z, rd32(m + 32)) + mul12(t, rd32(m + 36)));
-	wr32(S_POS, mul12(t, rd32(m + 44)) + mul12(z, rd32(m + 40)));
+	wr32(out + 8, mul12(z, rd32(m + 32)) + mul12(t, rd32(m + 36)));
+	wr32(out, mul12(t, rd32(m + 44)) + mul12(z, rd32(m + 40)));
 }
 
 void model_scene(uint32_t screen, int32_t a0, int32_t a1, int32_t a2, int32_t cx, int32_t cy, int32_t cz,
@@ -898,7 +902,7 @@ void model_scene(uint32_t screen, int32_t a0, int32_t a1, int32_t a2, int32_t cx
 			wr32(S_RAW + 8, z);
 			z = iabs(z);
 		}
-		rotate_pos();
+		model_rotate(M_MATRIX, S_POS);
 		if (rd32(S_POS + 4) < sl)
 			continue;
 
