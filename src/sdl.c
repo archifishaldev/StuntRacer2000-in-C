@@ -350,13 +350,30 @@ static void lb_frame(uint32_t *px, uint32_t fill)
 	memcpy(px, lb.dst, sizeof lb.dst);
 }
 
+static uint32_t px[W * H];	/* the screen last shown */
+
+/* Vb% with A%=1 (line 3940 before a session, 2940 after a video's panel,
+ * 14560 before PROCmb's replay): the screen last shown wiped away, 32
+ * vsyncs while keys wait.
+ */
+static void wipe_away(SDL_Renderer *r, SDL_Texture *t, uint32_t fill)
+{
+	int step;
+
+	memcpy(lb.src, px, sizeof lb.src);
+	for (step = 0; step < 32; step++) {
+		wipe(px, lb.src, step, fill);
+		show(r, t, px, W, 0);
+		SDL_Delay(20);
+	}
+}
+
 /* Show the race screen, or the front end's screen `menu` over the picture
  * `pic` (or none).
  */
 static void present(SDL_Renderer *r, SDL_Texture *t, const uint32_t *pal, int save, const uint8_t *menu,
 		    const uint8_t *pic)
 {
-	static uint32_t px[W * H];
 	const uint8_t *src;
 	int i;
 
@@ -897,8 +914,9 @@ static void click(SDL_AudioDeviceID dev, const struct front *f, const char *name
 	SDL_UnlockAudioDevice(dev);
 }
 
-/* Load the track and the session's settings, then start it. A race goes
- * to the entrant browser first (3).
+/* Load the track and the session's settings: 4 when the session is ready
+ * to start, 3 when a race goes to the entrant browser first, 0 when the
+ * track is missing.
  */
 static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f)
 {
@@ -922,7 +940,7 @@ static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f)
 		SDL_UnlockAudioDevice(dev);
 		return 3;
 	}
-	return start(dev, f);
+	return 4;
 }
 
 int main(int argc, char **argv)
@@ -1194,6 +1212,10 @@ int main(int argc, char **argv)
 				k = session(dev, argv[1], &f);
 				if (k == 3)
 					break;
+				if (k == 4) {	/* line 3940 */
+					wipe_away(ren, tex, pal[FRONT_CLEAR]);
+					k = start(dev, &f);
+				}
 				if (k) {
 					racing = 1;
 					break;
@@ -1238,6 +1260,7 @@ int main(int argc, char **argv)
 			present(ren, tex, pal, frame == shot_at, menu, NULL);
 		} else if (racing) {
 			if (panel) {
+				wipe_away(ren, tex, pal[FRONT_CLEAR]);	/* line 2940 */
 				SDL_LockAudioDevice(dev);
 				race_resume();
 				SDL_UnlockAudioDevice(dev);
@@ -1303,7 +1326,8 @@ int main(int argc, char **argv)
 					attract_frames = 0;
 					quiet = f;
 					quiet.drive_music = f.menu_music;	/* the car sounds keep off the music */
-					if (start(dev, &quiet)) {
+					wipe_away(ren, tex, pal[FRONT_CLEAR]);	/* line 14560 */
+				if (start(dev, &quiet)) {
 						racing = 1;
 						replaying = 1;
 						attract = 1;

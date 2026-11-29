@@ -202,9 +202,11 @@ words each from the Rec file. The prize money for places 1–3 is 3 words at
 
 `race_start` then puts the cars on the grid: the X and Z of slot s come from
 the tables at [&6ED24 + 4g] and [&6ED14 + 4g], where g is the trailer byte
-+15. The heading comes from [&6ECE0 + 4g]. The screen wipes (&7460C, &749F8),
-the "get ready" VDU text (&71388) and the 1.5 s pause on the grid
-are left to the platform.
++15. The heading comes from [&6ECE0 + 4g]. The "get ready" VDU text (&71388)
+and the 1.5 s pause on the grid are left to the platform. The screen wipe
+away before a session (`Vb%`, &7460C, line 3940), after a video's panel
+(line 2940) and before the attract mode's replay (line 14560) is in the
+port's `wipe_away`.
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.
