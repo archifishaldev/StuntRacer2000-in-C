@@ -232,6 +232,7 @@ int game_load_video(const char *dir, const char *path)
 	static uint8_t buf[VIDEO_SIZE];
 	FILE *f;
 	size_t n;
+	int32_t series;
 	int32_t league;
 	int32_t track;
 	int32_t players;
@@ -246,10 +247,11 @@ int game_load_video(const char *dir, const char *path)
 	fclose(f);
 	if (n != sizeof buf)
 		return -1;
+	series = (int32_t)(buf[0x7BD10 - VIDEO_AT] | buf[0x7BD11 - VIDEO_AT] << 8);
 	league = (int32_t)(buf[0x7BD0C - VIDEO_AT] | buf[0x7BD0D - VIDEO_AT] << 8);
 	track = (int32_t)(buf[0x7BD08 - VIDEO_AT] | buf[0x7BD09 - VIDEO_AT] << 8);
 	/* FNi: the track (it loads the track's own recording first) */
-	if (load_race(dir, 1, league, track) != 0)
+	if (load_race(dir, series, league, track) != 0)
 		return -1;
 	for (s = 0; s < VIDEO_SIZE; s++)
 		wr8(VIDEO_AT + s, buf[s]);
