@@ -135,6 +135,35 @@ static void load_keys(const char *path)
 	fclose(f);
 }
 
+/* The Options screen's settings (runimage keeps them with its config, PROCZ). */
+static void save_options(const char *path, const struct front *f)
+{
+	FILE *o;
+
+	o = fopen(path, "w");
+	if (o == NULL)
+		return;
+	fprintf(o, "%d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures);
+	fclose(o);
+}
+
+static void load_options(const char *path, struct front *f)
+{
+	FILE *o;
+	int v[4];
+
+	o = fopen(path, "r");
+	if (o == NULL)
+		return;
+	if (fscanf(o, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4 && v[2] >= 0 && v[2] <= 2) {
+		f->menu_music = v[0] != 0;
+		f->drive_music = v[1] != 0;
+		f->tune = v[2];
+		f->pictures = v[3] != 0;
+	}
+	fclose(o);
+}
+
 static void shot(const uint32_t *px, int w)
 {
 	FILE *f;
@@ -422,6 +451,7 @@ int main(int argc, char **argv)
 	char *pref;
 	char driver_path[1024];
 	char keys_path[1024];
+	char options_path[1024];
 	static struct front f;
 	static uint8_t menu[W * H];
 	static struct driver two;
@@ -460,10 +490,12 @@ int main(int argc, char **argv)
 	pref = SDL_GetPrefPath("sr2000", "StuntRacer2000");
 	snprintf(driver_path, sizeof driver_path, "%sdriver.txt", pref != NULL ? pref : "");
 	snprintf(keys_path, sizeof keys_path, "%skeys.txt", pref != NULL ? pref : "");
+	snprintf(options_path, sizeof options_path, "%soptions.txt", pref != NULL ? pref : "");
 	SDL_free(pref);
 	load_keys(keys_path);
 	game_new(&two, "Player 2");	/* ponytail: player 2 drives a new car; a second driver file if wanted */
 	front_init(&f, game_load(&f.d, driver_path) == 0);
+	load_options(options_path, &f);
 	win = SDL_CreateWindow("Stunt Racer 2000", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W * SCALE,
 			       H * SCALE, SDL_WINDOW_RESIZABLE);
 	ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC);
@@ -523,8 +555,10 @@ int main(int argc, char **argv)
 				quit = 1;
 			else if (act == FRONT_SAVE)
 				game_save(&f.d, driver_path);
-			else if (act == FRONT_MUSIC)
+			else if (act == FRONT_MUSIC || act == FRONT_OPTION) {
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+				save_options(options_path, &f);
+			}
 			else if (act == FRONT_RACE) {
 				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);	/* FNZ */
 				if (session(dev, argv[1], &f, &two)) {

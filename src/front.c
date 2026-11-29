@@ -198,7 +198,7 @@ int front_key(struct front *f, int key)
 			f->tune = (f->tune + dir + 3) % 3;
 		else {
 			f->pictures = !f->pictures;
-			return FRONT_MENU;
+			return FRONT_OPTION;
 		}
 		return FRONT_MUSIC;
 	}
