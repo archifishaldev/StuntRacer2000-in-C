@@ -129,6 +129,12 @@ def shake(arm, c, car, rnd):
         poke(arm, c, car + 0x6C, w(car + 0x6C) - rnd.randrange(0, 0x400000))
     if rnd.random() < 0.1:
         poke(arm, c, car + 0xFC, rnd.choice([1, 2, 0x13]))
+    poke(arm, c, car + 0xC0, rnd.random() < 0.5)
+    poke(arm, c, 0x5ACE0, rnd.random() < 0.2)
+    if rnd.random() < 0.4:      # next to another car, to make them collide
+        other = rnd.choice(CARS)
+        for k in range(3):
+            poke(arm, c, car + 0x64 + 4 * k, w(other + 0x64 + 4 * k) + rnd.randrange(-0x30000, 0x30000))
 
 
 def test_car(dump):
@@ -139,6 +145,7 @@ def test_car(dump):
     for m in (arm.buf, c.mem):
         ctypes.memmove(ctypes.addressof(m) + 0x5DD34, (0xE28CC044).to_bytes(4, "little"), 4)
     f = c.fn("car_update", 3)
+    collide = c.fn("car_collide", 0)
     keys = (ctypes.c_uint8 * 256).in_dll(c.lib, "key_state")
     rnd = random.Random(4)
     pool = [0x71, 0x73, 0x72, 0x14, 0x79, 0x19, 0x29, 0x39, 0x6A, 0x77, 0x1C, 0x1E, 0x1D, 0x56, 0x45, 0x46, 0x25]
@@ -161,6 +168,14 @@ def test_car(dump):
             f(car, ai, player)
             if not diff_mem(arm, c, "car %d frame %d bits %X" % (i, frame, bits)):
                 return False
+        if frame % 40 == 39:        # head-on hits: big velocity differences
+            for car in CARS:
+                for o in (0x7C, 0x80, 0xE0, 0xE4):
+                    poke(arm, c, car + o, rnd.randrange(-0x120000, 0x120000))
+        arm.call(0x5ACC0)
+        collide()
+        if not diff_mem(arm, c, "collide frame %d" % frame):
+            return False
     return True
 
 

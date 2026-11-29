@@ -39,11 +39,11 @@ BASIC starts a race with `!td%=3 : CALL od%`. Here `od%` is `Control` vector 0, 
 | Vector | Target | Role |
 |---|---|---|
 | `&5AC9C` | `&5BA5C` | Update one car. R0 = car record, R1 = 0 for a human player and 1 for AI, R2 = 0. The player path reads keys with OS_Byte &81 at `&5DA10`. |
-| `&5ACA0` | `&5B120` | Render a view. R0 = car record, R2 = `&61058` (dashboard), R3–R5 = flags. |
-| `&5ACC0` | `&5D358` | Called once per frame after all cars. Probably world update or collision. |
-| `&5ACC8` | `&5D82C` | Unknown. |
+| `&5ACA0` | `&5B120` | Render a view. R0 = car record, R2 = `&61058` (dashboard), R3–R5 = flags. Starts with the sky and the dashboard needles (`&25FDC`). |
+| `&5ACC0` | `&5D35C` | Once per frame after all cars: car-to-car collisions over the list at `&5D808`, then sparks (`&5AFFC`). C: `car_collide`. |
+| `&5ACC8` | `&5D830` | Nearest two other cars to R0 and which side they are on. |
 | `&5ACCC` | `&5AD88` | Unknown. |
-| `&5ACD4` | `&5AD4C` | Unknown. |
+| `&5ACD4` | `&5AD4C` | Clear the spark slots at `&60098`. |
 
 ## Race frame loop (`Control`, `&6F780`–`&6F8FC`)
 
@@ -69,6 +69,24 @@ The records are &124 bytes each; seven of them start at `&6E0BC`.
 | `+&EC` | Value used `>> 6`, compared with &384. Possibly a track position. |
 | `+&FC` | 1 or 2. |
 | `+&104…` | Pointers into `Poly_Code` (models). |
+
+## C port
+
+The C code works on a copy of the original memory (`arc_mem`, see `src/mem.h`).
+Routines read and write the same addresses as the ARM code, including the
+globals that live in literal pools, so `tools/difftest.py` can run a routine
+under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
+
+| Routine | C | Test |
+|---|---|---|
+| `&26350` divide | `arc_div` | `div` |
+| `&23CB4` collision probe | `world_probe` | `probe` |
+| `&244E4` display-list insert | `world_insert` | `insert` |
+| `&5BA5C` car update | `car_update` | `car` |
+| `&5D35C` collisions and sparks | `car_collide` | `car` |
+
+Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
+surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.
 
 ## OS calls used
 

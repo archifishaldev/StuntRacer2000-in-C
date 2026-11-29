@@ -40,6 +40,11 @@ enum {
  */
 void car_update(uint32_t car, int32_t ai, int32_t player);
 
+/* &5D35C (entry &5ACC0): once a frame after all cars have moved, push apart
+ * cars that touch, then move the sparks.
+ */
+void car_collide(void);
+
 /* Keys down, by RISC OS internal key number. Filled in by the platform. */
 extern uint8_t key_state[256];
 

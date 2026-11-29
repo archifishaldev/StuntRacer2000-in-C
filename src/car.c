@@ -1223,3 +1223,246 @@ void car_update(uint32_t car, int32_t ai, int32_t player)
 	}
 	draw(car);
 }
+
+/* &5AFFC: move the sparks and add each live one to the display list. */
+static void particles(void)
+{
+	uint32_t ip;
+	int32_t fp;
+	int32_t r2;
+	int32_t r3;
+	int32_t r4;
+	int32_t r5;
+	int32_t r6;
+	int32_t r7;
+	int32_t r8;
+	int32_t sb;
+	uint32_t u6;
+	uint32_t u7;
+	uint32_t u8;
+	int32_t a0;
+	int32_t a1;
+	int32_t a2;
+
+	r2 = rd32(0x5AE20) - 1;
+	if (r2 >= 0)
+		wr32(0x5AE20, r2);
+	ip = 0x60098;
+	for (fp = 0x7C; fp >= 0; fp--, ip += 0x1C) {
+		sb = rd32(ip + 0x18);
+		if (sb <= 0)
+			continue;
+		r3 = rd32(ip);
+		r4 = rd32(ip + 4);
+		r5 = rd32(ip + 8);
+		r6 = rd32(ip + 12);
+		r7 = rd32(ip + 16);
+		r8 = rd32(ip + 20);
+		r2 = (fp & 1) ? 4 : 3;	/* model: spark sizes, 7 and 8 for crash debris */
+		if ((fp & 3) == 0)
+			r2 = 5;
+		if (sb > 0xB)
+			r2 = 7;
+		else if (sb == 0xB)
+			sb = 1;
+		if (sb > 0x140)
+			r2 = 8;
+		else if (sb == 0x140)
+			sb = 1;
+		r3 += r6;
+		r4 += r7;
+		r5 += r8;
+		r8 += 0xA;	/* gravity, bounce off the ground */
+		if (r5 > 0)
+			r8 = -r8;
+		if (sb < 4)
+			r2 = 5;
+		sb -= 1;
+		wr32(ip, r3);
+		wr32(ip + 4, r4);
+		wr32(ip + 8, r5);
+		wr32(ip + 20, r8);
+		wr32(ip + 24, sb);
+		u6 = (uint32_t)rd32(0x5AE24);
+		u7 = (uint32_t)rd32(0x5AE28);
+		u8 = u6 + ror(u7, u6);
+		u6 = u7 ^ ror(u8, u6);
+		u7 = u8 ^ ror(u6, u8);
+		wr32(0x5AE24, (int32_t)u6);
+		wr32(0x5AE28, (int32_t)u7);
+		a0 = (int32_t)(u6 & 0xFFF);
+		a1 = (int32_t)(u7 & 0xFFF);
+		a0 = a0 + asr(a0, 2) + asr(a0, 3);
+		a1 = a1 + asr(a1, 2) + asr(a1, 3);
+		a2 = a0 - a1;
+		if (a2 < 0)
+			a2 += 0x1680;
+		world_insert(a0 & ~3, a1 & ~3, a2 & ~3, r3, r4, r5, 0, 0, sb, r2, 0x5B114);
+	}
+	r2 = 1 - rd32(0x5BA4C);	/* flash colour for the next frame */
+	wr32(0x5BA4C, r2);
+	wr32(0x5BA48, r2 == 0 ? 0x99 : 0xFF);
+}
+
+/* New velocity for car a after hitting car b (&5D5B0, &5D6B0); p is a car's +&64. */
+static int32_t clamp_v(int32_t v)
+{
+	if (v > 0x100000)
+		v = 0x100000;
+	if (v < -0x100000)
+		v = -0x100001;
+	return v;
+}
+
+/* &5D3C0: push two touching cars apart and swap their velocities. a and b
+ * point at the cars' +&64 (x), as in the car list at &5D808. (ax, ay, az) is
+ * where a was before this frame's earlier pairs moved it: the ARM keeps it in
+ * registers across the inner loop.
+ */
+static void bump_pair(uint32_t a, uint32_t b, int32_t ax, int32_t ay, int32_t az)
+{
+	int32_t lr;
+	int32_t ip;
+	int32_t r3;
+	int32_t r4;
+	int32_t r5;
+	int32_t r6;
+	int32_t r7;
+	int32_t r8;
+	int32_t sb;
+	int32_t d;
+	uint32_t s;
+	uint32_t o;
+	int pass;
+	int far;
+
+	lr = (rd32(a - 0x30) == 9 || rd32(b - 0x30) == 9) ? 0x600000 : 0x200000;
+	r4 = shl(ax, 3);
+	r5 = shl(ay, 3);
+	r6 = shl(az, 3);
+	r7 = shl(rd32(b), 3);
+	r8 = shl(rd32(b + 4), 3);
+	sb = shl(rd32(b + 8), 3);
+	/* Step both back along their velocities until they overlap (&5D400). */
+	for (ip = 8;; ) {
+		if (iabs(r7 - r4) <= lr && iabs(r8 - r5) <= lr && iabs(sb - r6) <= lr)
+			break;
+		r4 -= rd32(a + 0x1C);
+		r5 += rd32(a + 0x18);
+		r6 += rd32(a + 0x20);
+		r7 -= rd32(b + 0x1C);
+		r8 += rd32(b + 0x18);
+		sb += rd32(b + 0x20);
+		if (--ip < 0)
+			return;
+	}
+	/* Then move the faster (or the computer) car until they separate. */
+	if (rd32(a + 0x5C) == 0)
+		far = rd32(b + 0x10) > rd32(a + 0x10);
+	else if (rd32(b + 0x5C) == 0)
+		far = rd32(a + 0x10) > rd32(b + 0x10);
+	else
+		far = 1;
+	for (ip = 0x20;; ) {
+		d = far ? 1 : -1;
+		r4 += d * asr(rd32(a + 0x1C), 2);
+		r5 -= d * asr(rd32(a + 0x18), 2);
+		r6 -= d * asr(rd32(a + 0x20), 2);
+		r7 += d * asr(rd32(b + 0x1C), 2);
+		r8 -= d * asr(rd32(b + 0x18), 2);
+		sb -= d * asr(rd32(b + 0x20), 2);
+		d = far ? shl(lr, 1) : lr;
+		if (iabs(r7 - r4) > d || iabs(r8 - r5) > d || iabs(sb - r6) > d)
+			break;
+		if (--ip < 0)
+			break;
+	}
+	wr32(a + 0x50, asr(r4, 3));
+	wr32(a + 0x54, asr(r5, 3));
+	wr32(a + 0x58, asr(r6, 3));
+	wr32(b + 0x50, asr(r7, 3));
+	wr32(b + 0x54, asr(r8, 3));
+	wr32(b + 0x58, asr(sb, 3));
+	wr32(0x5D7AC, 0);
+L5D564:
+	for (pass = 0; pass < 2; pass++) {
+		s = pass ? b : a;	/* the car that moves */
+		o = pass ? a : b;	/* the other car */
+		if (rd32(s + 0x5C) == 0)
+			continue;
+		if (rd32(s + 0x4C) != 0 && iabs(rd32(s + 0x10)) > iabs(rd32(o + 0x10)))
+			continue;
+		r3 = rd32(s + 0x50);
+		r4 = rd32(s + 0x54);
+		r5 = rd32(s + 0x58);
+		wr32(s, r3);
+		wr32(s + 4, r4);
+		wr32(s + 8, r5);
+		wr32(s + 0x60, r3);
+		wr32(s + 0x64, r4);
+		wr32(s + 0x68, r5);
+		r3 = rd32(o + 0x7C);	/* the other car's velocity last frame */
+		r4 = rd32(o + 0x80);
+		r5 = iabs(rd32(s + 0x18) - r3);
+		r6 = iabs(rd32(s + 0x1C) - r4);
+		ip = r5 < r6 ? r6 : r5;
+		if (ip < 0xC800) {
+			r3 += asr(r3, 2);
+			r4 += asr(r4, 2);
+		}
+		if (ip >= 0x96000 && rd32(0x5ACE0) != 1) {
+			wr32(a + 0x5C, 1);
+			wr32(b + 0x5C, 1);
+			if (pass) {
+				r6 = rd32(0x5D7AC);
+				wr32(0x5D7AC, 1);
+				if (r6 == 0)
+					goto L5D564;
+				wr32(b + 0x98, rd32(b + 0x98) <= 1 ? 1 : 2);
+				wr32(a + 0x98, rd32(a + 0x98) <= 1 ? 1 : 2);
+			}
+		}
+		if (rd32(0x5ACE0) == 1) {
+			r3 = shl(r3, 1);
+			r4 = shl(r4, 1);
+		}
+		wr32(s + 0x18, clamp_v(r3));
+		wr32(s + 0x1C, clamp_v(r4));
+		if (ip >= 0x19000)
+			sparks(s - 0x64, 0);
+	}
+	wr32(a + 0x4C, 2);
+	wr32(b + 0x4C, 2);
+}
+
+void car_collide(void)
+{
+	uint32_t list;
+	int32_t n;
+	int32_t i;
+	int32_t j;
+	uint32_t a;
+	uint32_t b;
+	int32_t r4;
+	int32_t r5;
+	int32_t r6;
+
+	list = (uint32_t)rd32(0x5C9C8);
+	n = rd32(0x5C9CC);
+	for (i = 0; i <= n; i++) {
+		a = (uint32_t)rd32(list + (uint32_t)i * 4);
+		r4 = rd32(a);
+		r5 = rd32(a + 4);
+		r6 = rd32(a + 8);
+		for (j = 0; j <= n; j++) {
+			b = (uint32_t)rd32(list + (uint32_t)j * 4);
+			if (a == b || rd32(b + 0x4C) == 2)
+				continue;
+			if (iabs(rd32(b) - r4) > 0x100000 || iabs(rd32(b + 4) - r5) > 0x100000 ||
+			    iabs(rd32(b + 8) - r6) > 0x100000)
+				continue;
+			bump_pair(a, b, r4, r5, r6);
+		}
+	}
+	particles();
+}
