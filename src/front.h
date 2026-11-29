@@ -22,7 +22,8 @@ extern const char *const front_control[CONTROLS];
 
 /* What the front end wants next. */
 enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY, FRONT_DEMO,
-       FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO, FRONT_LIST, FRONT_SAVE_DRIVER, FRONT_LOAD_DRIVER };
+       FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO, FRONT_LIST, FRONT_SAVE_DRIVER, FRONT_LOAD_DRIVER,
+       FRONT_INFO };
 
 struct front {
 	struct driver d;	/* the driver chosen: one session's, player 1's in two */
@@ -64,7 +65,8 @@ void front_init(struct front *f, int have_driver);
  * demonstration of the driver's track. FRONT_SAVE_VIDEO and
  * FRONT_LOAD_VIDEO ask to save or load the video named f->file,
  * FRONT_SAVE_DRIVER and FRONT_LOAD_DRIVER the driver f->d, and FRONT_LIST
- * for f->list, the videos or drivers (f->drivers) there are.
+ * for f->list, the videos or drivers (f->drivers) there are. FRONT_INFO
+ * asks for the practice track to be loaded for its information.
  */
 int front_key(struct front *f, int key);
 

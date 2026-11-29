@@ -737,6 +737,13 @@ int main(int argc, char **argv)
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 				save_options(options_path, &f);
 			}
+			else if (act == FRONT_INFO) {	/* FNi and FNj: the track and its Rec file */
+				recorded = 0;
+				if (load_race(argv[1], f.d.series, f.practice_league, f.practice_track) != 0) {
+					front_key(&f, KEY_BACK);
+					f.note = f.d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
+				}
+			}
 			else if (act == FRONT_LIST)
 				files(argv[1], &f, NULL, NULL, 0);
 			else if (act == FRONT_SAVE_DRIVER) {	/* PROCP */
