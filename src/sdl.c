@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <dirent.h>
+#include <strings.h>
 #include <SDL.h>
 
 #include "car.h"
@@ -444,9 +446,66 @@ static void save_drivers(const struct front *f, const char *path1, const char *p
 /* A video's file: Recorder.<name> in the preference directory, the
  * original's Recorder directory and file name in one
  */
-static void video_path(char *out, size_t size, const char *name)
+/* A video's name from a file name: Recorder.<name> in the preference
+ * directory, or <name>,ffd (or <name>) in the game's Recorder directory.
+ * Empty if it is not one.
+ */
+static void video_name(char *out, const char *file, int game)
 {
-	snprintf(out, size, "%sRecorder.%s", pref_dir, name);
+	size_t n;
+
+	out[0] = '\0';
+	if (!game && strncmp(file, "Recorder.", 9) != 0)
+		return;
+	file += game ? 0 : 9;
+	n = strcspn(file, ",");
+	if (file[0] != '.' && n > 0 && n <= 10)
+		snprintf(out, 11, "%.*s", (int)n, file);
+}
+
+static int by_name(const void *a, const void *b)
+{
+	return strcasecmp((const char *)a, (const char *)b);
+}
+
+/* FNy: list the videos in f->list, and when `name` is given find the file
+ * with that name, any case, in `out`. A new video goes in the preference
+ * directory.
+ */
+static void videos(const char *dir, struct front *f, const char *name, char *out, size_t size)
+{
+	char where[1024];
+	char got[11];
+	struct dirent *e;
+	DIR *d;
+	int game;
+	int found;
+
+	f->listed = 0;
+	found = 0;
+	if (name != NULL)
+		snprintf(out, size, "%sRecorder.%s", pref_dir, name);
+	for (game = 0; game < 2; game++) {
+		if (game)
+			snprintf(where, sizeof where, "%s/Recorder/", dir);
+		else
+			snprintf(where, sizeof where, "%s", pref_dir[0] != '\0' ? pref_dir : "./");
+		d = opendir(where);
+		while (d != NULL && (e = readdir(d)) != NULL) {
+			video_name(got, e->d_name, game);
+			if (got[0] == '\0')
+				continue;
+			if (f->listed < 40)
+				snprintf(f->list[f->listed++], sizeof f->list[0], "%s", got);
+			if (name != NULL && !found && strcasecmp(got, name) == 0) {
+				snprintf(out, size, "%s%s", where, e->d_name);
+				found = 1;	/* the player's own first */
+			}
+		}
+		if (d != NULL)
+			closedir(d);
+	}
+	qsort(f->list, (size_t)f->listed, sizeof f->list[0], by_name);
 }
 
 static int32_t attract_frames;
@@ -676,13 +735,15 @@ int main(int argc, char **argv)
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 				save_options(options_path, &f);
 			}
+			else if (act == FRONT_LIST)
+				videos(argv[1], &f, NULL, NULL, 0);
 			else if (act == FRONT_SAVE_VIDEO) {
-				video_path(path, sizeof path, f.file);
+				snprintf(path, sizeof path, "%sRecorder.%s", pref_dir, f.file);
 				f.note = game_save_video(path) == 0 ? "Video saved" : "Cannot save the video";
 			}
 			else if (act == FRONT_REPLAY || act == FRONT_DEMO || act == FRONT_LOAD_VIDEO) {
 				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);
-				video_path(path, sizeof path, f.file);
+				videos(argv[1], &f, f.file, path, sizeof path);
 				if (act != FRONT_REPLAY)
 					recorded = 0;	/* kb% = FALSE: the session's recording is gone */
 				if (act == FRONT_REPLAY)

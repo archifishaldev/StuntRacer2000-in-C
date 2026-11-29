@@ -131,7 +131,7 @@ static int pick_main(struct front *f)
 		go(f, VIDEO);
 		f->saving = 0;
 		f->file[0] = '\0';
-		return FRONT_MENU;
+		return FRONT_LIST;
 	case 11:
 		go(f, OPTIONS);
 		return FRONT_MENU;
@@ -201,6 +201,7 @@ int front_key(struct front *f, int key)
 			go(f, VIDEO);
 			f->saving = 1;
 			f->file[0] = '\0';
+			return FRONT_LIST;
 		}
 		return key == 'r' || key == 'R' ? FRONT_REPLAY : FRONT_MENU;
 	}
@@ -683,7 +684,16 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		centre(px, 80, WHITE, f->saving ? "Save video as" : "Load video");
 		snprintf(line, sizeof line, "%s_", f->file);
 		centre(px, 100, YELLOW, line);
-		centre(px, 220, GREY, "Return: OK   Escape: back");
+		/* FNy: "n Videos On Disc" (saving) or "Available", four a row */
+		if (f->listed > 0)
+			snprintf(line, sizeof line, "%d Video%s %s", f->listed, f->listed > 1 ? "s" : "",
+				 f->saving ? "On Disc" : "Available");
+		else
+			snprintf(line, sizeof line, "No Files %s", f->saving ? "On Disc" : "Available");
+		centre(px, 118, YELLOW, line);
+		for (i = 0; i < f->listed; i++)
+			put(px, i % 4 * 80, 132 + i / 4 * 9, WHITE, f->list[i]);
+		centre(px, 228, GREY, "Return: OK   Escape: back");
 		break;
 	}
 	if (f->note != NULL)
