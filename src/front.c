@@ -529,6 +529,30 @@ static void series(uint8_t *px, const struct front *f)
 	}
 }
 
+void front_scroll(uint8_t *px, int32_t up)
+{
+	uint8_t top[8 * FRONT_W];
+	char text[64];
+	uint32_t p;
+	int32_t y;
+	int n;
+	int i;
+
+	memcpy(top, px, sizeof top);	/* Zb% draws no glyph rows into the top 0x500 bytes */
+	p = 0x6C254u + (uint32_t)rd32(0x6C254u);
+	for (; rd8(p) != 0xFF; p += 3 + (uint32_t)n) {
+		n = rd8(p + 2);
+		y = rd8(p) * 8 - up;
+		if (y < 0 || y >= 0xF6)
+			continue;
+		for (i = 0; i < n && i < 63; i++)
+			text[i] = (char)(rd8(p + 3 + (uint32_t)i) + 32);
+		text[i] = '\0';
+		put(px, rd8(p + 1) * 2, y, WHITE, text);
+	}
+	memcpy(px, top, sizeof top);
+}
+
 void front_video(uint8_t *px, const char *date)
 {
 	char line[48];

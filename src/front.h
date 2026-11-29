@@ -87,6 +87,12 @@ int front_picture(const struct front *f);
  */
 void front_video(uint8_t *px, const char *date);
 
+/* PROCnb's attract mode: Messages entry 0 (the title) scrolled `up` pixel
+ * rows (one each 1/50 s) over the picture, as Zb% (&717D8) draws it with
+ * the other bank for background (D% = 40960); the top 8 rows stay clear.
+ */
+void front_scroll(uint8_t *px, int32_t up);
+
 /* The palette number front_draw clears to: a picture shows through it. */
 #define FRONT_CLEAR 9
 

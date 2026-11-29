@@ -547,6 +547,7 @@ int main(int argc, char **argv)
 	int replaying;
 	int recorded;
 	int attract;
+	Uint32 scroll_at;	/* PROCnb's scroll started, or 0 */
 	uint32_t idle;
 	struct front quiet;
 	int quit;
@@ -635,6 +636,7 @@ int main(int argc, char **argv)
 	}
 	recorded = 0;
 	attract = 0;
+	scroll_at = 0;
 	quit = 0;
 	next = SDL_GetTicks();
 	idle = next;
@@ -646,6 +648,10 @@ int main(int argc, char **argv)
 			if (ev.type == SDL_KEYDOWN || ev.type == SDL_CONTROLLERBUTTONDOWN) {
 				idle = SDL_GetTicks();
 				panel_at -= 5000;	/* PROCg(5): a key ends the panel */
+				if (scroll_at) {	/* PROCnb: a key ends it */
+					scroll_at = 0;
+					continue;
+				}
 				if (attract) {		/* PROCmb: a key ends it */
 					attract = 0;
 					racing = 0;
@@ -758,10 +764,18 @@ int main(int argc, char **argv)
 					 SDL_GameControllerGetStringForButton(bind_pad[i]));
 				bound[i] = names[i];
 			}
-			/* PROCja after 30 s in the main menu: PROCmb replays the last
-			 * session. ponytail: its two siblings, PROClb's colour cycling and
-			 * PROCnb's picture, are left out.
+			/* PROCja after 30 s in the main menu: RND(3) of PROClb, PROCmb
+			 * (the last session's replay) and PROCnb (the title scrolling up
+			 * over the menu, 480 rows at 50 Hz). ponytail: PROClb, the h%
+			 * screen wipes away and back, is left out; the choice is of the
+			 * other two.
 			 */
+			if (front_main(&f) && !scroll_at && SDL_GetTicks() - idle > 30000 && rand() % 2 == 0) {
+				idle = SDL_GetTicks();
+				scroll_at = idle;
+			}
+			if (scroll_at && (!front_main(&f) || SDL_GetTicks() - scroll_at > 481 * 20))
+				scroll_at = 0;
 			if (front_main(&f) && recorded && rd32(0x7BDF0) >= 300 && SDL_GetTicks() - idle > 30000) {
 				idle = SDL_GetTicks();
 				game_attract();
@@ -776,6 +790,8 @@ int main(int argc, char **argv)
 				}
 			}
 			front_draw(&f, menu, bound);
+			if (scroll_at)
+				front_scroll(menu, (int32_t)((SDL_GetTicks() - scroll_at) / 20));
 			present(ren, tex, pal, frame == shot_at, menu, picture(argv[1], front_picture(&f)));
 		}
 		if (frame++ == shot_at)
