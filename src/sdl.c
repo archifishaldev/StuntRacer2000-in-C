@@ -16,6 +16,7 @@
 #include "game.h"
 #include "load.h"
 #include "mem.h"
+#include "music.h"
 #include "race.h"
 #include "sound.h"
 
@@ -216,11 +217,35 @@ static int bind(struct front *f, const SDL_Event *ev)
 	return 1;
 }
 
+static int playing = -1;	/* the tune playing, or -1 */
+
+/* Play tune (-1: stop), from the top unless it already plays: runimage's
+ * PROCJ attaches ExtensionMod to channels 1-4 and loads the tune.
+ */
+static void play(SDL_AudioDeviceID dev, const char *dir, int tune)
+{
+	int32_t ch;
+
+	SDL_LockAudioDevice(dev);
+	if (tune < 0)
+		music_stop();
+	else if (tune != playing || !music_playing()) {
+		for (ch = 1; ch <= 4; ch++)
+			snd_attach(ch, "ExtensionMod");
+		if (music_load(dir, tune) != 0)
+			tune = -1;
+	}
+	SDL_UnlockAudioDevice(dev);
+	playing = tune;
+}
+
 /* Load the track and the session's settings, then start it. */
-static int session(const char *dir, struct front *f, const struct driver *two)
+static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f, const struct driver *two)
 {
 	int league;
 	int track;
+	int32_t base;
+	int ok;
 
 	league = f->killer ? 9 : f->d.league;
 	track = f->killer ? 6 + f->killer : f->d.track;
@@ -230,7 +255,22 @@ static int session(const char *dir, struct front *f, const struct driver *two)
 		game_setup2(&f->d, two, f->kind, league, track, f->others, f->lives);
 	else
 		game_setup(&f->d, f->kind, f->d.league, f->d.track, f->others);
-	return race_start();
+	/* runimage 10510: with music while driving the car sounds move to
+	 * channels 5-8 (Ok% = 4)
+	 */
+	base = f->drive_music ? 4 : 0;
+	wr32(0x70D8C, base);
+	wr32(0x5ACDC, base);
+	SDL_LockAudioDevice(dev);
+	snd_attach(base + 1, "Engine");
+	snd_attach(base + 3, "Engine");
+	snd_attach(base + 2, "WHEELMD");
+	snd_attach(base + 4, "Start");
+	snd_stereo(base + 3, 90);
+	snd_stereo(base + 1, -90);
+	ok = race_start();
+	SDL_UnlockAudioDevice(dev);
+	return ok;
 }
 
 int main(int argc, char **argv)
@@ -305,6 +345,8 @@ int main(int argc, char **argv)
 	if (dev == 0)
 		fprintf(stderr, "SDL audio: %s\n", SDL_GetError());
 	SDL_PauseAudioDevice(dev, 0);
+	if (argc == 2 && f.menu_music)
+		play(dev, argv[1], f.tune);
 	env = getenv("SR_SHOT");
 	shot_at = env != NULL ? atoi(env) : -1;
 	/* LEAGUE TRACK: a practice there, without the front end */
@@ -342,9 +384,15 @@ int main(int argc, char **argv)
 				quit = 1;
 			else if (act == FRONT_SAVE)
 				game_save(&f.d, driver_path);
-			else if (act == FRONT_RACE && session(argv[1], &f, &two)) {
-				racing = 1;
-				break;
+			else if (act == FRONT_MUSIC)
+				play(dev, argv[1], f.menu_music ? f.tune : -1);
+			else if (act == FRONT_RACE) {
+				play(dev, argv[1], f.drive_music ? f.tune : -1);	/* FNZ */
+				if (session(dev, argv[1], &f, &two)) {
+					racing = 1;
+					break;
+				}
+				play(dev, argv[1], f.menu_music ? f.tune : -1);
 			}
 		}
 		if (racing) {
@@ -363,6 +411,7 @@ int main(int argc, char **argv)
 					game_finish(&f.d, f.kind, f.d.league, f.d.track, &f.r);
 				front_results(&f);
 				game_save(&f.d, driver_path);
+				play(dev, argv[1], f.menu_music ? f.tune : -1);	/* PROCp */
 			}
 		} else {
 			for (i = 0; i < BINDINGS; i++) {

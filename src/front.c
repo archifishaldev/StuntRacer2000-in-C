@@ -10,7 +10,7 @@
 /* the race palette's colours */
 enum { BLACK = 9, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, MUSIC };
 
 const int32_t front_bit[CONTROLS] = { 1, 2, 4, 8, 0x10, 0x20 };
 const char *const front_control[CONTROLS] = {
@@ -18,7 +18,7 @@ const char *const front_control[CONTROLS] = {
 };
 
 static const char *const main_row[] = {
-	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "New driver", "Quit"
+	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "New driver", "Music", "Quit"
 };
 static const char *const practice_row[] = { "Practice alone", "With the other cars", "Back" };
 static const char *const two_row[] = {
@@ -27,6 +27,8 @@ static const char *const two_row[] = {
 static const char *const garage_row[GARAGE_ITEMS] = {
 	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
 };
+static const char *const music_row[] = { "Menu music", "Driving music", "Tune", "Back" };
+static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
 static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
 
 static uint32_t font[GLYPHS][8];
@@ -36,7 +38,7 @@ static int rows(const struct front *f, int screen)
 {
 	switch (screen) {
 	case MAIN:
-		return 9;
+		return 10;
 	case PRACTICE:
 		return f->two ? 6 : 3;
 	case GARAGE:
@@ -45,6 +47,8 @@ static int rows(const struct front *f, int screen)
 		return 5;
 	case KEYS:
 		return BINDINGS + 1;
+	case MUSIC:
+		return 4;
 	default:
 		return 1;
 	}
@@ -63,6 +67,9 @@ void front_init(struct front *f, int have_driver)
 	f->lives = 3;
 	f->have = have_driver;
 	f->name[0] = '\0';
+	f->menu_music = 1;
+	f->drive_music = 0;
+	f->tune = 1;
 	go(f, have_driver ? MAIN : NAME);
 }
 
@@ -94,6 +101,9 @@ static int pick_main(struct front *f)
 	case 7:
 		go(f, NAME);
 		f->name[0] = '\0';
+		return FRONT_MENU;
+	case 8:
+		go(f, MUSIC);
 		return FRONT_MENU;
 	default:
 		return FRONT_QUIT;
@@ -176,6 +186,16 @@ int front_key(struct front *f, int key)
 			return FRONT_MENU;
 		f->bind = f->row;
 		return FRONT_BIND;
+	case MUSIC:
+		if (dir == 0)
+			return FRONT_MENU;
+		if (f->row == 0)
+			f->menu_music = !f->menu_music;
+		else if (f->row == 1)
+			f->drive_music = !f->drive_music;
+		else
+			f->tune = (f->tune + dir + 3) % 3;
+		return FRONT_MUSIC;
 	}
 	return FRONT_MENU;
 }
@@ -355,6 +375,13 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 			put(px, 152, y, f->bind == i ? YELLOW : GREEN, f->bind == i ? "Press a key" : bound[i]);
 		}
 		row(px, f, BINDINGS, y, "Back");
+		break;
+	case MUSIC:
+		for (i = 0, y = 80; i < 4; i++, y += 14)
+			row(px, f, i, y, music_row[i]);
+		put(px, 176, 80, GREEN, f->menu_music ? "On" : "Off");
+		put(px, 176, 94, GREEN, f->drive_music ? "On" : "Off");
+		put(px, 176, 108, GREEN, tune_name[f->tune]);
 		break;
 	case NAME:
 		centre(px, 80, WHITE, "Enter your name");

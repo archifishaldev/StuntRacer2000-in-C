@@ -15,7 +15,7 @@ int main(void)
 
 	snd_load("/nonexistent");	/* fills the pitch table, then fails on the files */
 	for (i = 0; i < sizeof want / sizeof want[0]; i++)
-		assert(increment(want[i][0]) == want[i][1]);
+		assert(increment(want[i][0]) == want[i][1] && snd_pitch((int32_t)want[i][0]) >> 16 == want[i][1]);
 	snd_control(1, -15, 0x2000, 0);
 	assert(chan[0].amp == 0x7F && chan[0].flags == 0x40 && (chan[0].pitch & 0xFFFF) == 203);
 	snd_control(1, -1, 0x2000, 0);

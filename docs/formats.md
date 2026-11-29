@@ -117,3 +117,32 @@ always gates the voice on, so it restarts its sample. Each sample adds the
 increment to the top 16 bits of the channel's pitch word; the byte read is
 256 times the carries plus the top 8 bits, so `&2000` (increment 203) plays
 at about 16.5 kHz at the game's 48 µs a sample.
+
+## Music (`Music/Type0`–`Type3`, file type `&C75`) and samples (`Notes/*`, `&C74`)
+
+Played by the ExSound module (`Code/ExSound`, v3.30) on channels 1–4 with its
+`ExtensionMod` voice. The tunes are `Fandango`, `Burnin' Up`, `Crusty Rolls`
+(the menu's choice, `ib%`, default 1) and `Finale` (the championship's end).
+
+A tune starts with a word of flags (bits 0–7 the last order position, 8–15
+the position to loop back to, bit 31 a fade over the last six positions), the
+offset of the pattern area and 32 offsets of sample names
+(`<Sounds$Dir>.NAME` ending in a control character, 0 for none; the names
+are upper case, the files in `Notes` mixed case). The pattern area holds two
+bytes for each order position (ticks a row, rows / 4), then at `+&200` four
+rows of 256 pattern numbers (one row for each channel), then at `+&600` the
+patterns: 32 rows of one word, `&80` bytes each. A row word of 0 rests the
+channel and -1 leaves it alone. Otherwise:
+
+| Bits | Use |
+|---|---|
+| 0–4 | sample number |
+| 5–8 | duration (buffers), × 16 with bit 9, × 4 with bit 10 |
+| 11–12, 13 | stereo position × 32, negative with bit 13 |
+| 14–24 | pitch |
+| 25 | re-pitch the playing note instead of starting one |
+| 26–31 | volume × 2 |
+
+The sequencer runs at 100 Hz on TickerV. A sample file has four header words
+(loop length or 0 for none, end offset or 0 for the whole file, envelope with
+bit 31 meaning hold, pitch offset) and then VIDC log bytes (sign in bit 0).

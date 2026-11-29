@@ -331,6 +331,24 @@ six bindings (P2 defaults: N, M, A, Q, Tab and left Shift). They come from the i
 driver at `&7555C`, which reads the keyboard (redefinable tables), joystick or
 mouse and also records the bits for replays.
 
+## Music
+
+`src/music.c` translates ExSound's player: the 100 Hz sequencer (`&13D8`),
+the event decoder (`&161C`), the note start (`&72C`), re-pitch (`&800`) and
+rest (`&988`) and the `ExtensionMod` fill (`&558`), which writes VIDC log
+samples. `sound.c` converts those to linear and mixes them on channels 1–4
+and runs the sequencer every 10 ms of output. `difftest.py GAMEDIR music`
+runs the module in Unicorn (the NV words and the TEQP mode switches patched
+to no-ops, the log scale table at full volume the identity) and compares
+every buffer of each tune with the C.
+
+The front end's Music screen holds runimage's `M%` (menu music, on), `W%`
+(driving music, off) and `ib%` (the tune). The glue in `sdl.c` follows
+`PROCJ`, `FNZ` and `PROCp`: the tune starts from the top in the menus, stops
+or carries on into a race and restarts after it. With driving music the car
+sounds move to channels 5–8: `[&70D8C]` and `[&5ACDC]` become 4 (line
+10510).
+
 ## OS calls used
 
 | SWI | Where | Use |
