@@ -22,7 +22,7 @@ extern const char *const front_control[CONTROLS];
 
 /* What the front end wants next. */
 enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY, FRONT_DEMO,
-       FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO, FRONT_LIST };
+       FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO, FRONT_LIST, FRONT_SAVE_DRIVER, FRONT_LOAD_DRIVER };
 
 struct front {
 	struct driver d;	/* the driver chosen: one session's, player 1's in two */
@@ -39,9 +39,10 @@ struct front {
 	struct result r;
 	const char *note;	/* a message under the menu */
 	char name[16];		/* the name being entered */
-	int saving;		/* the video name is to save (else load) */
-	char file[16];		/* the video name being entered */
-	char list[40][11];	/* FNy: the videos there are, shown as the name is entered */
+	int saving;		/* the file name is to save (else load) */
+	int drivers;		/* the file is a driver's (else a video's) */
+	char file[16];		/* the file name being entered */
+	char list[40][11];	/* FNy: the files there are, shown as the name is entered */
 	int listed;
 	int have;		/* a driver exists */
 	int menu_music;		/* M%: music in the menus (default on) */
@@ -59,8 +60,9 @@ void front_init(struct front *f, int have_driver);
  * FRONT_MUSIC says a music setting changed and FRONT_OPTION another option.
  * FRONT_REPLAY asks for the session's instant replay and FRONT_DEMO for the
  * demonstration of the driver's track. FRONT_SAVE_VIDEO and
- * FRONT_LOAD_VIDEO ask to save or load the video named f->file and
- * FRONT_LIST for f->list, the videos there are.
+ * FRONT_LOAD_VIDEO ask to save or load the video named f->file,
+ * FRONT_SAVE_DRIVER and FRONT_LOAD_DRIVER the driver f->d, and FRONT_LIST
+ * for f->list, the videos or drivers (f->drivers) there are.
  */
 int front_key(struct front *f, int key);
 

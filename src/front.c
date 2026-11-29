@@ -28,7 +28,7 @@ static const char *const two_row[] = {
 static const char *const garage_row[GARAGE_ITEMS] = {
 	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
 };
-static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Track series", "Back" };
+static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Track series", "Load driver", "Save driver", "Back" };
 static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
 static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
 
@@ -49,7 +49,7 @@ static int rows(const struct front *f, int screen)
 	case KEYS:
 		return BINDINGS + 1;
 	case OPTIONS:
-		return 6;
+		return 8;
 	default:
 		return 1;
 	}
@@ -92,6 +92,17 @@ void front_swap(struct front *f)
 	f->who = 1 - f->who;
 }
 
+/* the file screen for a video (PROCma and FNj) or a driver (PROCO and
+ * PROCP) */
+static int file_screen(struct front *f, int saving, int drivers)
+{
+	go(f, VIDEO);
+	f->saving = saving;
+	f->drivers = drivers;
+	f->file[0] = '\0';
+	return FRONT_LIST;
+}
+
 static int pick_main(struct front *f)
 {
 	switch (f->row) {
@@ -128,10 +139,7 @@ static int pick_main(struct front *f)
 		f->name[0] = '\0';
 		return FRONT_MENU;
 	case 10:
-		go(f, VIDEO);
-		f->saving = 0;
-		f->file[0] = '\0';
-		return FRONT_LIST;
+		return file_screen(f, 0, 0);
 	case 11:
 		go(f, OPTIONS);
 		return FRONT_MENU;
@@ -160,9 +168,7 @@ static int name_key(struct front *f, int key)
 	return FRONT_MENU;
 }
 
-/* PROCma and FNj: a video's name, letters and digits only as it is
- * part of a file name
- */
+/* a file's name, letters and digits only as it is part of a file name */
 static int video_key(struct front *f, int key)
 {
 	size_t n;
@@ -174,6 +180,8 @@ static int video_key(struct front *f, int key)
 		go(f, MAIN);
 	else if (key == KEY_OK && n > 0) {
 		go(f, MAIN);
+		if (f->drivers)
+			return f->saving ? FRONT_SAVE_DRIVER : FRONT_LOAD_DRIVER;
 		return f->saving ? FRONT_SAVE_VIDEO : FRONT_LOAD_VIDEO;
 	} else if (key < 127 && isalnum(key) && n < 10)
 		f->file[n] = (char)key, f->file[n + 1] = '\0';
@@ -197,12 +205,8 @@ int front_key(struct front *f, int key)
 	if (f->screen == RESULTS) {
 		if (key == KEY_OK || key == KEY_BACK)
 			go(f, MAIN);
-		if (key == 's' || key == 'S') {
-			go(f, VIDEO);
-			f->saving = 1;
-			f->file[0] = '\0';
-			return FRONT_LIST;
-		}
+		if (key == 's' || key == 'S')
+			return file_screen(f, 1, 0);
 		return key == 'r' || key == 'R' ? FRONT_REPLAY : FRONT_MENU;
 	}
 	n = rows(f, f->screen);
@@ -257,8 +261,10 @@ int front_key(struct front *f, int key)
 		f->bind = f->row;
 		return FRONT_BIND;
 	case OPTIONS:
-		if (dir == 0)
+		if (dir == 0 || (f->row >= 5 && key != KEY_OK))
 			return FRONT_MENU;
+		if (f->row >= 5)
+			return file_screen(f, f->row == 6, 1);
 		if (f->row == 0)
 			f->menu_music = !f->menu_music;
 		else if (f->row == 1)
@@ -663,7 +669,7 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		row(px, f, BINDINGS, y, "Back");
 		break;
 	case OPTIONS:
-		for (i = 0, y = 80; i < 6; i++, y += 14)
+		for (i = 0, y = 80; i < 8; i++, y += 14)
 			row(px, f, i, y, option_row[i]);
 		snprintf(line, sizeof line, "%d", (int)f->series);
 		put(px, 176, 136, GREEN, line);
@@ -681,13 +687,14 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		series(px, f);
 		break;
 	case VIDEO:
-		centre(px, 80, WHITE, f->saving ? "Save video as" : "Load video");
+		snprintf(line, sizeof line, f->saving ? "Save %s as" : "Load %s", f->drivers ? "driver" : "video");
+		centre(px, 80, WHITE, line);
 		snprintf(line, sizeof line, "%s_", f->file);
 		centre(px, 100, YELLOW, line);
 		/* FNy: "n Videos On Disc" (saving) or "Available", four a row */
 		if (f->listed > 0)
-			snprintf(line, sizeof line, "%d Video%s %s", f->listed, f->listed > 1 ? "s" : "",
-				 f->saving ? "On Disc" : "Available");
+			snprintf(line, sizeof line, "%d %s%s %s", f->listed, f->drivers ? "Driver" : "Video",
+				 f->listed > 1 ? "s" : "", f->saving ? "On Disc" : "Available");
 		else
 			snprintf(line, sizeof line, "No Files %s", f->saving ? "On Disc" : "Available");
 		centre(px, 118, YELLOW, line);

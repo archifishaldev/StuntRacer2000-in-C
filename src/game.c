@@ -689,6 +689,149 @@ int game_load(struct driver *d, const char *path)
 	return d->name[0] != '\0' ? 0 : -1;
 }
 
+/* The field at a%(player, i) of a driver with series 1's season, or NULL */
+static int32_t *field(struct driver *d, int i)
+{
+	switch (i) {
+	case 0: return &d->killers;
+	case 3: return &d->killer_wins;
+	case 4: return &d->scanner;
+	case 5: return &d->sabotage;
+	case 7: return &d->money;
+	case 8: return &d->grip;
+	case 9: return &d->engine;
+	case 10: return &d->nitro;
+	case 11: return &d->turbo;
+	case 12: return &d->time;
+	case 13: return &d->crashes;
+	case 14: return &d->practices;
+	case 15: return &d->qualifies;
+	case 16: return &d->races;
+	case 17: return &d->distance;
+	case 18: return &d->speed;
+	case 19: case 20: case 21: case 22: return &d->gear[i - 19];
+	case 26: return &d->poles;
+	case 27: case 28: case 29: return &d->places[i - 27];
+	case 31: return &d->league;
+	case 41: return &d->track;
+	case 51: return &d->grid;
+	case 61: return &d->qualified;
+	case 71: return &d->best;
+	case 32: case 42: case 52: case 62: case 72: return &d->other[i / 10 - 3];
+	default: return NULL;
+	}
+}
+
+/* a%(player, i) as the original keeps it, from field() or the defaults
+ * of a new driver (Drivers.Default): 2 is TRUE, 6 and 24 are 1 and the
+ * seasons of the series the port lacks are in league 1 at track 1.
+ */
+static int32_t original(struct driver *d, int i)
+{
+	int32_t *v;
+
+	v = field(d, i);
+	if (i == 61 || i == 62)
+		return *v ? -1 : 0;	/* TRUE */
+	if (v != NULL)
+		return *v;
+	if (i == 2)
+		return -1;
+	return i == 6 || i == 24 || (i >= 30 && i < 50);
+}
+
+static int put_word(FILE *f, int32_t v)
+{
+	uint32_t u;
+
+	u = (uint32_t)v;
+	return fprintf(f, "%c%c%c%c%c", 0x40, (int)(u >> 24 & 0xFF), (int)(u >> 16 & 0xFF), (int)(u >> 8 & 0xFF), (int)(u & 0xFF));
+}
+
+static int get_word(FILE *f, int32_t *v)
+{
+	uint32_t u;
+	int i;
+	int c;
+
+	if (fgetc(f) != 0x40)
+		return -1;
+	for (i = 0, u = 0; i < 4; i++) {
+		c = fgetc(f);
+		if (c == EOF)
+			return -1;
+		u = u << 8 | (uint32_t)c;
+	}
+	*v = (int32_t)u;
+	return 0;
+}
+
+int game_save_original(const struct driver *driver, const char *path)
+{
+	struct driver one;
+	FILE *f;
+	size_t n;
+	uint32_t sum;
+	int32_t v;
+	int i;
+	int ok;
+
+	one = *driver;
+	game_series(&one, 1);
+	f = fopen(path, "wb");
+	if (f == NULL)
+		return -1;
+	n = strlen(one.name);
+	fputc(0, f);
+	fputc((int)n, f);
+	while (n > 0)
+		fputc(one.name[--n], f);
+	for (i = 0, sum = 0; i < 80; i++) {
+		v = original(&one, i);
+		put_word(f, v ^ 170);
+		sum += (uint32_t)v;
+	}
+	put_word(f, (int32_t)(sum & 65535));
+	ok = ferror(f) == 0;
+	return fclose(f) == 0 && ok ? 0 : -1;
+}
+
+int game_load_original(struct driver *d, const char *path)
+{
+	FILE *f;
+	int32_t *p;
+	uint32_t sum;
+	int32_t v;
+	int n;
+	int i;
+
+	f = fopen(path, "rb");
+	if (f == NULL)
+		return -1;
+	game_new(d, "");
+	n = fgetc(f) == 0 ? fgetc(f) : -1;
+	if (n < 0 || n >= (int)sizeof d->name) {
+		fclose(f);
+		return -1;
+	}
+	for (i = n - 1; i >= 0; i--)
+		d->name[i] = (char)fgetc(f);
+	for (i = 0, sum = 0; i < 80; i++) {
+		if (get_word(f, &v) != 0)
+			break;
+		v ^= 170;
+		sum += (uint32_t)v;
+		p = field(d, i);
+		if (p != NULL)
+			*p = i == 61 || i == 62 ? v != 0 : v;
+	}
+	n = i == 80 && get_word(f, &v) == 0 ? 0 : -1;
+	fclose(f);
+	if (n != 0)
+		return -1;
+	return (uint32_t)v == (sum & 65535) ? 0 : -2;
+}
+
 void game_time(char *out, int32_t t)
 {
 	if (t >= NO_TIME) {

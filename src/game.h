@@ -142,6 +142,15 @@ void game_gear(struct driver *d, int g, int dir);
 int game_save(const struct driver *d, const char *path);
 int game_load(struct driver *d, const char *path);
 
+/* PROCP and PROCO: save and load a driver in the original's Drivers file:
+ * BASIC's PRINT# of b$(0) (&00, the length, the characters reversed), then
+ * a%(player, 0..79) EOR 170 and their sum AND 65535 (each &40 and four bytes,
+ * high first). game_load_original returns 0, -1 when it cannot read the
+ * file or -2 when the sum is wrong (line 7330: the driver is suspended).
+ */
+int game_save_original(const struct driver *d, const char *path);
+int game_load_original(struct driver *d, const char *path);
+
 /* FNn: a time in 1/10 s as "m:ss.t", or "-:--.-" from 35998. */
 void game_time(char *out, int32_t t);
 

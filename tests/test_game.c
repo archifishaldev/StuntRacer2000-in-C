@@ -32,6 +32,8 @@ int main(void)
 	int i;
 	char t[16];
 	const char *path = "build/test_game.txt";
+	FILE *fp;
+	int c;
 
 	game_new(&d, "ACE");
 	assert(game_refuse(&d, GAME_RACE) != NULL);
@@ -133,6 +135,17 @@ int main(void)
 	assert(e.series == 1 && e.league == 3);
 	game_series(&e, 2);
 	assert(memcmp(&d, &e, sizeof d) == 0);
+
+	/* the original's Drivers file, and its sum */
+	d.qualified = 1;
+	assert(game_save_original(&d, path) == 0 && game_load_original(&e, path) == 0);
+	game_series(&e, 2);
+	assert(memcmp(&d, &e, sizeof d) == 0);
+	fp = fopen(path, "r+b");
+	assert(fp != NULL && fseek(fp, -1, SEEK_END) == 0);
+	c = fgetc(fp);
+	assert(fseek(fp, -1, SEEK_END) == 0 && fputc(c ^ 1, fp) != EOF && fclose(fp) == 0);
+	assert(game_load_original(&e, path) == -2);
 	remove(path);
 
 	game_time(t, 754);

@@ -443,21 +443,19 @@ static void save_drivers(const struct front *f, const char *path1, const char *p
 	game_save(&f->other, f->who == 0 ? path2 : path1);
 }
 
-/* A video's file: Recorder.<name> in the preference directory, the
- * original's Recorder directory and file name in one
+/* A video's or driver's name from a file name: <sub>.<name> in the
+ * preference directory, or <name>,ffd (or <name>) in the game's <sub>
+ * directory (Recorder or Drivers). Empty if it is not one.
  */
-/* A video's name from a file name: Recorder.<name> in the preference
- * directory, or <name>,ffd (or <name>) in the game's Recorder directory.
- * Empty if it is not one.
- */
-static void video_name(char *out, const char *file, int game)
+static void file_name(char *out, const char *file, const char *sub, int game)
 {
 	size_t n;
 
 	out[0] = '\0';
-	if (!game && strncmp(file, "Recorder.", 9) != 0)
+	n = strlen(sub);
+	if (!game && (strncmp(file, sub, n) != 0 || file[n] != '.'))
 		return;
-	file += game ? 0 : 9;
+	file += game ? 0 : n + 1;
 	n = strcspn(file, ",");
 	if (file[0] != '.' && n > 0 && n <= 10)
 		snprintf(out, 11, "%.*s", (int)n, file);
@@ -468,12 +466,13 @@ static int by_name(const void *a, const void *b)
 	return strcasecmp((const char *)a, (const char *)b);
 }
 
-/* FNy: list the videos in f->list, and when `name` is given find the file
- * with that name, any case, in `out`. A new video goes in the preference
- * directory.
+/* FNy: list the videos or drivers (f->drivers) in f->list, and when
+ * `name` is given find the file with that name, any case, in `out`. A new
+ * file goes in the preference directory.
  */
-static void videos(const char *dir, struct front *f, const char *name, char *out, size_t size)
+static void files(const char *dir, struct front *f, const char *name, char *out, size_t size)
 {
+	const char *sub;
 	char where[1024];
 	char got[11];
 	struct dirent *e;
@@ -481,18 +480,19 @@ static void videos(const char *dir, struct front *f, const char *name, char *out
 	int game;
 	int found;
 
+	sub = f->drivers ? "Drivers" : "Recorder";
 	f->listed = 0;
 	found = 0;
 	if (name != NULL)
-		snprintf(out, size, "%sRecorder.%s", pref_dir, name);
+		snprintf(out, size, "%s%s.%s", pref_dir, sub, name);
 	for (game = 0; game < 2; game++) {
 		if (game)
-			snprintf(where, sizeof where, "%s/Recorder/", dir);
+			snprintf(where, sizeof where, "%s/%s/", dir, sub);
 		else
 			snprintf(where, sizeof where, "%s", pref_dir[0] != '\0' ? pref_dir : "./");
 		d = opendir(where);
 		while (d != NULL && (e = readdir(d)) != NULL) {
-			video_name(got, e->d_name, game);
+			file_name(got, e->d_name, sub, game);
 			if (got[0] == '\0')
 				continue;
 			if (f->listed < 40)
@@ -594,6 +594,7 @@ int main(int argc, char **argv)
 	char options_path[1024];
 	char path[1100];
 	static struct front f;
+	struct driver loaded;	/* a driver from a Drivers file */
 	static uint8_t menu[W * H];
 	char driver2_path[1024];
 	char names[BINDINGS][48];
@@ -736,14 +737,30 @@ int main(int argc, char **argv)
 				save_options(options_path, &f);
 			}
 			else if (act == FRONT_LIST)
-				videos(argv[1], &f, NULL, NULL, 0);
+				files(argv[1], &f, NULL, NULL, 0);
+			else if (act == FRONT_SAVE_DRIVER) {	/* PROCP */
+				snprintf(path, sizeof path, "%sDrivers.%s", pref_dir, f.file);
+				f.note = game_save_original(&f.d, path) == 0 ? "Driver saved" : "Cannot save the driver";
+			}
+			else if (act == FRONT_LOAD_DRIVER) {	/* PROCO */
+				files(argv[1], &f, f.file, path, sizeof path);
+				k = game_load_original(&loaded, path);
+				if (k == 0) {
+					f.d = loaded;
+					game_series(&f.d, f.series);
+					f.have = 1;
+					save_drivers(&f, driver_path, driver2_path);
+				}
+				f.note = k == 0 ? "Driver loaded" : k == -2 ? "Suspended: suspect Track I.D Card" : "Cannot load the driver";
+			}
 			else if (act == FRONT_SAVE_VIDEO) {
 				snprintf(path, sizeof path, "%sRecorder.%s", pref_dir, f.file);
 				f.note = game_save_video(path) == 0 ? "Video saved" : "Cannot save the video";
 			}
 			else if (act == FRONT_REPLAY || act == FRONT_DEMO || act == FRONT_LOAD_VIDEO) {
 				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);
-				videos(argv[1], &f, f.file, path, sizeof path);
+				f.drivers = 0;
+				files(argv[1], &f, f.file, path, sizeof path);
 				if (act != FRONT_REPLAY)
 					recorded = 0;	/* kb% = FALSE: the session's recording is gone */
 				if (act == FRONT_REPLAY)
