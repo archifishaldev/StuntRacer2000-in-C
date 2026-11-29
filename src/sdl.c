@@ -601,6 +601,7 @@ static int start(SDL_AudioDeviceID dev, const struct front *f)
 enum { FLIGHT = 24 };
 static struct {
 	int on;
+	int info;		/* PROCib's table is showing */
 	int slot;		/* J%: the car looked at */
 	int to;			/* sn%: the car the flight goes to */
 	int step;		/* the flight's frame, or -1 */
@@ -640,6 +641,7 @@ static void browse_begin(const struct front *f, int league, int track)
 	browse.track = track;
 	browse.step = -1;
 	browse.on = 1;
+	browse.info = 0;
 	race_view(cam);
 }
 
@@ -897,7 +899,13 @@ int main(int argc, char **argv)
 				k = menu_key(&ev);
 				if (browse.step >= 0)
 					continue;
-				if (k == KEY_LEFT && browse.slot > 0)
+				if (browse.info) {
+					browse.info = k != KEY_OK && k != KEY_BACK;
+					continue;
+				}
+				if (k == 'i' || k == 'I')	/* Information: PROCib */
+					browse.info = 1;
+				else if (k == KEY_LEFT && browse.slot > 0)
 					browse_fly(browse.slot - 1);
 				else if (k == KEY_RIGHT && browse.slot < 5)
 					browse_fly(browse.slot + 1);
@@ -1015,7 +1023,9 @@ int main(int argc, char **argv)
 				menu[2 * i] = scr[i] & 15;
 				menu[2 * i + 1] = scr[i] >> 4;
 			}
-			if (browse.step < 0)
+			if (browse.info)
+				front_entrants(menu, &f.d, browse.league, browse.track, browse.player);
+			else if (browse.step < 0)
 				front_browse(menu, game_entrant(&f.d, browse.league, browse.track, browse.slot, browse.player),
 					     browse.slot,
 					     game_rating(&f.d, browse.league, browse.track, browse.slot, browse.player),

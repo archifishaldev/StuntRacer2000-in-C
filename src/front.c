@@ -869,7 +869,50 @@ void front_browse(uint8_t *px, const char *name, int slot, int rating, const cha
 	/* PROCb's buttons, as keys */
 	put(px, 8, 220, WHITE, slot > 0 ? "< Previous" : "");
 	put(px, 264, 220, WHITE, slot < 5 ? "Next >" : "");
-	centre(px, 236, WHITE, "Return: Play   Escape: Back");
+	centre(px, 236, WHITE, "Return: Play  I: Info  Escape: Back");
+}
+
+void front_entrants(uint8_t *px, const struct driver *d, int league, int track, int player)
+{
+	static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th" };
+	char line[48];
+	char text[49];
+	int32_t s[6][4];
+	int32_t best_engine;
+	int32_t best_grip;
+	int i;
+	int y;
+
+	memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
+	text_at(text, sizeof text, 0x5A84Cu + 24);
+	snprintf(line, sizeof line, "Track : %s", text);	/* line 13910 */
+	centre(px, 28, YELLOW, line);
+	best_engine = -1;
+	best_grip = -1;
+	for (i = 0; i < 6; i++) {	/* u and v: the best engine / 3 and tyres / 2 */
+		game_stats(d, i, player, s[i]);
+		if (s[i][0] / 3 > best_engine)
+			best_engine = s[i][0] / 3;
+		if (s[i][1] / 2 > best_grip)
+			best_grip = s[i][1] / 2;
+	}
+	put(px, 8, 76, GREY, "Pos Rating Engine Tyres Nitro");
+	put(px, 8, 88, GREY, "Red: the best engine and tyres");
+	put(px, 8, 100, GREY, "and nitro with a turbo boost");
+	for (i = 0; i < 6; i++) {
+		y = 124 + i * 16;
+		put(px, 8, y, WHITE, nth[i]);
+		snprintf(line, sizeof line, "%4d", game_rating(d, league, track, i, player));
+		put(px, 40, y, GREY, line);
+		snprintf(line, sizeof line, "%3d", (int)(s[i][0] / 3));
+		put(px, 96, y, s[i][0] / 3 >= best_engine ? RED : YELLOW, line);
+		snprintf(line, sizeof line, "%3d", (int)(s[i][1] / 2));
+		put(px, 144, y, s[i][1] / 2 >= best_grip ? RED : GREEN, line);
+		snprintf(line, sizeof line, "%3d", (int)s[i][2]);
+		put(px, 192, y, s[i][3] == 1 ? RED : WHITE, line);
+		put(px, 232, y, WHITE, game_entrant(d, league, track, i, player));
+	}
+	centre(px, 236, WHITE, "Return or Escape: back");
 }
 
 void front_video(uint8_t *px, const char *date)
