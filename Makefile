@@ -31,7 +31,7 @@ build/libsr.so: $(LIB_SRC) src/*.h
 
 difftest: build/libsr.so build/test_replay
 	.venv/bin/python -I tools/difftest.py orig/dumps/dump01_log.bin
-	.venv/bin/python -I tools/difftest.py orig/SR2000-1998 start tracks music fuzz browse
+	.venv/bin/python -I tools/difftest.py orig/SR2000-1998 start tracks music fuzz browse map
 	./build/test_replay orig/SR2000-1998
 
 build/test_replay: tests/test_replay.c $(LIB_SRC) src/*.h

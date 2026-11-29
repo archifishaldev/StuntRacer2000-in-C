@@ -1,9 +1,12 @@
 /* The front end's menus (a rewrite of runimage's, in the game's small font). */
 #include "front.h"
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "mem.h"
+#include "poly.h"
+#include "world.h"
 
 #define FONT 0x71A54u		/* 8 by 8 pixels, one word a row, from ' ' */
 #define GLYPHS 96
@@ -11,7 +14,7 @@
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP };
 
 const int32_t front_bit[CONTROLS] = { 1, 2, 4, 8, 0x10, 0x20 };
 const char *const front_control[CONTROLS] = {
@@ -22,11 +25,12 @@ static const char *const main_row[] = {
 	"Practice", "Qualify", "Race", "Two players", "Garage", "Series table", "Gear ratios", "Controls", "Driver", "New driver", "Load video", "Options", "Quit"
 };
 static const char *const practice_row[] = {
-	"Practice alone", "With the other cars", "Demonstration", "League", "Track", "Track information", "Back"
+	"Practice alone", "With the other cars", "Demonstration", "League", "Track", "Track information", "View track",
+	"Back"
 };
 static const char *const two_row[] = {
 	"Head to head", "With the other cars", "Killer track 1", "Killer track 2", "Killer lives", "League", "Track",
-	"Track information", "Back"
+	"Track information", "View track", "Back"
 };
 static const char *const garage_row[GARAGE_ITEMS] = {
 	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
@@ -47,7 +51,7 @@ static int rows(const struct front *f, int screen)
 	case MAIN:
 		return 13;
 	case PRACTICE:
-		return f->two ? 9 : 7;
+		return f->two ? 10 : 8;
 	case GARAGE:
 		return GARAGE_ITEMS + 1;
 	case GEARS:
@@ -113,6 +117,55 @@ static int file_screen(struct front *f, int saving, int drivers)
 	f->drivers = drivers;
 	f->file[0] = '\0';
 	return FRONT_LIST;
+}
+
+/* PROCLa's key loop (lines 10750-10830): the arrows move the plan by
+ * ml% = 2048 + 1024 * (Vk% - 6) within the track's extent, from its
+ * header words at Ga%-12, Ga%-8 (&56C40, &56C44) and Ha%-20 to Ha%-8
+ * (&59438-&59444); + and - zoom. jl%, kl% and ll% move the animated
+ * parts after each key.
+ */
+static int map_key(struct front *f, int key)
+{
+	int32_t wk;
+	int32_t xk;
+	int32_t step;
+	int32_t lo_x;
+	int32_t lo_y;
+	int32_t hi_x;
+	int32_t hi_y;
+
+	if (key == KEY_BACK || key == KEY_OK) {
+		go(f, PRACTICE);
+		return FRONT_MENU;
+	}
+	wk = rd32(0x56C40);
+	xk = rd32(0x56C44);
+	step = 2048 + 1024 * (f->map_zoom - 6);
+	lo_x = wk < rd32(0x59440) ? wk : rd32(0x59440);	/* cl%: FNO */
+	lo_y = xk < rd32(0x59444) ? xk : rd32(0x59444);	/* dl% */
+	hi_x = wk + rd32(0x59438) * 8192;		/* el%: FNP of Yk% and al% */
+	if (hi_x < wk + rd32(0x59438) * 16384)
+		hi_x = wk + rd32(0x59438) * 16384;
+	hi_y = xk + rd32(0x5943C) * 8192;		/* fl% */
+	if (hi_y < xk + rd32(0x5943C) * 16384)
+		hi_y = xk + rd32(0x5943C) * 16384;
+	if (key == KEY_LEFT && f->map_x <= hi_x)
+		f->map_x += step;
+	else if (key == KEY_RIGHT && f->map_x >= lo_x)
+		f->map_x -= step;
+	else if (key == KEY_UP && f->map_y >= lo_y)
+		f->map_y -= step;
+	else if (key == KEY_DOWN && f->map_y <= hi_y)
+		f->map_y += step;
+	else if ((key == '+' || key == '=') && f->map_zoom > 7)
+		f->map_zoom--;
+	else if (key == '-' && f->map_zoom < 11)
+		f->map_zoom++;
+	else
+		return FRONT_MENU;
+	world_animate();
+	return FRONT_MENU;
 }
 
 static int pick_main(struct front *f)
@@ -226,6 +279,8 @@ int front_key(struct front *f, int key)
 			go(f, PRACTICE);
 		return FRONT_MENU;
 	}
+	if (f->screen == MAP)
+		return map_key(f, key);
 	if (f->screen == SERIES) {
 		if (key == KEY_OK || key == KEY_BACK)
 			go(f, MAIN);
@@ -263,7 +318,7 @@ int front_key(struct front *f, int key)
 			f->lives = f->lives < 1 ? 1 : f->lives > 99 ? 99 : f->lives;
 			return FRONT_MENU;
 		}
-		n -= 4;		/* the League row */
+		n -= 5;		/* the League row */
 		if (f->row == n) {	/* PROCKa: 1 to the driver's league, at most 4 */
 			top = f->d.league;
 			if (f->two && f->other.league < top)
@@ -281,6 +336,13 @@ int front_key(struct front *f, int key)
 		}
 		if (f->row == n + 2 && key == KEY_OK) {	/* PROCMa, once the track is loaded */
 			go(f, INFO);
+			return FRONT_INFO;
+		}
+		if (f->row == n + 3 && key == KEY_OK) {	/* PROCLa (line 10670), likewise */
+			go(f, MAP);
+			f->map_x = 0;
+			f->map_y = 0;
+			f->map_zoom = 8;
 			return FRONT_INFO;
 		}
 		if (key != KEY_OK)
@@ -477,6 +539,47 @@ static void decimals(char *out, size_t size, double v)
  * Rec file's times at de% (&7BCD8, qualifying), ge% (&7BCF0, race) and
  * distances at fe% (&7BE1C, 1/100 mile).
  */
+/* PROCLa (line 10710): the plan in a window of 257 x 160 at (32, 78) on
+ * colour 14, drawn on the game's screen by &C480 and gl% then copied, with
+ * the compass, the zoom and the offsets (Tk% and Uk% / 81731) over it.
+ */
+static void map(uint8_t *px, const struct front *f)
+{
+	const uint32_t win = 0x1FEC000u + 160 * 78 + 16;
+	const uint8_t *s;
+	char line[48];
+	char text[49];
+	int x;
+	int y;
+
+	for (y = 0; y < 160; y++)
+		for (x = 0; x < 129; x++)
+			*screen_at(win + (uint32_t)(y * 160 + x)) = 0xEE;
+	poly_window(win, 256, 159);
+	world_map(0, f->map_zoom, f->map_x, f->map_y, 0, 3);	/* F% = 0, G% as PROCda leaves it */
+	for (y = 0; y < 160; y++) {
+		s = screen_at(win + (uint32_t)(y * 160));
+		for (x = 0; x < 128; x++) {
+			px[(78 + y) * FRONT_W + 32 + 2 * x] = s[x] & 15;
+			px[(78 + y) * FRONT_W + 33 + 2 * x] = s[x] >> 4;
+		}
+	}
+	snprintf(line, sizeof line, "League %ld  Track %ld", (long)f->practice_league, (long)f->practice_track);
+	centre(px, 28, YELLOW, line);
+	text_at(text, sizeof text, 0x5A84Cu + 24);
+	snprintf(line, sizeof line, "'%s'", text);
+	centre(px, 44, WHITE, line);
+	snprintf(line, sizeof line, "Zoom %d", (int)f->map_zoom - 6);
+	put(px, 34, 80, WHITE, line);
+	put(px, 157, 80, WHITE, "N");
+	put(px, 157, 228, WHITE, "S");
+	put(px, 34, 154, WHITE, "W");
+	put(px, 278, 154, WHITE, "E");
+	snprintf(line, sizeof line, "%.1f  %.1f", fabs(f->map_x / 81731.0), fabs(f->map_y / 81731.0));
+	centre(px, 60, GREEN, line);
+	centre(px, 244, GREY, "Arrows move  +/- zoom  Escape back");
+}
+
 static void info(uint8_t *px)
 {
 	static const char *const rating[] = {
@@ -837,7 +940,7 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 			snprintf(line, sizeof line, "%2ld", (long)f->lives);
 			put(px, 232, 80 + 4 * 14, GREEN, line);
 		}
-		i = rows(f, PRACTICE) - 4;
+		i = rows(f, PRACTICE) - 5;
 		snprintf(line, sizeof line, "%ld", (long)f->practice_league);
 		put(px, 232, 80 + i * 14, GREEN, line);
 		snprintf(line, sizeof line, "%ld", (long)f->practice_track);
@@ -915,6 +1018,9 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		break;
 	case INFO:
 		info(px);
+		break;
+	case MAP:
+		map(px, f);
 		break;
 	case VIDEO:
 		snprintf(line, sizeof line, f->saving ? "Save %s as" : "Load %s", f->drivers ? "driver" : "video");

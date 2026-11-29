@@ -462,6 +462,34 @@ def test_start(game):
     return test_loop(arm, 30, None, c)
 
 
+def test_map(game):
+    """View Track's plan (&25B74, gl%) of each track of league 1, in the
+    window View Track sets with &C480, at every zoom and random offsets, with
+    and without the origin markers and small triangles (F%, G%)."""
+    rnd = random.Random(7)
+    for track in range(1, 5):
+        c = C(b"")
+        c.lib.load_race.argtypes = [ctypes.c_char_p] + [ctypes.c_int] * 3
+        if c.lib.load_race(game.encode(), 1, 1, track) != 0:
+            return False
+        arm = Machine(bytes(c.mem))
+        win = SCREEN + 160 * 78 + 16
+        arm.call(0xC480, win, 256, 159)
+        c.fn("poly_window", 3)(win, 256, 159)
+        plan = c.fn("world_map", 6)
+        for i in range(12):
+            zoom = 7 + i % 5
+            x = rnd.randrange(-0x40000, 0x40000) if i else 0
+            y = rnd.randrange(-0x40000, 0x40000) if i else 0
+            marker, small = i % 3 == 2, rnd.choice((1, 3))
+            arm.call(0x25B74, 0, zoom, x, y, regs={5: marker, 6: small})
+            plan(0, zoom, x, y, marker, small)
+            poke(arm, c, 0x25B50, arm.word(0x25B50))   # the return address
+            if not diff_mem(arm, c, "map %d/%d" % (track, i)):
+                return False
+    return True
+
+
 def test_browse(game):
     """FNk's entrant browser: race start with !Qk% (&6FC5C) = 1, which stops
     after the grid, then pn% (&6EEC8) from the camera car at random angles,
@@ -792,12 +820,12 @@ def test_gears(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music, "fuzz": test_fuzz, "gears": test_gears, "browse": test_browse}
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music, "fuzz": test_fuzz, "gears": test_gears, "browse": test_browse, "map": test_map}
 
 
 def main():
     dump = sys.argv[1]
-    names = sys.argv[2:] or [n for n in TESTS if n not in ("start", "tracks", "music", "fuzz", "browse")]  # these take the game directory
+    names = sys.argv[2:] or [n for n in TESTS if n not in ("start", "tracks", "music", "fuzz", "browse", "map")]  # these take the game directory
     ok = True
     for name in names:
         res = TESTS[name](dump)

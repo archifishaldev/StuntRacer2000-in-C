@@ -6,6 +6,8 @@
 
 #include "fixmath.h"
 #include "mem.h"
+#include "model.h"
+#include "poly.h"
 #include "world.h"
 
 /* Result of one collision handler: type 1 means no hit. */
@@ -948,4 +950,103 @@ void world_animate(void)
 	anim_wave();
 	anim_bridge();
 	anim_ramp();
+}
+
+/* &25B74: the plan; points go to &4AFF8 (index 1 on, 8 bytes each from
+ * &4AFF0) and each face's polygon is built at &4A764.
+ */
+void world_map(int32_t r0, int32_t zoom, int32_t x0, int32_t y0, int32_t marker, int32_t small)
+{
+	int32_t n;
+	uint32_t obj;
+	uint32_t m;
+	int32_t faces;
+	int32_t verts;
+	int32_t ox;
+	int32_t oy;
+	uint32_t v;
+	uint32_t out;
+	int32_t h;
+	uint32_t a;
+	uint32_t b;
+	int32_t colour;
+	uint32_t pts;
+	int32_t k;
+	int32_t px;
+	int32_t py;
+	int i;
+	uint32_t idx;
+
+	wr32(0x25B58, zoom);
+	wr32(0x25B5C, x0);
+	wr32(0x25B60, y0);
+	wr32(0x25B64, marker);
+	wr32(0x25B70, small);
+	wr32(0x25E20, r0);
+	n = rd32(0x249B0);
+	obj = TRACK;
+	do {
+		m = (uint32_t)rd32(MODELS + (uint32_t)rd32(obj + 12) * 4);
+		faces = rd32(m + 4);
+		verts = rd32(m + 8);
+		if (rd32(m) > 0x1000) {
+			ox = rd32(obj) + rd32(m + 0x28) - x0;
+			oy = rd32(obj + 4) + rd32(m + 0x2C) - y0;
+			v = m + 0x30;
+			if (marker != 0) {
+				wr32(0x25B68, ~(ox >> zoom));
+				wr32(0x25B6C, oy >> zoom);
+			}
+			out = 0x4AFF8;
+			do {	/* &25C10 */
+				h = rd32(v + 8) >> zoom;
+				wr32(out, ~((rd32(v) + ox) >> zoom) + (h >> 3));
+				wr32(out + 4, ((rd32(v + 4) + oy) >> zoom) + (h >> 3));
+				out += 8;
+				v += 12;
+			} while (--verts >= 0);
+			do {	/* &25C44: up to 8 point indices in two words, 0 or above &E6 ending them */
+				a = (uint32_t)rd32(v);
+				b = (uint32_t)rd32(v + 4);
+				colour = rd32(v + 8) & 0xFF;
+				k = rd32(v + 12);
+				v += 16;
+				if (k <= 0x1000)
+					continue;
+				pts = 0x4A764;
+				px = rd32(0x4AFF0 + (a & 0xFF) * 8);
+				py = rd32(0x4AFF0 + (a & 0xFF) * 8 + 4);
+				wr32(pts, px);
+				wr32(pts + 4, py);
+				pts += 8;
+				idx = a >> 8 & 0xFF;
+				if (idx == 0xFF) {	/* a point: a small triangle, or nothing */
+					wr32(pts, px + 5);
+					wr32(pts + 4, py + 5);
+					wr32(pts + 8, px + 5);
+					wr32(pts + 12, py + 5 - 10);
+					k = small == 1 ? 3 : 2;
+				} else {
+					wr32(pts, rd32(0x4AFF0 + idx * 8));
+					wr32(pts + 4, rd32(0x4AFF0 + idx * 8 + 4));
+					pts += 8;
+					k = 2;
+					for (i = 2; i < 8; i++) {
+						idx = (i < 4 ? a >> (8 * i) : b >> (8 * (i - 4))) & 0xFF;
+						if (idx == 0 || idx > 0xE6)
+							break;
+						wr32(pts, rd32(0x4AFF0 + idx * 8));
+						wr32(pts + 4, rd32(0x4AFF0 + idx * 8 + 4));
+						pts += 8;
+						k++;
+					}
+				}
+				if (k != 2)
+					model_poly(0x4A764, colour, k);
+			} while (--faces >= 0);
+		}
+		if (marker != 0)	/* &25DD4: the last origin set, even for a model skipped */
+			poly_plot(rd32(0x25B68), rd32(0x25B6C), 0xFF);
+		obj += 0x14;
+	} while (--n >= 0);
 }

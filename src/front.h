@@ -36,6 +36,9 @@ struct front {
 	int two;		/* a two-player session */
 	int killer;		/* Killer's track, 1 or 2 (0: off) */
 	int32_t lives;		/* Killer's lives, 1-99 */
+	int32_t map_x;		/* View Track (PROCLa): Tk%, the plan's offset across */
+	int32_t map_y;		/* Uk%, down */
+	int32_t map_zoom;	/* Vk%, the shift, 7 (near) to 11 */
 	int32_t practice_league;	/* O%: practice's league, up to the driver's and 4 */
 	int32_t practice_track;		/* `a%: practice's track, 1-4 */
 	int bind;		/* the binding being redefined, or -1 */
