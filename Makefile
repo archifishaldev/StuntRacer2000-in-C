@@ -42,8 +42,8 @@ build/test_replay: tests/test_replay.c $(LIB_SRC) src/*.h
 
 .PHONY: difftest
 
-SDL_CFLAGS = $(shell sdl2-config --cflags)
-SDL_LIBS = $(shell sdl2-config --libs)
+SDL_CFLAGS = $(shell pkg-config --cflags sdl3)
+SDL_LIBS = $(shell pkg-config --libs sdl3)
 
 build/sr2000: $(LIB_SRC) src/sdl.c src/*.h
 	@mkdir -p build
