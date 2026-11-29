@@ -21,4 +21,7 @@ void poly_draw(uint32_t pts, int32_t colour, int32_t n);
 /* &C5EC: plot one byte (two pixels) at x, y. */
 void poly_plot(int32_t x, int32_t y, int32_t colour);
 
+/* &C4C4: filled ellipse at x, y, half-height ry, half-width rx. */
+void poly_ellipse(int32_t x, int32_t y, int32_t ry, int32_t rx, int32_t colour);
+
 #endif

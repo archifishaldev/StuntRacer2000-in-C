@@ -16,17 +16,19 @@ from armcall import Machine  # noqa: E402
 
 SIZE = 0x80000
 SCREEN, SCREEN_SIZE = 0x1FEC000, 0x14000
-SP_SAVES = (0xC4C0, 0xCF24)    # Poly_Code saves SP in its literal pool
+SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
+            0x255E8, 0x255FC, 0x2604C)  # and the model code saves LR
 
 
 class C:
     def __init__(self, dump):
         self.lib = ctypes.CDLL("build/libsr.so")
         self.mem = (ctypes.c_uint8 * SIZE).in_dll(self.lib, "arc_mem")
-        data = open(dump, "rb").read()[:SIZE]
-        ctypes.memmove(self.mem, data, len(data))
+        data = open(dump, "rb").read()
+        ctypes.memmove(self.mem, data, min(len(data), SIZE))
         self.screen = (ctypes.c_uint8 * SCREEN_SIZE).in_dll(self.lib, "arc_screen")
-        ctypes.memmove(self.screen, data[SCREEN:SCREEN + SCREEN_SIZE], len(data[SCREEN:SCREEN + SCREEN_SIZE]))
+        scr = data[SCREEN:SCREEN + SCREEN_SIZE].ljust(SCREEN_SIZE, b"\0")
+        ctypes.memmove(self.screen, scr, SCREEN_SIZE)
 
     def fn(self, name, nargs):
         f = getattr(self.lib, name)
@@ -225,7 +227,43 @@ def test_poly(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly}
+def test_model(dump):
+    """Every display-list entry at random view angles, the camera often close by."""
+    arm, c = Machine(dump), C(dump)
+    matrix = c.fn("model_matrix", 0)
+    horizon = c.fn("model_horizon", 0)
+    draw = c.fn("model_draw", 1)
+    rnd = random.Random(7)
+    n = arm.word(0x249AC) + 1
+    cam = arm.word(0x255F8)
+    # No model in this dump has dots or &F6 ellipses: make some.
+    for t, b, v in ((129, 2, 1), (4, 3, 0xF6), (5, 3, 0xF6)):
+        f = arm.word(arm.word(0x2B8CC + 4 * t) + 0x20) + b
+        arm.buf[f] = c.mem[f] = v
+    for i in range(1500):
+        e = 0x5444C + 0x14 * (i % n)
+        if rnd.random() < 0.4:          # models with balls, lines and 5+ point faces
+            poke(arm, c, e + 12, rnd.choice([4, 5, 104, 104, 129, 176, 177, 179, 180, 216, 239, 282, 297, 317]))
+        for k in range(3):
+            poke(arm, c, 0x255C4 + 4 * k, rnd.randrange(0x5A0) * 4)
+        near = rnd.choice([0x80, 0x400, 0x3000])
+        if rnd.random() < 0.6:
+            for k in range(3):
+                poke(arm, c, cam + 4 * k, arm.word(e + 4 * k) + rnd.randint(-near, near))
+        poke(arm, c, e + 0x10, rnd.choice([arm.word(e + 0x10), rnd.randint(0, 0x8000), rnd.randint(0, 0x300)]))
+        arm.call(0x25530)
+        matrix()
+        if i % 8 == 0:
+            arm.call(0x26054)
+            horizon()
+        arm.call(0x24FD0, regs={11: e})
+        draw(e)
+        if not diff_mem(arm, c, "model %d entry %X type %d" % (i, e, arm.word(e + 12))):
+            return False
+    return True
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model}
 
 
 def main():

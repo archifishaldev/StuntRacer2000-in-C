@@ -87,6 +87,10 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&C480` set window | `poly_window` | — |
 | `&C6B0` polygon and line fill | `poly_draw` | `poly` |
 | `&C5EC` plot a byte | `poly_plot` | `poly` |
+| `&C4C4` filled ellipse | `poly_ellipse` | `model` |
+| `&25530` view matrix | `model_matrix` | `model` |
+| `&26054` ground quad | `model_horizon` | `model` |
+| `&24FD0` draw one model | `model_draw` | `model` |
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.
@@ -104,6 +108,36 @@ window in place, copies the first point after the last, walks each edge into
 the (left, right) table at `&B824` and fills the rows with unrolled span
 writers (tables at `&CC24`, indexed by x & 7 and then width). Upward edges
 fill the left column and downward edges the right one, so either winding works.
+
+## Models
+
+`&24FD0` draws one display-list entry (pointer in R11: x, y, z, type at +&C,
+distance at +&10). The type indexes the model table at `&2B8CC`. A model
+header holds:
+
+| Offset | Meaning |
+|---|---|
+| `+&04` | Face count − 1. |
+| `+&08` | Vertex count − 1. |
+| `+&0C` | Cull mode. 0 and 3 draw both sides of every face. |
+| `+&10` | Far threshold (negative). When distance + threshold > 0, all vertices are projected once and nothing is clipped. Types below 0, &81 and &D8 never take this path. |
+| `+&18` | Near plane depth. |
+| `+&20` | Faces. |
+| `+&28` | X and Y offset added to the entry position. |
+| `+&30` | Vertices, 12 bytes each. |
+
+The vertices are moved relative to the camera (`[&255F8]`, or `[&24FB8]` for
+negative types) and rotated by the matrix at `&25594` into `&4AFF8`, 16 bytes
+each, as (x, depth, y). Each face is four words: vertex numbers as bytes
+(counted from 1; a 0 from the third on ends the face), more vertex numbers,
+colour and a distance threshold (the face is skipped when the entry is
+further away). A second vertex of &FF makes a dot (third byte ≤ 2) or a ball
+of that size, and a fourth vertex of &F6 makes an ellipse. Faces with a
+vertex behind the near plane are clipped (`&25968`), then projected with the
+table at `&4BB5C` and back-face culled by the sign of a cross product.
+
+Models with &46 or &1A faces and a type ≥ &118 get 79 extra vertices
+interpolated by `&258AC`.
 
 ## OS calls used
 

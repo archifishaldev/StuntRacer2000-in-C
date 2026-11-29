@@ -10,12 +10,15 @@ As a module:     m = Machine(dump); m.call(addr, r0, r1, ...); m.read(addr, n)
 """
 import ctypes
 import sys
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_INTR, UC_PROT_ALL
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_INTR, UC_PROT_ALL
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_CPSR, UC_ARM_REG_SPSR
 
 LOW = 0x2000000          # logical memory mapped (dump + screen area)
 STACK = 0x3F0000
 SENTINEL = 0x3FFFF0
+# Routines that return with MOVS PC, LR. In 26-bit mode that restores the flags
+# the caller had at the BL (they ride in LR); here SPSR stands in for them.
+PSR_RETURN = (0x24FD0,)
 REGS = [UC_ARM_REG_R0 + i for i in range(13)] + [UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC]
 
 
@@ -31,6 +34,11 @@ class Machine:
         self.swis = []
         self.vsync = 0
         self.uc.hook_add(UC_HOOK_INTR, self._swi)
+        for a in PSR_RETURN:
+            self.uc.hook_add(UC_HOOK_CODE, self._keep_psr, begin=a, end=a)
+
+    def _keep_psr(self, uc, addr, size, user):
+        uc.reg_write(UC_ARM_REG_SPSR, uc.reg_read(UC_ARM_REG_CPSR))
 
     def _swi(self, uc, intno, user):
         pc = uc.reg_read(UC_ARM_REG_PC)

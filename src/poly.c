@@ -364,3 +364,53 @@ void poly_plot(int32_t x, int32_t y, int32_t colour)
 		return;
 	*screen_at((uint32_t)rd32(P_SCREEN) + (uint32_t)y * ROW + (uint32_t)asr(x, 1)) = (uint8_t)colour;
 }
+
+/* &C4C4: filled ellipse at x, y with half-height ry and half-width rx. Each
+ * row's half-width comes from the quarter-circle table at &C048.
+ */
+void poly_ellipse(int32_t x, int32_t y, int32_t ry, int32_t rx, int32_t colour)
+{
+	int32_t w;
+	int32_t h;
+	int32_t top;
+	int32_t bottom;
+	int32_t sx;
+	int32_t step;
+	int32_t i;
+	int32_t dx;
+	int32_t l;
+	int32_t r;
+	int32_t row;
+
+	w = rd32(P_W);
+	h = rd32(P_H);
+	x += asr(w, 1);
+	y += asr(h, 1);
+	bottom = y + ry;
+	if (bottom < 0 || x + rx < 0 || x - rx > w)
+		return;
+	wr8(P_COLOUR, (uint8_t)colour);
+	top = y - ry;
+	if (top > h || ry <= 0)
+		return;
+	wr32(P_TOP, top < 0 ? 0 : top);
+	wr32(P_BOTTOM, bottom > h ? h : bottom);
+	sx = arc_div(shl(rx, 10), 0x100);
+	step = arc_div(0x40000, ry);
+	for (i = 0; i <= ry; i++) {
+		dx = asr((int32_t)((uint32_t)rd32(0xC048u + (uint32_t)asr((int32_t)((uint32_t)i * (uint32_t)step), 10) * 4) * (uint32_t)sx), 10);
+		l = clamp(x - dx, w);
+		r = clamp(x + dx, w);
+		row = y + i;
+		if (row >= 0 && row <= h) {
+			wr32(EDGE_L + (uint32_t)row * 8, l);
+			wr32(EDGE_R + (uint32_t)row * 8, r);
+		}
+		row = y - i;
+		if (row >= 0 && row <= h) {
+			wr32(EDGE_L + (uint32_t)row * 8, l);
+			wr32(EDGE_R + (uint32_t)row * 8, r);
+		}
+	}
+	fill();
+}
