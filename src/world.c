@@ -1,0 +1,450 @@
+/* Track world routines from Code: collision probe (&23CB4) and display-list
+ * insert (&244E4). Translated from the 1998 build; ARM addresses in comments.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "fixmath.h"
+#include "mem.h"
+#include "world.h"
+
+/* Result of one collision handler: type 1 means no hit. */
+struct hit {
+	int32_t type;
+	int32_t h;
+};
+
+/* &28460 family: square of side &800 centred on the origin. */
+static struct hit h_square(int32_t x, int32_t y, int32_t type)
+{
+	struct hit r = { 1, 0 };
+
+	x = (int32_t)((uint32_t)x + 0x400);
+	y = (int32_t)((uint32_t)y + 0x400);
+	if (x < 0 || y < 0 || x > 0x800 || y > 0x800)
+		return r;
+	r.type = type;
+	return r;
+}
+
+/* &28938 family: quarter ring. The box limits are tested first, then the
+ * centre moves to (cx, cy) and the squared radius must lie in [lo, hi].
+ */
+static struct hit h_ring(int32_t x, int32_t y, int32_t x0, int32_t x1, int32_t y0, int32_t y1,
+			 int32_t cx, int32_t cy, int32_t lo, int32_t hi)
+{
+	struct hit r = { 1, 0 };
+	int32_t d;
+	int32_t z;
+
+	if (x < x0 || x > x1 || y < y0 || y > y1)
+		return r;
+	x -= cx;
+	y -= cy;
+	d = (int32_t)((uint32_t)x * (uint32_t)x + (uint32_t)y * (uint32_t)y);
+	if (d < lo || d > hi)
+		return r;
+	z = rd32(PROBE_Z);
+	if (z < -0x400 || z > 0x400)
+		return r;
+	r.type = 0;
+	return r;
+}
+
+/* &28DF0 family: flat bar |x| <= ax, |y| <= ay near ground height. */
+static struct hit h_bar(int32_t x, int32_t y, int32_t ax, int32_t ay)
+{
+	struct hit r = { 1, 0 };
+	int32_t z;
+
+	if (x < 0)
+		x = -x;
+	if (y < 0)
+		y = -y;
+	if (x > ax || y > ay)
+		return r;
+	z = rd32(PROBE_Z);
+	if (z < -0x400 || z > 0x400)
+		return r;
+	r.type = 0;
+	return r;
+}
+
+/* &29450 family: banked ring. Heights come from the table at &26C5C. */
+static struct hit h_bank(int32_t x, int32_t y, int32_t sy)
+{
+	struct hit r = { 1, 0 };
+	int32_t d;
+
+	x -= 0x1000;
+	y += sy * 0x1000;
+	if (x > 0x300 || x < -0x2000)
+		return r;
+	if (sy > 0 ? (y < -0x300 || y > 0x2000) : (y > 0x300 || y < -0x2000))
+		return r;
+	x = asr(x + 0x2000, 1);
+	y = asr(y - sy * 0x2000, 1);
+	d = (int32_t)((uint32_t)x * (uint32_t)x + (uint32_t)y * (uint32_t)y);
+	if (d < 0xD24000 || d > 0x1324000)
+		return r;
+	r.type = -1;
+	r.h = rd32(0x26C5Cu + (uint32_t)asr(d - 0xD24000, 12) * 4);
+	return r;
+}
+
+/* &29B10 family: box with limits (hx, hy, hlim, ptr) stored before the code.
+ * The object is solid while [ptr] (the probe height) is at most hlim.
+ */
+static struct hit h_box(int32_t x, int32_t y, uint32_t lit)
+{
+	struct hit r = { 1, 0 };
+	int32_t hx = rd32(lit);
+	int32_t hy = rd32(lit + 4);
+	int32_t hlim = rd32(lit + 8);
+	uint32_t ptr = (uint32_t)rd32(lit + 12);
+
+	if (x > hx || x < -hx || y > hy || y < -hy)
+		return r;
+	if (rd32(ptr) > hlim)
+		return r;
+	r.type = -13;
+	r.h = hlim;
+	return r;
+}
+
+static int32_t iabs(int32_t v)
+{
+	return v < 0 ? (int32_t)(0u - (uint32_t)v) : v;
+}
+
+/* &296D8 family: kerb or jump of type -30; the height is computed by the caller. */
+static int h_jump_in(int32_t x, int32_t y, int32_t ax, int32_t ay)
+{
+	return iabs(x) <= ax && iabs(y) <= ay && rd32(PROBE_Z) <= 0x800;
+}
+
+static struct hit handler(uint32_t addr, int32_t x, int32_t y)
+{
+	struct hit r = { 1, 0 };
+
+	switch (addr) {
+	case 0x23C94:
+		return r;
+	case 0x28460:
+		return h_square(x, y, -3);
+	case 0x28490:
+		return h_square(x, y, -4);
+	case 0x284C0:
+		return h_square(x, y, -5);
+	case 0x28938:
+		return h_ring(x, y, -0x2000, 0x300, -0x300, 0x2000, -0x2000, 0x2000, 0x3490000, 0x4C90000);
+	case 0x289B8:
+		return h_ring(x, y, -0x300, 0x2000, -0x300, 0x2000, 0x2000, 0x2000, 0x3490000, 0x4C90000);
+	case 0x28A38:
+		return h_ring(x, y, -0x300, 0x2000, -0x2000, 0x300, 0x2000, -0x2000, 0x3490000, 0x4C90000);
+	case 0x28BB8:
+		return h_ring(x, y, -0x300, 0x4000, -0x300, 0x4000, 0x4000, 0x4000, 0xE890000, 0x11890000);
+	case 0x28C38:
+		return h_ring(x, y, -0x300, 0x4000, -0x4000, 0x300, 0x4000, -0x4000, 0xE890000, 0x11890000);
+	case 0x28DF0:
+		return h_bar(x, y, 0x1000, 0x300);
+	case 0x28EA8:
+		return h_bar(x, y, 0x300, 0x800);
+	case 0x2A048:
+		return h_bar(x, y, 0x2000, 0x300);
+	case 0x2A0A4:
+		return h_bar(x, y, 0x300, 0x2000);
+	case 0x2906C:		/* ramp half, y >= 0 */
+		if (y < 0 || iabs(x) > 0x300 || y > 0x800)
+			return r;
+		r.type = -15;
+		r.h = 0x400 - asr(y, 1);
+		return r;
+	case 0x290F4:		/* ramp half, y <= 0 */
+		if (y > 0 || iabs(x) > 0x300 || y < -0x800)
+			return r;
+		r.type = -15;
+		r.h = asr(y, 1) + 0x400;
+		return r;
+	case 0x29450:
+		return h_bank(x, y, 1);
+	case 0x295DC:
+		return h_bank(x, y, -1);
+	case 0x296D8:
+		if (!h_jump_in(x, y, 0x1000, 0x300))
+			return r;
+		r.type = -30;
+		r.h = asr((int32_t)((uint32_t)(x + 0x1000) * (uint32_t)(0x300 - y)), 13);
+		return r;
+	case 0x2993C:
+		if (!h_jump_in(x, y, 0x1000, 0x300))
+			return r;
+		r.type = -30;
+		r.h = asr((int32_t)((uint32_t)(x + 0x1000) * (uint32_t)(y + 0x300)), 13);
+		return r;
+	case 0x299BC:
+		if (!h_jump_in(x, y, 0x300, 0x1000))
+			return r;
+		r.type = -30;
+		r.h = asr((int32_t)((uint32_t)(y + 0x1000) * (uint32_t)(x + 0x300)), 13);
+		return r;
+	case 0x2A320:
+		if (!h_jump_in(x, y, 0x300, 0x800))
+			return r;
+		r.type = -30;
+		r.h = x + 0x300;
+		return r;
+	case 0x2A470:
+		if (!h_jump_in(x, y, 0x800, 0x300))
+			return r;
+		r.type = -30;
+		r.h = y + 0x300;
+		return r;
+	case 0x29A70:
+		if (iabs(x) > 0x400 || iabs(y) > 0x300)
+			return r;
+		r.type = -29;
+		r.h = asr(0x400 - iabs(x), 2);
+		return r;
+	case 0x29B10:
+	case 0x29B64:
+	case 0x29C0C:
+	case 0x29C60:
+	case 0x2A1BC:
+	case 0x2AC94:
+	case 0x2ACE8:
+	case 0x2AD90:
+		return h_box(x, y, addr - 0x10);
+	case 0x29AB8:		/* entry is the literal &23CA0 (a harmless ANDEQ) */
+		return h_box(x, y, addr - 0xC);
+	case 0x2AB8C:		/* box with a hole (ix, iy) at &2AB84 */
+		if (x > rd32(addr - 0x18) || x < -rd32(addr - 0x18) ||
+		    y > rd32(addr - 0x14) || y < -rd32(addr - 0x14))
+			return r;
+		if (x <= rd32(addr - 8) && x >= -rd32(addr - 8) &&
+		    y <= rd32(addr - 4) && y >= -rd32(addr - 4))
+			return r;
+		if (rd32((uint32_t)rd32(addr - 0xC)) > rd32(addr - 0x10))
+			return r;
+		r.type = -13;
+		r.h = rd32(addr - 0x10);
+		return r;
+	default:
+		fprintf(stderr, "world_probe: no translation for handler &%X\n", (unsigned)addr);
+		abort();
+	}
+}
+
+/* Search one grid level for the cell under (x, y). Returns the first record
+ * address (0 if none) and sets *count to the record count minus one.
+ */
+static uint32_t grid_cell(uint32_t hdr, int32_t x, int32_t y, int add, int shift, int32_t *count)
+{
+	uint32_t u;
+	uint32_t v;
+	int32_t w;
+	int32_t cell;
+
+	u = (uint32_t)x + (uint32_t)(add ? rd32(hdr - 0xC) : -rd32(hdr - 0xC));
+	v = (uint32_t)y + (uint32_t)(add ? rd32(hdr - 8) : -rd32(hdr - 8));
+	if ((int32_t)u < 0 || (int32_t)v < 0)
+		return 0;
+	w = rd32(hdr - 0x14);
+	u >>= shift;
+	if ((int32_t)u >= w)
+		return 0;
+	v >>= shift;
+	if ((int32_t)v >= rd32(hdr - 0x10))
+		return 0;
+	cell = rd32(hdr + ((uint32_t)w * v + u) * 4);
+	*count = cell & 0xFF;
+	return TRACK + (uint32_t)asr(cell, 8);
+}
+
+/* Run the handlers of every record in a cell. Returns 1 on a hit. */
+static int probe_cell(uint32_t rec, int32_t count, int32_t x, int32_t y)
+{
+	uint32_t model;
+	struct hit r;
+
+	for (; count >= 0; count--, rec += 20) {
+		model = (uint32_t)rd32(MODELS + (uint32_t)rd32(rec + 12) * 4);
+		r = handler((uint32_t)rd32(model + 0x14), x - rd32(rec), y - rd32(rec + 4));
+		wr32(PROBE_N, rd32(PROBE_N) + 1);
+		if (r.type != 1) {
+			wr32(PROBE_TYPE, r.type);
+			wr32(PROBE_H, r.h);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* &23CB4: find what lies under (x, y) at height z. Searches the 3x3 cells of
+ * the fine grid (&2000 units) and the coarse grid (&4000 units) around the
+ * point, stopping at the first object whose handler reports a hit.
+ */
+void world_probe(int32_t x, int32_t y, int32_t z)
+{
+	int32_t fp;
+	int32_t ip;
+	int32_t count;
+	uint32_t rec;
+
+	wr32(PROBE_Z, -z);
+	wr32(PROBE_TYPE, 1);
+	wr32(PROBE_H, (asr(x, 8) ^ asr(y, 8)) & 31);
+	wr32(PROBE_N, 1);
+	fp = 0;
+	ip = 0;
+	do {
+		count = 0;
+		rec = grid_cell(TRACK + 0x2800, x + fp, y + ip, 0, 13, &count);
+		if (rec != 0 && probe_cell(rec, count, x, y))
+			return;
+		rec = grid_cell(TRACK + 0x5000, x + 2 * fp, y + 2 * ip, 1, 14, &count);
+		if (rec != 0 && probe_cell(rec, count, x, y))
+			return;
+		fp -= 0x2000;	/* &23E7C: next of the 9 offsets */
+		if (fp < -0x2000) {
+			ip -= 0x2000;
+			fp = 0x2000;
+		}
+		if (ip < -0x2000)
+			ip = 0x2000;
+	} while (fp != 0 || ip != 0);
+}
+
+/* &25530: rotation matrix for angles [&255C4], [&255C8], [&255CC] into &25594. */
+static void insert_matrix(void)
+{
+	uint32_t out;
+	uint32_t a;
+	int i;
+
+	out = 0x25594;
+	for (i = 0; i < 3; i++) {
+		a = (uint32_t)rd32(0x255C4u + (uint32_t)i * 4);
+		wr32(out, rd32(COS + a));
+		wr32(out + 4, rd32(COS + a + 0x5A0));
+		wr32(out + 8, rd32(SIN + a));
+		wr32(out + 12, rd32(SIN + a + 0x5A0));
+		out += 16;
+	}
+}
+
+static int32_t m12(int32_t a, int32_t b)
+{
+	return asr((int32_t)((uint32_t)a * (uint32_t)b), 12);
+}
+
+/* Copy model src to dst, rotating its vertices by the matrix at &25594.
+ * Returns the end of the copy. flat zeroes the height (shadows).
+ */
+static uint32_t copy_model(uint32_t src, uint32_t dst, int flat)
+{
+	int32_t n;
+	int32_t v0;
+	int32_t v1;
+	int32_t v2;
+	int32_t a;
+	int32_t b;
+	int32_t c;
+	int32_t z;
+	uint32_t m;
+	int i;
+
+	n = rd32(src + 8);
+	for (i = 0; i < 12; i++)
+		wr32(dst + (uint32_t)i * 4, rd32(src + (uint32_t)i * 4));
+	src += 48;
+	dst += 48;
+	m = 0x25594;
+	for (; n >= 0; n--, src += 12, dst += 12) {
+		v0 = rd32(src);
+		v1 = rd32(src + 4);
+		v2 = rd32(src + 8);
+		a = m12(v0, rd32(m + 12)) + m12(v2, rd32(m + 8));
+		b = m12(v2, rd32(m)) + m12(v0, rd32(m + 4));
+		c = m12(v1, rd32(m + 28)) + m12(b, rd32(m + 24));
+		z = m12(b, rd32(m + 16)) + m12(v1, rd32(m + 20));
+		wr32(dst + 4, m12(c, rd32(m + 32)) + m12(a, rd32(m + 36)));
+		wr32(dst, m12(a, rd32(m + 44)) + m12(c, rd32(m + 40)));
+		wr32(dst + 8, flat ? 0 : z);
+	}
+	return dst;
+}
+
+/* Point the next model slot at dst. */
+static void model_slot(uint32_t dst)
+{
+	int32_t k;
+
+	k = rd32(0x2439C);
+	wr32(MODELS + (uint32_t)k * 4, (int32_t)dst);
+	wr32(0x2439C, k + 1);
+}
+
+static void add_record(int32_t x, int32_t y, int32_t z)
+{
+	int32_t n;
+	uint32_t r;
+
+	n = rd32(0x249AC) + 1;
+	wr32(0x249AC, n);
+	r = TRACK + (uint32_t)n * 20;
+	wr32(r, x);
+	wr32(r + 4, y);
+	wr32(r + 8, z);
+	wr32(r + 12, rd32(0x2439C) - 1);
+}
+
+/* &244E4: add a rotated copy of model `type` at (x, y, z) to the frame's
+ * object list, plus a shadow for types 0-2 above the ground. a0..a2 are angles
+ * as table offsets; d1..d3 distances choosing the far model. ret is the
+ * caller's return address, which the original keeps in &243A8.
+ */
+void world_insert(int32_t a0, int32_t a1, int32_t a2, int32_t x, int32_t y, int32_t z,
+		  int32_t d1, int32_t d2, int32_t d3, int32_t type, uint32_t ret)
+{
+	int32_t lim;
+	int32_t far;
+	uint32_t src;
+	uint32_t dst;
+
+	if (rd32(0x249AC) >= 0x1F4)
+		return;
+	wr32(0x2437C, z);
+	wr32(0x243A8, (int32_t)ret);
+	lim = (type == 4 || type == 5) ? 0x800000 : 0x400000;
+	far = d1;
+	if (far < d2)
+		far = d2;
+	if (far < d3)
+		far = d3;
+	wr32(0x2438C, type);
+	wr32(0x24390, far <= lim ? type : far);
+	wr32(0x243AC, far <= lim ? 1 : 2);
+	wr32(0x255C4, a2);
+	wr32(0x255C8, a1);
+	wr32(0x255CC, a0);
+	insert_matrix();
+
+	src = (uint32_t)rd32(0x243B4u + (uint32_t)rd32(0x24390) * 4);
+	model_slot((uint32_t)rd32(0x24394));
+	dst = copy_model(src, (uint32_t)rd32(0x24394), 0);
+	if (dst >= 0x4A74C) {	/* &24360: display list full */
+		wr32(0x2439C, rd32(0x2439C) - 1);
+		return;
+	}
+	wr32(0x24394, (int32_t)dst);
+	add_record(x, y, z);
+	if (type >= 3 || rd32(0x2437C) > 0)
+		return;
+
+	src = (uint32_t)rd32(0x24480u + (uint32_t)type * 4);
+	model_slot((uint32_t)rd32(0x24394));
+	dst = copy_model(src, (uint32_t)rd32(0x24394), 1);
+	wr32(0x24394, (int32_t)dst);
+	add_record(x, y, 0);
+}

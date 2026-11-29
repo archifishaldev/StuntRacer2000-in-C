@@ -63,3 +63,20 @@ The pictures imply 320×256 with 256 colours (MODE 13). This still needs confirm
 - `rma`: `&1800000`, 1 MB
 - `phys`: `&2000000`, 2 MB
 - `regs`: R0–R15
+
+## `TrackNN` (25936 bytes, loaded at `&5444C`)
+
+Offsets are from the start of the unpacked file. Units: 1 tile = `&800`? (unconfirmed). Coordinates are signed 32-bit.
+
+| Offset | Content |
+|---|---|
+| `&0000` | Object list: `[&6400]` records of 5 words: X, Z, Y (0 so far), type (index into the model table at `&2B8CC`), 0. |
+| `&27EC` | Grid A header: columns, rows, origin X, origin Z, count. Followed by one word per cell: `offset << 8 \| count`. |
+| `&4FEC` | Grid B header, same layout (coarser grid). |
+| `&618C` | Path: count, then count × (X, Y, Z). Used by `Car_code` at `&5DDA0`, probably for AI. |
+| `&6374` | Three record times (`&1388`, `&125C`, `&10CC` for track 11). |
+| `&6400` | Header: object count, …; then text: track name (`Scalextric City`) and the welcome messages, each `&0D` terminated in 32-byte slots. |
+
+## Models (in `Code`, table of 256 pointers at `&2B8CC`)
+
+Header of &30 bytes. Word 2 is the vertex count minus 1. Words `&28` and `&2C` are X and Z offsets. Vertices of 3 words follow at `+&30`, then faces. A face word packs up to four vertex indices as bytes (`&FF` ends the list); the next word, if above `&1000`, marks the end. Read by the front-end track map routine `gl%` at `&25B74`. Details still unconfirmed.

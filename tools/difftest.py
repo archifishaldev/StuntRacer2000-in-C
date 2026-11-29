@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Differential test: run the C translation and the original ARM code side by side.
+
+Both start from the same memory image (a race dump). Each test calls one routine
+in Unicorn (tools/armcall.py) and its C version (build/libsr.so, loaded with
+ctypes), then compares the results and the whole memory image &0-&80000.
+
+Usage: difftest.py DUMP [TEST ...]     (make difftest)
+"""
+import ctypes
+import random
+import sys
+
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from armcall import Machine  # noqa: E402
+
+SIZE = 0x80000
+
+
+class C:
+    def __init__(self, dump):
+        self.lib = ctypes.CDLL("build/libsr.so")
+        self.mem = (ctypes.c_uint8 * SIZE).in_dll(self.lib, "arc_mem")
+        data = open(dump, "rb").read()[:SIZE]
+        ctypes.memmove(self.mem, data, len(data))
+
+    def fn(self, name, nargs):
+        f = getattr(self.lib, name)
+        f.argtypes = [ctypes.c_int32] * nargs
+        f.restype = ctypes.c_int32
+        return f
+
+
+def s32(v):
+    v &= 0xFFFFFFFF
+    return v - (1 << 32) if v & 0x80000000 else v
+
+
+def diff_mem(arm, c, label):
+    a = arm.read(0, SIZE)
+    b = bytes(c.mem)
+    bad = [o for o in range(0, SIZE, 4) if a[o:o + 4] != b[o:o + 4]]
+    for o in bad[:20]:
+        print("%s: &%05X arm=%08X c=%08X" % (label, o, int.from_bytes(a[o:o + 4], "little"),
+                                             int.from_bytes(b[o:o + 4], "little")))
+    return not bad
+
+
+def test_div(dump):
+    arm, c = Machine(dump), C(dump)
+    f = c.fn("arc_div", 2)
+    rnd = random.Random(1)
+    vals = [0, 1, -1, 2, 3, 0x7FFFFFFF, -0x80000000, 0x438000, -0x2800]
+    pairs = [(n, d) for n in vals for d in vals]
+    pairs += [(s32(rnd.getrandbits(32)) >> rnd.randrange(32), s32(rnd.getrandbits(32)) >> rnd.randrange(32))
+              for _ in range(2000)]
+    for n, d in pairs:
+        r = arm.call(0x26350, regs={1: d, 8: n})
+        want, got = s32(r[3]), f(n, d)
+        if want != got:
+            print("div %d/%d: arm=%d c=%d" % (n, d, want, got))
+            return False
+    return True
+
+
+CARS = [0x6E0BC + i * 0x124 for i in range(7)]
+
+
+def car_points(arm, rnd, n):
+    """Points (x, y, z) in probe units near the cars, plus anywhere on the map."""
+    pts = []
+    for car in CARS:
+        x, y, z = (arm.word(car + 0x64 + 4 * i) >> 10 for i in range(3))
+        pts.append((x, y, z))
+        for _ in range(n):
+            pts.append((x + rnd.randrange(-0x4000, 0x4000), y + rnd.randrange(-0x4000, 0x4000),
+                        z + rnd.randrange(-0x800, 0x800)))
+    for _ in range(n):
+        pts.append((rnd.randrange(-0x40000, 0x40000), rnd.randrange(-0x40000, 0x40000), rnd.randrange(-0x1000, 0x100)))
+    return pts
+
+
+def test_probe(dump):
+    arm, c = Machine(dump), C(dump)
+    f = c.fn("world_probe", 3)
+    rnd = random.Random(2)
+    hits = 0
+    for x, y, z in car_points(arm, rnd, 300):
+        arm.call(0x23CB4, x, y, z)
+        f(x, y, z)
+        if not diff_mem(arm, c, "probe %X,%X,%X" % (x, y, z)):
+            return False
+        hits += arm.word(0x23CA4) != 1
+    print("probe: %d hits" % hits)
+    return True
+
+
+def test_insert(dump):
+    arm, c = Machine(dump), C(dump)
+    f = c.fn("world_insert", 11)
+    rnd = random.Random(3)
+    for i, (x, y, z) in enumerate(car_points(arm, rnd, 10)):
+        a = [rnd.randrange(0, 0x1680) & ~3 for _ in range(3)]
+        typ = arm.word(CARS[i % 7] + 0x34) if i % 3 else rnd.randrange(0, 12)
+        z = -abs(z) if i % 2 else abs(z)
+        arm.call(0x244E4, *a, x, y, z, regs={7: 0, 8: 0, 9: 0, 12: typ})
+        f(*a, x, y, z, 0, 0, 0, typ, 0x3FFFF0)
+        if not diff_mem(arm, c, "insert %d type %d" % (i, typ)):
+            return False
+    print("insert: %d objects" % arm.word(0x249AC))
+    return True
+
+
+def poke(arm, c, addr, v):
+    for m in (arm.buf, c.mem):
+        ctypes.memmove(ctypes.addressof(m) + addr, (v & 0xFFFFFFFF).to_bytes(4, "little"), 4)
+
+
+def shake(arm, c, car, rnd):
+    """Throw a car into a random state so that rarer paths (jumps, walls, wrecks) run."""
+    w = arm.word
+    poke(arm, c, car + 0x64, w(car + 0x64) + rnd.randrange(-0x1000000, 0x1000000))
+    poke(arm, c, car + 0x68, w(car + 0x68) + rnd.randrange(-0x1000000, 0x1000000))
+    poke(arm, c, car + 0x58, rnd.randrange(0, 0x5A0000) & ~0x3FF)
+    poke(arm, c, car + 0x74, rnd.randrange(-0x20000, 0x80000))
+    poke(arm, c, car + 0x84, rnd.randrange(-0x80000, 0x80000))
+    if rnd.random() < 0.3:
+        poke(arm, c, car + 0x88, 1)
+        poke(arm, c, car + 0x6C, w(car + 0x6C) - rnd.randrange(0, 0x400000))
+    if rnd.random() < 0.1:
+        poke(arm, c, car + 0xFC, rnd.choice([1, 2, 0x13]))
+
+
+def test_car(dump):
+    """Physics steps for every car with random controls; cars 4 and 3 take player 1 and 2 keys."""
+    arm, c = Machine(dump), C(dump)
+    # &5DD34 ADD ip,ip,#&46 feeds an STM: ARM2 ignores the low address bits, Unicorn
+    # does not. Make the reference store at +&44 as the real machine does.
+    for m in (arm.buf, c.mem):
+        ctypes.memmove(ctypes.addressof(m) + 0x5DD34, (0xE28CC044).to_bytes(4, "little"), 4)
+    f = c.fn("car_update", 3)
+    keys = (ctypes.c_uint8 * 256).in_dll(c.lib, "key_state")
+    rnd = random.Random(4)
+    pool = [0x71, 0x73, 0x72, 0x14, 0x79, 0x19, 0x29, 0x39, 0x6A, 0x77, 0x1C, 0x1E, 0x1D, 0x56, 0x45, 0x46, 0x25]
+    for frame in range(400):
+        for m in (arm.buf, c.mem):     # as the frame routine does: restart the car list at &5D808
+            ctypes.memmove(ctypes.addressof(m) + 0x5ACAC, bytes(4), 4)
+        for i, car in enumerate(CARS):
+            if frame % 40 == 39:
+                shake(arm, c, car, rnd)
+            bits = rnd.choice([0, 4, 4 | 1, 4 | 2, 8, 8 | 1, 0x14, 0x14 | 2, 0x18, 0x20, 0x40 * (rnd.random() < 0.01)])
+            for m in (arm.buf, c.mem):
+                ctypes.memmove(ctypes.addressof(m) + car + 0x54, bits.to_bytes(4, "little"), 4)
+            ai, player = (0, 1) if i == 4 else (0, 2) if i == 3 else (1, 0)
+            if ai == 0:
+                down = {k for k in pool if rnd.random() < 0.3}
+                arm.keys = down
+                for k in range(256):
+                    keys[k] = k in down
+            arm.call(0x5BA5C, car, ai, player)
+            f(car, ai, player)
+            if not diff_mem(arm, c, "car %d frame %d bits %X" % (i, frame, bits)):
+                return False
+    return True
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car}
+
+
+def main():
+    dump = sys.argv[1]
+    names = sys.argv[2:] or list(TESTS)
+    ok = True
+    for name in names:
+        res = TESTS[name](dump)
+        print("%-12s %s" % (name, "OK" if res else "FAIL"))
+        ok &= res
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

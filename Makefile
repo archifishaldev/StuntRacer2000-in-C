@@ -12,3 +12,14 @@ clean:
 	rm -rf build
 
 .PHONY: test clean
+
+LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c
+
+build/libsr.so: $(LIB_SRC) src/*.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -fwrapv -fPIC -fno-common -shared -o $@ $(LIB_SRC)
+
+difftest: build/libsr.so
+	.venv/bin/python -I tools/difftest.py orig/dumps/dump01_log.bin
+
+.PHONY: difftest
