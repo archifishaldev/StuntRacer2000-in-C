@@ -2,6 +2,7 @@
 #include "hud.h"
 #include "car.h"
 #include "mem.h"
+#include "race.h"
 
 #define CARS 0x6ECF0u
 #define P1 0x6FB0Cu
@@ -37,7 +38,7 @@ static void text(uint32_t at, uint32_t s, int n)
 	}
 }
 
-/* &71880: characters s[0..n] (n + 1 of them) of the small font, 8 pixels by
+/* &71880: n characters (at least one) from s in the small font, 8 pixels by
  * 8 rows, ORed over the screen at at + bg and written at at, then a ninth row
  * copied plain.
  */
@@ -175,6 +176,77 @@ static void second(uint32_t base)
 
 static void first(uint32_t scr, uint32_t car, uint32_t base);
 
+/* &717D8 with no offsets: message m of the Messages file (&6C254), lines
+ * of (row, column byte, length, glyphs) ended by &FF, in the small font.
+ * The clipping of the first line's top 8 rows never bites on the messages
+ * drawn here.
+ */
+static void message(uint32_t at, int m)
+{
+	uint32_t p;
+	uint32_t y;
+	int n;
+
+	p = 0x6C254u + (uint32_t)rd32(0x6C254u + (uint32_t)m * 4);
+	while (rd8(p) != 0xFF) {
+		y = rd8(p) * 8u;
+		n = rd8(p + 2);
+		if (y >= 0xF6)
+			return;
+		if (n > 0)
+			small(at + rd8(p + 1) + y * 0xA0, p + 3, n, 0);
+		p += 3 + (uint32_t)n;
+	}
+}
+
+/* &70234-&702DC: a replay's controls and captions. A camera key (1-7)
+ * follows a car in the race, or the split view; paused, left Alt rewinds,
+ * right Alt steps 3 frames and Shift-right Alt 20. The caption glyph goes
+ * in [&6FC61]; "R" ([&6FC60]) marks a replay below session state 10.
+ */
+static void replay(uint32_t scr, uint32_t base)
+{
+	int32_t k;
+	int caption;
+
+	k = rd32(0x75050);
+	caption = 0;
+	if (k == 0xFF) {
+		if (rd32(0x75054) != 0) {
+			wr8(0x6FC61, 0xC);
+			caption = 1;
+		}
+	} else if (k <= 6) {	/* &70938 */
+		if (k == 6 ? rd32(0x6FB50) == 1
+			   : k == rd32(P1) || k == rd32(0x6FB10) || rd32(0x75024u + (uint32_t)k * 4) != 0) {
+			wr32(0x6FC14, k);
+			wr8(0x6FC61, (uint8_t)(k < 6 ? k + 1 : 2));
+			caption = 1;
+		}
+	} else if (k == 0xB || k == 0xD) {
+		wr8(0x6FC61, 0xE);
+		race_rewind();
+		caption = 1;
+	} else if (k == 0xC) {
+		wr8(0x6FC61, 0xF);
+		race_run(3, 1, 1);
+		caption = 1;
+	} else if (k == 0xE) {
+		wr8(0x6FC61, 0x10);
+		race_run(0x14, 1, 1);
+		caption = 1;
+	}
+	if (caption)
+		text(scr + 0x40, 0x6FC61, 1);
+	if (rd32(0x6FC8C) < 10)
+		text(base + 0x38, 0x6FC60, 1);
+	/* &6F070: the end of the recording. The original draws it once, into
+	 * bank 0, as race_run starts; here it goes over every frame drawn.
+	 */
+	if (rd32(0x75058) >= rd32(0x7BDF0) && (rd32(0x6FC8C) == 3 || rd32(0x6FC8C) == 4))
+		message(scr, 4);
+}
+
 void hud_draw(void)
 {
 	uint32_t base;
@@ -189,7 +261,8 @@ void hud_draw(void)
 	scr = base + (uint32_t)rd32(0x5AD78) * 0xA000;
 	wr32(H_SCREEN, (int32_t)scr);
 	wr32(0x70C30, (int32_t)scr);
-	/* ponytail: the replay captions ([&6FB18] = 1, &70234-&702DC) come with M6. */
+	if (rd32(0x6FB18) != 0)
+		replay(scr, base);
 	car = (uint32_t)rd32(CARS + (uint32_t)rd32(P1) * 4);
 	if (rd32(0x70BE8) != 0) {
 		n = rd32(0x70B70) - 1;

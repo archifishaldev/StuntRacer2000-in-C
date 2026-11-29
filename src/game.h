@@ -46,6 +46,11 @@ struct result {
 	int crashed;		/* the driver's car was wrecked (PROCT's j%()) */
 };
 
+/* After a session: set up its instant replay (PROCQ(FALSE)); call
+ * race_start next. The players' recordings are in memory from the session.
+ */
+void game_replay(void);
+
 /* PROCN: a new driver with 2000 credits in league 1, track 1. */
 void game_new(struct driver *d, const char *name);
 

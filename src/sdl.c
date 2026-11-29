@@ -52,6 +52,13 @@ static const struct {
 	{ SDL_SCANCODE_I, 0x25 }, { SDL_SCANCODE_J, 0x45 }, { SDL_SCANCODE_K, 0x46 },
 	{ SDL_SCANCODE_L, 0x56 }, { SDL_SCANCODE_F9, 0x77 }, { SDL_SCANCODE_F10, 0x1E },
 	{ SDL_SCANCODE_F11, 0x1C }, { SDL_SCANCODE_F12, 0x1D },
+	/* the replay: cameras on 1-7, Space pauses, left Alt rewinds, right
+	 * Alt steps (with Shift, faster)
+	 */
+	{ SDL_SCANCODE_1, 0x30 }, { SDL_SCANCODE_2, 0x31 }, { SDL_SCANCODE_3, 0x11 },
+	{ SDL_SCANCODE_4, 0x12 }, { SDL_SCANCODE_5, 0x13 }, { SDL_SCANCODE_6, 0x34 },
+	{ SDL_SCANCODE_7, 0x24 }, { SDL_SCANCODE_SPACE, 0x62 }, { SDL_SCANCODE_LSHIFT, 0x00 },
+	{ SDL_SCANCODE_LALT, 0x05 }, { SDL_SCANCODE_RALT, 0x08 },
 };
 
 /* The players' controls (front_bit): keys and game controller buttons,
@@ -407,22 +414,12 @@ static int intro(SDL_Renderer *ren, SDL_Texture *tex, SDL_AudioDeviceID dev, con
 	return quit;
 }
 
-/* Load the track and the session's settings, then start it. */
-static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f, const struct driver *two)
+/* The car sounds, then race_start. */
+static int start(SDL_AudioDeviceID dev, const struct front *f)
 {
-	int league;
-	int track;
 	int32_t base;
 	int ok;
 
-	league = f->killer ? 9 : f->d.league;
-	track = f->killer ? 6 + f->killer : f->d.track;
-	if (load_race(dir, 1, league, track) != 0)
-		return 0;
-	if (f->two)
-		game_setup2(&f->d, two, f->kind, league, track, f->others, f->lives);
-	else
-		game_setup(&f->d, f->kind, f->d.league, f->d.track, f->others);
 	/* runimage 10510: with music while driving the car sounds move to
 	 * channels 5-8 (Ok% = 4)
 	 */
@@ -439,6 +436,23 @@ static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f, cons
 	ok = race_start();
 	SDL_UnlockAudioDevice(dev);
 	return ok;
+}
+
+/* Load the track and the session's settings, then start it. */
+static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f, const struct driver *two)
+{
+	int league;
+	int track;
+
+	league = f->killer ? 9 : f->d.league;
+	track = f->killer ? 6 + f->killer : f->d.track;
+	if (load_race(dir, 1, league, track) != 0)
+		return 0;
+	if (f->two)
+		game_setup2(&f->d, two, f->kind, league, track, f->others, f->lives);
+	else
+		game_setup(&f->d, f->kind, f->d.league, f->d.track, f->others);
+	return start(dev, f);
 }
 
 int main(int argc, char **argv)
@@ -458,6 +472,7 @@ int main(int argc, char **argv)
 	char names[BINDINGS][48];
 	const char *bound[BINDINGS];
 	int racing;
+	int replaying;
 	int quit;
 	uint32_t next;
 	SDL_Event ev;
@@ -528,6 +543,7 @@ int main(int argc, char **argv)
 	}
 	/* LEAGUE TRACK: a practice there, without the front end */
 	racing = 0;
+	replaying = 0;
 	if (argc == 4) {
 		league = atoi(argv[2]);
 		track = atoi(argv[3]);
@@ -559,6 +575,16 @@ int main(int argc, char **argv)
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 				save_options(options_path, &f);
 			}
+			else if (act == FRONT_REPLAY) {
+				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);
+				game_replay();
+				if (start(dev, &f)) {
+					racing = 1;
+					replaying = 1;
+					break;
+				}
+				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+			}
 			else if (act == FRONT_RACE) {
 				play(dev, argv[1], f.drive_music ? f.tune : NO_TUNE);	/* FNZ */
 				if (session(dev, argv[1], &f, &two)) {
@@ -578,6 +604,11 @@ int main(int argc, char **argv)
 				racing = 0;
 				if (argc == 4)
 					quit = 1;
+				if (replaying) {
+					replaying = 0;
+					play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
+					continue;
+				}
 				if (f.two)
 					game_finish2(&f.d, &two, &f.r);
 				else

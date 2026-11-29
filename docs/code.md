@@ -63,7 +63,7 @@ The EventV handler (`&6E8B8`) acts only on event 4 (vsync). It swaps the display
 
 ## Race control pass (`&6F0EC`–`&6F57C`)
 
-`&6F0EC` runs R0 frames. R1 goes to the frame loop as the camera mode and R2 is 1 to play or 0 while paused (`1 − [&75054]`). When `[&6FB18]` = 1 it plays a replay instead (`&6F0A0`). Each frame:
+`&6F0EC` runs R0 frames. R1 goes to the frame loop as the camera mode and R2 is 1 to play or 0 while paused (`1 − [&75054]`). When `[&6FB18]` = 1 (a replay) and the frame count has reached the recording's end `[&7BDF0]`, `&6F0A0` pauses instead. Each frame:
 
 1. `&75200` reads the keys. Escape on its own sets `[&7504C]` = `&FE` (quit). In a race (`[&75040]` ≠ 0) P toggles the pause flag `[&75054]`. In a replay the keys choose a camera into `[&75050]`.
 2. `&753F0` fills the control bits of each car at `&75074`. The players' bits come from the input driver `&7555C`. Each computer car plays back a stream of (bits, frames) byte pairs from `[&750C0 + slot·4]`; `&FF` ends the stream.
@@ -329,7 +329,17 @@ The port's keys and game controller buttons for them are redefinable and
 kept in `keys.txt` in the SDL preference directory, beside `driver.txt`; each player has
 six bindings (P2 defaults: N, M, A, Q, Tab and left Shift). They come from the input
 driver at `&7555C`, which reads the keyboard (redefinable tables), joystick or
-mouse and also records the bits for replays.
+mouse. Its common tail (`&7557C`) adds bit `&40` once the player's laps are done and records the bits for the instant replay.
+
+## Instant Replay
+
+After any session the front end offers its replay (PROCQ(FALSE), `game_replay`). PROCq runs with `_%` = −1, which keeps the players, and state 3. It clears the scanners and sets `!Ck%` (`[&75040]`) = 0, so no input player drives. Every car that took part (the `dh%` bytes at `&7BCCC`) follows its recording, so the players' cars replay the bits they recorded.
+
+During a live race the input driver's tail (`&7557C`) records each player's bits into the player's stream slot (`[&75068]`, `[&7506C]`). The buffer for slot s is the `&1000` bytes from `[&75090]` + s·`&1000`, with `[&750C0 + s·4]` the current step. A step is a (bits, frames) byte pair and `&FF &FF` follows the last one. Each frame raises the current step's count to `now − [&750A8 + s·4] + 1`. A change of bits, or a count reaching 255, starts a new step (`&75674`). A full buffer notes its slot in `[&7505C]`. When the race ends (`&70AC4`) a live race stores its last frame in `[&7BDF0]`.
+
+The replay plays the same streams through `&753F0`. Keys 1 to 7 pick the camera (`&70938`: a car that took part, or 7 for the split view in a two-player replay). Space pauses. While paused, left Alt rewinds to the start (`&71340`: `race_setup(0)`, paused, one frame), right Alt steps 3 frames and Shift with right Alt steps 20. The HUD (`&70234`–`&702DC`) shows the camera or step as a big-font glyph at `[&6FC61]` and "R" while the state is below 10. At the end of the recording, states 3 and 4 draw message 4 of the Messages file ("END OF RECORDING") with the small-font message routine `&717D8`. The original draws it once into bank 0; the port draws it each frame. The in-race action replay (`!tk%`, `&70070`–`&70200`) is dead code, as BASIC always sets `!tk%` = 0.
+
+`tests/test_replay.c` (run by `make difftest`, as it needs the game files) races with scripted controls, then checks that the replay and the rewound replay match the live cars word for word on each frame.
 
 ## Music
 

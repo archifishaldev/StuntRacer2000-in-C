@@ -29,9 +29,14 @@ build/libsr.so: $(LIB_SRC) src/*.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -fwrapv -fPIC -fno-common -shared -o $@ $(LIB_SRC) -lm
 
-difftest: build/libsr.so
+difftest: build/libsr.so build/test_replay
 	.venv/bin/python -I tools/difftest.py orig/dumps/dump01_log.bin
 	.venv/bin/python -I tools/difftest.py orig/SR2000-1998 start tracks music fuzz
+	./build/test_replay orig/SR2000-1998
+
+build/test_replay: tests/test_replay.c $(LIB_SRC) src/*.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -fwrapv -fno-common -o $@ tests/test_replay.c $(LIB_SRC) -lm
 
 .PHONY: difftest
 

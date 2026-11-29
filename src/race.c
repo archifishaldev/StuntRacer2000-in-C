@@ -190,6 +190,53 @@ static void race_keys(void)
 		wr32(0x75050, 0xC + shift);
 }
 
+/* &75674: start a new (bits, frames) step in a recording: the last step's
+ * frames are d, the new one waits on &FF &FF. A full buffer (&FFC bytes a
+ * slot from [&75090]) notes its slot in [&7505C] and keeps the last step.
+ */
+static void record_step(uint32_t slot, uint32_t *p, int32_t d, int32_t bits, int32_t now)
+{
+	if (*p - ((uint32_t)rd32(0x75090) + (slot << 12)) >= 0xFFC) {
+		wr32(0x7505C, (int32_t)slot);
+		return;
+	}
+	wr8(*p + 1, (uint8_t)d);
+	*p += 2;
+	wr8(*p, (uint8_t)bits);
+	wr8(*p + 1, 0xFF);
+	wr8(*p + 2, 0xFF);
+	wr32(0x750C0 + slot * 4, (int32_t)*p);
+	wr32(0x750A8 + slot * 4, now);
+}
+
+/* &7557C: the input driver's common tail for player p (0 or 1) in `slot`:
+ * bit &40 once the player's laps are done, then the bits go on the
+ * player's recording for the instant replay. The serial link's stream
+ * ([&75070] = slot) is not ported.
+ */
+static int32_t device(int p, uint32_t slot)
+{
+	int32_t bits;
+	uint32_t at;
+	int32_t d;
+	int32_t now;
+
+	bits = race_input[p];
+	if (rd32(R_LAPS + (uint32_t)p * 4) >= rd32(0x70260))
+		bits |= 0x40;
+	if (rd32(R_LIVE) == 1 || rd32(0x753EC) != 1)
+		return bits;
+	now = rd32(R_FRAMES);
+	at = (uint32_t)rd32(0x750C0 + slot * 4);
+	d = now - rd32(0x750A8 + slot * 4);
+	if (rd8(at) != bits)
+		record_step(slot, &at, d, bits, now);
+	if (d >= 0xFF)
+		record_step(slot, &at, d, bits, now);
+	wr8(at + 1, (uint8_t)(d + 1));
+	return bits;
+}
+
 /* &753F0: this frame's control bits for every car into &75074. The computer
  * cars play back streams of (bits, frames) byte pairs from [&750C0 + slot*4];
  * [&750A8 + slot*4] is the frame of the last step. The players' bits come
@@ -206,15 +253,15 @@ static void race_inputs(int32_t play)
 
 	wr32(0x753EC, play);
 	now = rd32(R_FRAMES);
-	/* ponytail: the input driver's key tables, joystick, mouse and replay
-	 * recording (&7555C) are the platform's; remapping comes with M5.
+	/* the input driver's devices (&7555C: key tables, joystick, mouse) are
+	 * the platform's, which supplies race_input; its tail is device()
 	 */
 	if (rd32(R_LIVE) != 0) {
 		if (rd32(0x7BDD8) == 0 && rd32(0x7503C) != 1)
-			wr32(0x753E8, race_input[1]);
-		wr32(0x753E4, race_input[0]);
+			wr32(0x753E8, device(1, (uint32_t)rd32(0x7506C)));
+		wr32(0x753E4, device(0, (uint32_t)rd32(R_P1_STREAM)));
 		if (rd32(0x7BDD8) != 0)
-			wr32(0x753E8, race_input[1]);
+			wr32(0x753E8, device(1, (uint32_t)rd32(0x7506C)));
 	}
 	if (rd32(0x753EC) == 1) {
 		for (ip = 5; ip >= 0; ip--) {
@@ -560,7 +607,15 @@ void race_run(int32_t frames, int32_t r1, int32_t play)
 	int32_t b;
 	int32_t s;
 
-	/* ponytail: the replay branch ([&6FB18] = 1, &6F0A0) comes with M6. */
+	/* &6F0A0: a replay stops, paused, at the frame the race ended on;
+	 * the end of a session ([&6FC8C] = 10) leaves
+	 */
+	if (rd32(0x6FB18) == 1 && rd32(R_FRAMES) >= rd32(0x7BDF0)) {
+		wr32(R_FROZEN, 1);
+		if (rd32(R_STATE) == 10)
+			wr32(0x7504C, 10);
+		play = 0;
+	}
 	while (--frames >= 0) {
 		wr32(0x6F050, frames + 1);
 		wr32(0x6F054, r1);
@@ -644,9 +699,9 @@ int race_loop(void)
 	if (rd32(0x70BE8) != 0)
 		ai_progress();
 	race_run(1, 0, 1 - rd32(R_FROZEN));
-	/* ponytail: the action replay ([&6FC78] = 1 and Tab or a finished
-	 * player, &70070-&70200: rerun the race from the start to 75 frames
-	 * before now, then pause in replay mode) comes with M6.
+	/* The action replay ([&6FC78] = 1 and Tab or a finished player,
+	 * &70070-&70200: rerun the race from the start to 75 frames before now,
+	 * then pause in replay mode) is not ported: BASIC always sets !tk% = 0.
 	 */
 	hud_draw();
 	/* &70850: the original holds the frame while left Ctrl is down (a debug
@@ -674,10 +729,15 @@ int race_loop(void)
 	} else if (c != 0xFF) {
 		wr32(0x701AC, c - 1);
 	}
-	/* ponytail: leaving the race (&709C4: the results copy to &7BD14-&7BDF0
-	 * and the return to the front end) is the front end's job.
+	/* &709C4: leaving the race. The copies of the cars' settings to
+	 * &7BD14-&7BDD0 are not needed (the port keeps them where they are);
+	 * a race, not a replay, notes its length for the replay (&70AC4).
 	 */
-	return rd32(0x7504C) == 0xFF;
+	if (rd32(0x7504C) == 0xFF)
+		return 1;
+	if (rd32(0x6FB18) != 1)
+		wr32(0x7BDF0, rd32(R_FRAMES));
+	return 0;
 }
 
 /* &5ACD4: zero the car code's work area at &60098 (&AF blocks of 5 words). */
@@ -884,6 +944,13 @@ static void race_setup(int32_t full)
 	wr32(0x701AC, 0xFF);
 	wr32(0x701BC, 0xFF);
 	wr32(0x701B8, 0xFF);
+}
+
+void race_rewind(void)
+{
+	race_setup(0);			/* &71340 */
+	wr32(R_FROZEN, 1);
+	race_run(1, 1, 1);
 }
 
 int race_start(void)

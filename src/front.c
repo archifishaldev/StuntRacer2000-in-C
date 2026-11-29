@@ -140,7 +140,7 @@ int front_key(struct front *f, int key)
 	if (f->screen == RESULTS) {
 		if (key == KEY_OK || key == KEY_BACK)
 			go(f, MAIN);
-		return FRONT_MENU;
+		return key == 'r' || key == 'R' ? FRONT_REPLAY : FRONT_MENU;
 	}
 	n = rows(f, f->screen);
 	if (key == KEY_UP || key == KEY_DOWN) {
@@ -365,7 +365,7 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[BIND
 		break;
 	case RESULTS:
 		results(px, f);
-		centre(px, 236, GREY, "Press Return");
+		centre(px, 236, GREY, "Return: menu   R: instant replay");
 		break;
 	case GARAGE:
 		status(px, d);

@@ -11,6 +11,7 @@ Usage: difftest.py DUMP [TEST ...]     (make difftest)
 import ctypes
 import os
 import random
+import struct
 import sys
 
 from unicorn import UC_HOOK_CODE
@@ -27,7 +28,7 @@ SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
             0x249A0, 0x249BC, 0x25E2C,  # and the scene loop LR and SP
             # and the dashboard sprites R2-R14 (caller scratch)
             *range(0x61064, 0x61098, 4), *range(0x68C50, 0x68C84, 4),
-            0x6F044, 0x6F724, 0x70C50, 0x751E8,  # and the race control LRs
+            0x6F044, 0x6F724, 0x70C50, 0x751E8, 0x7553C,  # and the race control LRs
             0x73B5C,  # and the big font SP
             0x6FB1C, 0x710B0, 0x712F8, 0x7137C, 0x74988, 0x7498C)  # and the race start LRs
 
@@ -392,10 +393,12 @@ def test_frame(dump):
 
 
 def no_input(arm):
-    """The input driver (&7555C) reads nothing; C gets race_input = 0."""
+    """The input driver (&7555C) reads no device; C gets race_input = 0.
+    Its common tail (&7557C: the finished bit and the recording) runs."""
     def hook(uc, a, sz, u):
+        uc.mem_write(0x7553C, struct.pack("<I", uc.reg_read(UC_ARM_REG_LR)))
         uc.reg_write(UC_ARM_REG_R3, 0)
-        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+        uc.reg_write(UC_ARM_REG_PC, 0x7557C)
     arm.uc.hook_add(UC_HOOK_CODE, hook, begin=0x7555C, end=0x7555C)
 
 
@@ -412,7 +415,9 @@ def test_loop(dump, frames=30, setup=None, c=None):
         poke(arm, c, 0x6ED10, 1)
         arm.uc.reg_write(UC_ARM_REG_SP, 0x3F0000)
         arm.uc.emu_start(0x6FFC0, 0x709B4, count=50_000_000)
-        loop()
+        if not loop():
+            # leaving the race: a race, not a replay, notes its length (&70AB4)
+            arm.uc.emu_start(0x70AB4, 0x70AD4, count=100)
         if not diff_mem(arm, c, "loop %d" % i):
             return False
     return True

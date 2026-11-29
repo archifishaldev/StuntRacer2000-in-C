@@ -31,4 +31,7 @@ int race_loop(void);
  */
 int race_start(void);
 
+/* &71340: a replay back to its start, paused. */
+void race_rewind(void);
+
 #endif

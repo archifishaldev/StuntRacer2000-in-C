@@ -117,6 +117,25 @@ int game_setup(const struct driver *d, int kind, int league, int track, int othe
 	return slot;
 }
 
+void game_replay(void)
+{
+	uint32_t s;
+
+	/* PROCQ(FALSE): PROCq with _% = -1 (the players stay) and state 3 */
+	wr32(0x6F734, 0);			/* !sk%: no scanners */
+	wr32(0x6F738, 0);
+	wr32(0x7046C, 0);			/* !wk% */
+	wr32(0x70BE8, 0);			/* !xk%: no race positions */
+	wr32(0x75060, 0);			/* !Ak% = FNJ(0) */
+	wr32(0x75064, 0);			/* !Bk% */
+	wr32(0x75040, 0);			/* !Ck%: the recordings drive every car */
+	wr32(0x6FB4C, 0);			/* !Kk% */
+	wr32(0x715D4, 3);			/* !Ik% */
+	wr32(0x6FC8C, 3);			/* !Lk% */
+	for (s = 0; s < 6; s++)			/* PROC`a from dh%: every car follows its recording */
+		wr32(0x75024 + s * 4, rd8(0x7BCCC + s));
+}
+
 /* PROCq with _% = 2 (not the tag game): both players' slots, the split
  * view (!Gd% = 6, !Fk% = 1) and both inputs (!Dk% = !Ek% = 2). PROCEa
  * first sets both players' lives (!Rd%, !Sd%).

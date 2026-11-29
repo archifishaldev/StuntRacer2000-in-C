@@ -21,7 +21,7 @@ extern const int32_t front_bit[CONTROLS];
 extern const char *const front_control[CONTROLS];
 
 /* What the front end wants next. */
-enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION };
+enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY };
 
 struct front {
 	struct driver d;
@@ -49,6 +49,7 @@ void front_init(struct front *f, int have_driver);
 /* A key: KEY_* or a printable character (for the name). Returns FRONT_*:
  * FRONT_BIND asks the caller for the next key or button for f->bind and
  * FRONT_MUSIC says a music setting changed and FRONT_OPTION another option.
+ * FRONT_REPLAY asks for the session's instant replay.
  */
 int front_key(struct front *f, int key);
 
