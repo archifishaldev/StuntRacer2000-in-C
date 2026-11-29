@@ -314,6 +314,10 @@ void game_finish(struct driver *d, int kind, int league, int track, struct resul
 		wr32(0x71094, 35999);
 	if (rd32(0x6FC38) == 0)
 		wr32(0x6FC38, 35999);
+	/* FNF(car, 252): the wreck flag of the driver's car, slot 0 alone in
+	 * qualifying (PROCE), its grid place in a race
+	 */
+	r->crashed = rd32((uint32_t)rd32(0x6ECF0 + (kind == GAME_RACE ? (uint32_t)d->grid : 0) * 4) + 252) != 0;
 	if (kind == GAME_PRACTICE) {
 		d->practices++;
 		r->n = 1;

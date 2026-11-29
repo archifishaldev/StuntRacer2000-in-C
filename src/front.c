@@ -219,14 +219,13 @@ int front_picture(const struct front *f)
 		return 0;
 	if (front_won(f))
 		return 8;	/* the championship won (line 12640) */
-	/* ponytail: CRASHED (Pic4) is the car's wreck flag in the original, which
-	 * the port does not keep; a suspended or incomplete session stands in.
-	 */
-	if (r->suspended || r->incomplete)
-		return 4;
-	if (f->kind == GAME_QUALIFY)
-		return r->place < 6 ? 2 : 3;	/* lines 5980-6050 */
-	return r->place < 3 ? 5 + r->place : 3;
+	if (r->incomplete)
+		return 0;	/* FNM ends the PROC before PROCT */
+	if (r->suspended)
+		return 4;	/* line 6140 */
+	if (f->kind == GAME_QUALIFY ? r->place < 6 : r->place < 3)	/* lines 5980-6050 */
+		return f->kind == GAME_QUALIFY ? 2 : 5 + r->place;
+	return r->crashed ? 4 : 3;
 }
 
 void front_results(struct front *f)

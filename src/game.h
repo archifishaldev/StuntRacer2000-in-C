@@ -43,6 +43,7 @@ struct result {
 	int advance;		/* the driver moved to the next track */
 	int suspended;		/* more than three cars wrecked */
 	int incomplete;		/* no lap finished: nothing counts */
+	int crashed;		/* the driver's car was wrecked (PROCT's j%()) */
 };
 
 /* PROCN: a new driver with 2000 credits in league 1, track 1. */
