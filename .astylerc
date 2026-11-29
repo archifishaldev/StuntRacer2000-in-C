@@ -1,0 +1,11 @@
+# .astylerc
+
+--align-pointer=name
+--convert-tabs
+--indent=spaces=2
+--max-continuation-indent=120
+--mode=c
+--pad-header
+--pad-oper
+--style=allman
+--unpad-paren
