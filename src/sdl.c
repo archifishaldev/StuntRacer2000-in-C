@@ -43,21 +43,30 @@ static const struct {
 	{ SDL_SCANCODE_F4, 0x14 }, { SDL_SCANCODE_LEFT, 0x19 }, { SDL_SCANCODE_RIGHT, 0x79 },
 	{ SDL_SCANCODE_UP, 0x39 }, { SDL_SCANCODE_DOWN, 0x29 }, { SDL_SCANCODE_LCTRL, 0x01 },
 	{ SDL_SCANCODE_P, 0x37 }, { SDL_SCANCODE_ESCAPE, 0x70 },
+	/* the split screen: player 1's camera on I J K L, player 2's on F9-F12 */
+	{ SDL_SCANCODE_I, 0x25 }, { SDL_SCANCODE_J, 0x45 }, { SDL_SCANCODE_K, 0x46 },
+	{ SDL_SCANCODE_L, 0x56 }, { SDL_SCANCODE_F9, 0x77 }, { SDL_SCANCODE_F10, 0x1E },
+	{ SDL_SCANCODE_F11, 0x1C }, { SDL_SCANCODE_F12, 0x1D },
 };
 
-/* The player's controls (front_bit): keys and game controller buttons,
+/* The players' controls (front_bit): keys and game controller buttons,
  * redefinable from the front end and kept in keys.txt. The original reads a
- * redefinable table in its input driver (&7555C).
+ * redefinable table in its input driver (&7555C). Player 2 has the second
+ * game controller.
  */
-static int bind_key[CONTROLS] = {
+static int bind_key[BINDINGS] = {
 	SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_APOSTROPHE,
 	SDL_SCANCODE_SLASH, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE,
+	SDL_SCANCODE_N, SDL_SCANCODE_M, SDL_SCANCODE_A,
+	SDL_SCANCODE_Q, SDL_SCANCODE_TAB, SDL_SCANCODE_LSHIFT,
 };
-static int bind_pad[CONTROLS] = {
+static int bind_pad[BINDINGS] = {
+	SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_A,
+	SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
 	SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_A,
 	SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
 };
-static SDL_GameController *pad;
+static SDL_GameController *pad[2];
 
 #define STICK 12000		/* the left stick steers past this */
 
@@ -65,21 +74,29 @@ static void read_keys(void)
 {
 	const uint8_t *ks;
 	size_t i;
+	int p;
 	int32_t bits;
+	int b;
+	SDL_GameController *c;
 	int x;
 
 	ks = SDL_GetKeyboardState(NULL);
 	for (i = 0; i < sizeof keymap / sizeof keymap[0]; i++)
 		key_state[keymap[i].key] = ks[keymap[i].sc];
-	bits = 0;
-	for (i = 0; i < CONTROLS; i++)
-		if (ks[bind_key[i]] || (pad != NULL && SDL_GameControllerGetButton(pad, bind_pad[i])))
-			bits |= front_bit[i];
-	if (pad != NULL) {
-		x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
-		bits |= x < -STICK ? 1 : x > STICK ? 2 : 0;
+	for (p = 0; p < 2; p++) {
+		bits = 0;
+		c = pad[p];
+		for (i = 0; i < CONTROLS; i++) {
+			b = p * CONTROLS + (int)i;
+			if (ks[bind_key[b]] || (c != NULL && SDL_GameControllerGetButton(c, bind_pad[b])))
+				bits |= front_bit[i];
+		}
+		if (c != NULL) {
+			x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
+			bits |= x < -STICK ? 1 : x > STICK ? 2 : 0;
+		}
+		race_input[p] = bits;
 	}
-	race_input[0] = bits;
 }
 
 static void save_keys(const char *path)
@@ -90,7 +107,7 @@ static void save_keys(const char *path)
 	f = fopen(path, "w");
 	if (f == NULL)
 		return;
-	for (i = 0; i < CONTROLS; i++)
+	for (i = 0; i < BINDINGS; i++)
 		fprintf(f, "%d %d\n", bind_key[i], bind_pad[i]);
 	fclose(f);
 }
@@ -105,7 +122,7 @@ static void load_keys(const char *path)
 	f = fopen(path, "r");
 	if (f == NULL)
 		return;
-	for (i = 0; i < CONTROLS && fscanf(f, "%d %d", &k, &b) == 2; i++)
+	for (i = 0; i < BINDINGS && fscanf(f, "%d %d", &k, &b) == 2; i++)
 		if (k > 0 && k < SDL_NUM_SCANCODES && b >= 0 && b < SDL_CONTROLLER_BUTTON_MAX) {
 			bind_key[i] = k;
 			bind_pad[i] = b;
@@ -200,10 +217,20 @@ static int bind(struct front *f, const SDL_Event *ev)
 }
 
 /* Load the track and the session's settings, then start it. */
-static int session(const char *dir, struct front *f)
+static int session(const char *dir, struct front *f, const struct driver *two)
 {
-	return load_race(dir, 1, f->d.league, f->d.track) == 0 &&
-	       (game_setup(&f->d, f->kind, f->d.league, f->d.track, f->others), race_start());
+	int league;
+	int track;
+
+	league = f->killer ? 9 : f->d.league;
+	track = f->killer ? 6 + f->killer : f->d.track;
+	if (load_race(dir, 1, league, track) != 0)
+		return 0;
+	if (f->two)
+		game_setup2(&f->d, two, f->kind, league, track, f->others, f->lives);
+	else
+		game_setup(&f->d, f->kind, f->d.league, f->d.track, f->others);
+	return race_start();
 }
 
 int main(int argc, char **argv)
@@ -218,8 +245,9 @@ int main(int argc, char **argv)
 	char keys_path[1024];
 	static struct front f;
 	static uint8_t menu[W * H];
-	char names[CONTROLS][48];
-	const char *bound[CONTROLS];
+	static struct driver two;
+	char names[BINDINGS][48];
+	const char *bound[BINDINGS];
 	int racing;
 	int quit;
 	uint32_t next;
@@ -255,6 +283,7 @@ int main(int argc, char **argv)
 	snprintf(keys_path, sizeof keys_path, "%skeys.txt", pref != NULL ? pref : "");
 	SDL_free(pref);
 	load_keys(keys_path);
+	game_new(&two, "Player 2");	/* ponytail: player 2 drives a new car; a second driver file if wanted */
 	front_init(&f, game_load(&f.d, driver_path) == 0);
 	win = SDL_CreateWindow("Stunt Racer 2000", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W * SCALE,
 			       H * SCALE, SDL_WINDOW_RESIZABLE);
@@ -294,8 +323,12 @@ int main(int argc, char **argv)
 		while (SDL_PollEvent(&ev)) {
 			if (ev.type == SDL_QUIT)
 				quit = 1;
-			if (ev.type == SDL_CONTROLLERDEVICEADDED && pad == NULL)
-				pad = SDL_GameControllerOpen(ev.cdevice.which);
+			if (ev.type == SDL_CONTROLLERDEVICEADDED)
+				for (i = 0; i < 2; i++)
+					if (pad[i] == NULL) {
+						pad[i] = SDL_GameControllerOpen(ev.cdevice.which);
+						break;
+					}
 			if (racing)
 				continue;
 			if (f.bind >= 0) {
@@ -309,7 +342,7 @@ int main(int argc, char **argv)
 				quit = 1;
 			else if (act == FRONT_SAVE)
 				game_save(&f.d, driver_path);
-			else if (act == FRONT_RACE && session(argv[1], &f)) {
+			else if (act == FRONT_RACE && session(argv[1], &f, &two)) {
 				racing = 1;
 				break;
 			}
@@ -324,12 +357,15 @@ int main(int argc, char **argv)
 				racing = 0;
 				if (argc == 4)
 					quit = 1;
-				game_finish(&f.d, f.kind, f.d.league, f.d.track, &f.r);
+				if (f.two)
+					game_finish2(&f.d, &two, &f.r);
+				else
+					game_finish(&f.d, f.kind, f.d.league, f.d.track, &f.r);
 				front_results(&f);
 				game_save(&f.d, driver_path);
 			}
 		} else {
-			for (i = 0; i < CONTROLS; i++) {
+			for (i = 0; i < BINDINGS; i++) {
 				snprintf(names[i], sizeof names[i], "%s / %s", SDL_GetScancodeName(bind_key[i]),
 					 SDL_GameControllerGetStringForButton(bind_pad[i]));
 				bound[i] = names[i];

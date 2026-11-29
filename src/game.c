@@ -79,7 +79,7 @@ int game_setup(const struct driver *d, int kind, int league, int track, int othe
 	/* the practice slot is the one load_race's fixed settings used;
 	 * qualifying starts from the first; a race from the grid place
 	 */
-	slot = kind == GAME_RACE ? d->grid : kind == GAME_QUALIFY ? 0 : 4;
+	slot = kind == GAME_RACE ? d->grid : kind == GAME_QUALIFY || kind == GAME_KILLER ? 0 : 4;
 	ai = kind == GAME_RACE || (kind == GAME_PRACTICE && others);
 
 	/* PROCq */
@@ -115,6 +115,50 @@ int game_setup(const struct driver *d, int kind, int league, int track, int othe
 		load_name(0x70B88 + s * 16, s == (uint32_t)slot ? d->name : game_ai_name(league, track, (int)s + 1));
 	wr32(0x70BE8, ai);
 	return slot;
+}
+
+/* PROCq with _% = 2 (not the tag game): both players' slots, the split
+ * view (!Gd% = 6, !Fk% = 1) and both inputs (!Dk% = !Ek% = 2). PROCEa
+ * first sets both players' lives (!Rd%, !Sd%).
+ */
+void game_setup2(const struct driver *d1, const struct driver *d2, int kind, int league, int track,
+		 int others, int32_t lives)
+{
+	int slot;
+
+	slot = game_setup(d1, kind, league, track, others && kind != GAME_KILLER) + 1;
+	wr32(0x701B0, lives);			/* !Rd% */
+	wr32(0x701B4, lives);			/* !Sd% */
+	wr32(0x6F738, d2->scanner);		/* sk%!4 */
+	wr32(0x6FB10, slot);			/* !nd% */
+	wr32(0x7BDE4, slot);			/* !kd% */
+	wr32(0x6FC14, 6);			/* !Gd% */
+	wr32(0x7BDDC, 6);			/* !ld% */
+	wr32(0x6FB50, 1);			/* !Fk% */
+	wr32(0x701A4, 2);			/* !Ek% */
+	wr32(0x7503C, 2);			/* !Dk% */
+	wr32(0x7BDE8, 2);			/* !hd% */
+	wr32(0x75024 + (uint32_t)slot * 4, 0);
+	wr8(0x7BCCC + (uint32_t)slot, 1);
+	car_params(d2, (uint32_t)slot);
+	load_name(0x70B88 + (uint32_t)slot * 16, d2->name);
+}
+
+void game_finish2(const struct driver *d1, const struct driver *d2, struct result *r)
+{
+	int i;
+	int32_t t;
+
+	memset(r, 0, sizeof *r);
+	r->n = 2;
+	r->place = -1;
+	if (rd32(0x6FC8C) == GAME_KILLER && rd32(0x701B0) != rd32(0x701B4))	/* PROCEa */
+		r->place = rd32(0x701B0) > rd32(0x701B4) ? 0 : 1;
+	for (i = 0; i < 2; i++) {
+		t = rd32(0x71094 + (uint32_t)i * 4);	/* ee%, ee%!4 */
+		r->time[i] = rd32(0x6FC8C) == GAME_KILLER ? rd32(0x701B0 + (uint32_t)i * 4) : t == 0 ? 35999 : t;
+		snprintf(r->name[i], sizeof r->name[i], "%s", i == 0 ? d1->name : d2->name);
+	}
 }
 
 /* FN`'s sort: ascending by time, stable as the original's exchange sort. */

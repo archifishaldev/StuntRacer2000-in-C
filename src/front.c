@@ -18,30 +18,33 @@ const char *const front_control[CONTROLS] = {
 };
 
 static const char *const main_row[] = {
-	"Practice", "Qualify", "Race", "Garage", "Gear ratios", "Controls", "New driver", "Quit"
+	"Practice", "Qualify", "Race", "Two players", "Garage", "Gear ratios", "Controls", "New driver", "Quit"
 };
 static const char *const practice_row[] = { "Practice alone", "With the other cars", "Back" };
+static const char *const two_row[] = {
+	"Head to head", "With the other cars", "Killer track 1", "Killer track 2", "Killer lives", "Back"
+};
 static const char *const garage_row[GARAGE_ITEMS] = {
 	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
 };
-static const char *const kind_name[] = { "Practice", "Qualify", "Race" };
+static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
 
 static uint32_t font[GLYPHS][8];
 
 /* rows on each screen, with Back */
-static int rows(int screen)
+static int rows(const struct front *f, int screen)
 {
 	switch (screen) {
 	case MAIN:
-		return 8;
+		return 9;
 	case PRACTICE:
-		return 3;
+		return f->two ? 6 : 3;
 	case GARAGE:
 		return GARAGE_ITEMS + 1;
 	case GEARS:
 		return 5;
 	case KEYS:
-		return CONTROLS + 1;
+		return BINDINGS + 1;
 	default:
 		return 1;
 	}
@@ -57,6 +60,7 @@ static void go(struct front *f, int screen)
 void front_init(struct front *f, int have_driver)
 {
 	f->bind = -1;
+	f->lives = 3;
 	f->have = have_driver;
 	f->name[0] = '\0';
 	go(f, have_driver ? MAIN : NAME);
@@ -66,24 +70,28 @@ static int pick_main(struct front *f)
 {
 	switch (f->row) {
 	case 0:
+	case 3:
+		f->two = f->row == 3;
 		go(f, PRACTICE);
 		return FRONT_MENU;
 	case 1:
 	case 2:
 		f->kind = f->row;
 		f->others = 1;
+		f->two = 0;
+		f->killer = 0;
 		f->note = game_refuse(&f->d, f->kind);
 		return f->note == NULL ? FRONT_RACE : FRONT_MENU;
-	case 3:
+	case 4:
 		go(f, GARAGE);
 		return FRONT_MENU;
-	case 4:
+	case 5:
 		go(f, GEARS);
 		return FRONT_MENU;
-	case 5:
+	case 6:
 		go(f, KEYS);
 		return FRONT_MENU;
-	case 6:
+	case 7:
 		go(f, NAME);
 		f->name[0] = '\0';
 		return FRONT_MENU;
@@ -123,7 +131,7 @@ int front_key(struct front *f, int key)
 			go(f, MAIN);
 		return FRONT_MENU;
 	}
-	n = rows(f->screen);
+	n = rows(f, f->screen);
 	if (key == KEY_UP || key == KEY_DOWN) {
 		f->row = (f->row + (key == KEY_UP ? n - 1 : 1)) % n;
 		f->note = NULL;
@@ -141,9 +149,15 @@ int front_key(struct front *f, int key)
 	case MAIN:
 		return key == KEY_OK ? pick_main(f) : FRONT_MENU;
 	case PRACTICE:
+		if (f->two && f->row == 4) {	/* PROCva: 1 to 99 lives */
+			f->lives += key == KEY_LEFT ? -1 : key == KEY_RIGHT ? 1 : 0;
+			f->lives = f->lives < 1 ? 1 : f->lives > 99 ? 99 : f->lives;
+			return FRONT_MENU;
+		}
 		if (key != KEY_OK)
 			return FRONT_MENU;
-		f->kind = GAME_PRACTICE;
+		f->killer = f->two && f->row >= 2 ? f->row - 1 : 0;
+		f->kind = f->killer ? GAME_KILLER : GAME_PRACTICE;
 		f->others = f->row == 1;
 		go(f, MAIN);
 		return FRONT_RACE;
@@ -251,8 +265,12 @@ static void results(uint8_t *px, const struct front *f)
 		return;
 	}
 	for (i = 0, y = 56; i < r->n; i++, y += 14) {
-		game_time(t, r->time[i]);
-		put(px, 24, y, i == r->place ? YELLOW : WHITE, f->kind == GAME_PRACTICE ? "Best lap" : nth[i]);
+		if (f->kind == GAME_KILLER)
+			snprintf(t, sizeof t, "%ld lives", (long)r->time[i]);
+		else
+			game_time(t, r->time[i]);
+		put(px, 24, y, i == r->place ? YELLOW : WHITE,
+		    f->kind == GAME_KILLER ? (i == r->place ? "Winner" : "") : f->kind == GAME_PRACTICE ? "Best lap" : nth[i]);
 		put(px, 72, y, i == r->place ? YELLOW : WHITE, r->name[i]);
 		put(px, 224, y, i == r->place ? YELLOW : WHITE, t);
 	}
@@ -270,7 +288,7 @@ static void results(uint8_t *px, const struct front *f)
 		centre(px, y + 12, GREEN, f->d.track == 1 ? "League Advance" : "Track Advance");
 }
 
-void front_draw(const struct front *f, uint8_t *px, const char *const bound[CONTROLS])
+void front_draw(const struct front *f, uint8_t *px, const char *const bound[BINDINGS])
 {
 	static const char *const gear_name[] = { "2nd gear", "3rd gear", "4th gear", "5th gear" };
 	const struct driver *d;
@@ -285,13 +303,17 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[CONT
 	switch (f->screen) {
 	case MAIN:
 		status(px, d);
-		for (i = 0; i < rows(MAIN); i++)
+		for (i = 0; i < rows(f, MAIN); i++)
 			row(px, f, i, 80 + i * 14, main_row[i]);
 		break;
 	case PRACTICE:
 		status(px, d);
-		for (i = 0; i < rows(PRACTICE); i++)
-			row(px, f, i, 80 + i * 14, practice_row[i]);
+		for (i = 0; i < rows(f, PRACTICE); i++)
+			row(px, f, i, 80 + i * 14, f->two ? two_row[i] : practice_row[i]);
+		if (f->two) {
+			snprintf(line, sizeof line, "%2ld", (long)f->lives);
+			put(px, 232, 80 + 4 * 14, GREEN, line);
+		}
 		break;
 	case RESULTS:
 		results(px, f);
@@ -327,11 +349,12 @@ void front_draw(const struct front *f, uint8_t *px, const char *const bound[CONT
 		centre(px, 220, GREY, "Left and right change speed");
 		break;
 	case KEYS:
-		for (i = 0, y = 40; i < CONTROLS; i++, y += 14) {
-			row(px, f, i, y, front_control[i]);
-			put(px, 176, y, f->bind == i ? YELLOW : GREEN, f->bind == i ? "Press a key" : bound[i]);
+		for (i = 0, y = 32; i < BINDINGS; i++, y += 14) {
+			snprintf(line, sizeof line, "P%d %s", i / CONTROLS + 1, front_control[i % CONTROLS]);
+			row(px, f, i, y, line);
+			put(px, 152, y, f->bind == i ? YELLOW : GREEN, f->bind == i ? "Press a key" : bound[i]);
 		}
-		row(px, f, CONTROLS, y, "Back");
+		row(px, f, BINDINGS, y, "Back");
 		break;
 	case NAME:
 		centre(px, 80, WHITE, "Enter your name");

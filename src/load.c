@@ -116,7 +116,7 @@ int load_race(const char *dir, int series, int league, int track)
 	if (load_file(dir, file, 0x5444C) != 0)
 		return -1;
 	snprintf(file, sizeof file, "Tracks-S%d/Rec%d%d", series, league, track);
-	if (load_file(dir, file, 0x75CCC) != 0)
+	if (league != 9 && load_file(dir, file, 0x75CCC) != 0)	/* Killer's have none */
 		return -1;
 
 	/* FNi: the track's settings from its trailer */

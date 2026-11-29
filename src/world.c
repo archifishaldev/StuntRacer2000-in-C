@@ -567,6 +567,10 @@ static struct hit handler(uint32_t addr, int32_t x, int32_t y, uint32_t model)
 		return h_box(x, y, addr - 0x10, -13);
 	case 0x2B09C:
 		return h_box(x, y, addr - 0x10, -51);
+	case 0x2B404:		/* Killer's boxes */
+		return h_box(x, y, addr - 0x10, -11);
+	case 0x2B458:
+		return h_box(x, y, addr - 0x10, -12);
 	case 0x29AB8:		/* entry is the literal &23CA0 (a harmless ANDEQ) */
 	case 0x2A1B8:
 		return h_box(x, y, addr - 0xC, -13);

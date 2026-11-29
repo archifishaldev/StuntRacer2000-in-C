@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-enum { GAME_PRACTICE, GAME_QUALIFY, GAME_RACE };	/* [&6FC8C] */
+enum { GAME_PRACTICE, GAME_QUALIFY, GAME_RACE, GAME_KILLER = 7 };	/* [&6FC8C] */
 
 /* A driver, with the a%(player, n) index of each field. */
 struct driver {
@@ -67,6 +67,15 @@ int game_setup(const struct driver *d, int kind, int league, int track, int othe
  * (FNM, PROCQa, PROCS, PROCSa, FNs and PROCGa) and fill in r.
  */
 void game_finish(struct driver *d, int kind, int league, int track, struct result *r);
+
+/* A two-player session in split screen after load_race: a practice with d1
+ * in slot 4 (top) and d2 in slot 5 (bottom), or Killer (PROCEa, league 9)
+ * in slots 0 and 1 with `lives` each. game_finish2 lists their best laps,
+ * or for Killer the lives left, the winner the one with more.
+ */
+void game_setup2(const struct driver *d1, const struct driver *d2, int kind, int league, int track,
+		 int others, int32_t lives);
+void game_finish2(const struct driver *d1, const struct driver *d2, struct result *r);
 
 /* The garage (PROCwa): item 0 grip, 1 engine, 2 nitro, 3 turbo, 4 scanner,
  * 5 Masonic help (one grid place up), 6 sabotage. dir 1 buys, -1 sells

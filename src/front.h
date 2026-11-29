@@ -13,8 +13,10 @@
 
 enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_DELETE };
 
-/* The redefinable controls: their car control bits and names. */
-enum { CONTROLS = 6 };
+/* The redefinable controls: their car control bits and names. Each player
+ * has a set: binding b is player b / CONTROLS's control b % CONTROLS.
+ */
+enum { CONTROLS = 6, BINDINGS = 2 * CONTROLS };
 extern const int32_t front_bit[CONTROLS];
 extern const char *const front_control[CONTROLS];
 
@@ -27,7 +29,10 @@ struct front {
 	int row;
 	int kind;		/* the session to run: GAME_PRACTICE... */
 	int others;		/* practice with the computer cars */
-	int bind;		/* the control being redefined, or -1 */
+	int two;		/* a two-player session */
+	int killer;		/* Killer's track, 1 or 2 (0: off) */
+	int32_t lives;		/* Killer's lives, 1-99 */
+	int bind;		/* the binding being redefined, or -1 */
 	struct result r;
 	const char *note;	/* a message under the menu */
 	char name[16];		/* the name being entered */
@@ -48,7 +53,7 @@ void front_results(struct front *f);
 /* Copy the font from memory loaded by load_race before front_draw. */
 void front_font(void);
 
-/* Draw the current screen. `bound` names each control's key. */
-void front_draw(const struct front *f, uint8_t *px, const char *const bound[CONTROLS]);
+/* Draw the current screen. `bound` names each binding's key. */
+void front_draw(const struct front *f, uint8_t *px, const char *const bound[BINDINGS]);
 
 #endif

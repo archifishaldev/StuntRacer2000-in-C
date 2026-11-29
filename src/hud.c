@@ -1,4 +1,4 @@
-/* Race overlay text (Control &70204-&70618, one-player race). */
+/* Race overlay text (Control &70204-&70850). */
 #include "hud.h"
 #include "car.h"
 #include "mem.h"
@@ -88,6 +88,93 @@ static void flash(uint32_t t, uint32_t at, uint32_t s, int n)
 	wr32(t, rd32(t) - 1);
 }
 
+/* &70470/&70484: player p's [&708E0 + 4p] digit after the lives drawn last. */
+static void tail(int p)
+{
+	text((uint32_t)rd32(0x70458) + 0x10, 0x708E0u + (uint32_t)p * 4, 1);
+}
+
+/* &70428/&708F4: Killer, player p's lives (the big font's glyph n is the
+ * digit n), on the screen's top bank while the car's countdown runs, then
+ * the digit from tail.
+ */
+static void lives(int p, uint32_t at)
+{
+	uint32_t n_at;
+	uint32_t s;
+	int32_t n;
+
+	n_at = 0x701B0u + (uint32_t)p * 4;
+	s = n_at;
+	n = rd32(n_at);
+	if (n >= 10) {		/* &70498 */
+		wr32(0x7045C, (int32_t)at);
+		wr32(0x70460, n / 10);
+		wr32(0x70464, n % 10);
+		text(at, 0x70460, 1);
+		at += 8;
+		s = 0x70464;
+	}
+	wr32(0x70458, (int32_t)at);
+	text(at, s, 1);
+	tail(p);
+}
+
+/* &70630: the second player's half, 0x5000 bytes (128 rows) lower. */
+static void second(uint32_t base)
+{
+	uint32_t scr;
+	uint32_t car;
+	uint32_t l;
+	uint32_t r;
+
+	scr = (uint32_t)rd32(H_SCREEN);
+	if (rd32(0x7046C) == 1 || rd32(0x6FC8C) == 7) {
+		if (rd32(0x6FC8C) != 7)
+			return;
+		if (rd32(0x701BC) != 0xFF)	/* &708F4 */
+			scr = base;
+		lives(1, scr + (rd32(0x7046C) != 0 ? 0x80u : (uint32_t)rd32(0x70C1C)));
+		return;
+	}
+	if (rd32(0x7046C) != 0)
+		return;
+	scr += (uint32_t)rd32(0x70C1C);
+	wr32(H_SCREEN, (int32_t)scr);
+	wr32(0x70458, (int32_t)(scr + 0x80));
+	text(scr, (uint32_t)rd32(0x6FC24), 7);
+	if (rd32(0x6FC8C) == 6) {
+		tail(1);
+		return;
+	}
+	car = (uint32_t)rd32(CARS + (uint32_t)rd32(0x6FB10) * 4);
+	if (rd32(0x70BE8) != 0) {
+		/* P1's countdown already ran this frame: P2 looks at 0. */
+		if (rd32(0x70B70) == 0) {
+			car_nearest(car, &l, &r);
+			wr32(0x70B7C, (int32_t)l);
+			wr32(0x70B80, (int32_t)r);
+		}
+		if (rd32(0x70B7C) != 0)
+			arrow((uint32_t)rd32(0x70B7C), scr + 0x10E0, 1);
+		if (rd32(0x70B80) != 0)
+			arrow((uint32_t)rd32(0x70B80), scr + 0x1140 - 4, 0);	/* &7071C: 15 - n */
+	}
+	flash(0x703F8, scr + 0x66, (uint32_t)rd32(0x6FC1C), 8);
+	flash(0x70400, scr + 0x50, 0x70B4C, 2);
+	if (rd32(0x708DC) != 0 && rd32(car + 0x18) == 0) {
+		wr32(NUMBER, rd32(0x70260) - rd32(0x6FC34) + 0x10);
+		small(scr + 0x4AD8, NUMBER, 0, 0);
+		if (rd32(0x70BE8) != 0) {
+			wr32(NUMBER, rd32(car + 0x118) + 0x10);
+			small(scr + 0x4AE0, NUMBER, 0, 0);
+		}
+	}
+	flash(0x70408, base + 0x5050, 0x70B6C, 2);
+}
+
+static void first(uint32_t scr, uint32_t car, uint32_t base);
+
 void hud_draw(void)
 {
 	uint32_t base;
@@ -117,15 +204,22 @@ void hud_draw(void)
 		if (rd32(0x70B78) != 0)
 			arrow((uint32_t)rd32(0x70B78), scr + 0x1140, 0);
 	}
-	/* ponytail: states 6 and 7 of [&6FC8C] (&70428-&70494, the timed mode
-	 * countdowns) and the second player's half (&70624-&70820) are not
-	 * translated yet.
-	 */
-	if (rd32(0x6FC8C) == 7)
-		return;
-	text(scr, (uint32_t)rd32(0x6FC20), 7);
-	if (rd32(0x6FC8C) == 6)
-		return;
+	if (rd32(0x6FC8C) == 7) {
+		lives(0, rd32(0x701B8) != 0xFF ? base : scr);
+	} else {
+		text(scr, (uint32_t)rd32(0x6FC20), 7);
+		if (rd32(0x6FC8C) == 6)
+			tail(0);
+		else
+			first(scr, car, base);
+	}
+	if (rd32(0x6FB18) != 1 && rd32(0x701A4) == 2)
+		second(base);
+}
+
+/* &703AC-&70614: the rest of player 1's text. */
+static void first(uint32_t scr, uint32_t car, uint32_t base)
+{
 	flash(0x703F4, scr + 0x66, (uint32_t)rd32(0x6FC18), 8);
 	flash(0x703FC, scr + 0x50, 0x70B48, 2);
 	if (rd32(0x708DC) != 0 && rd32(car + 0x18) == 0) {

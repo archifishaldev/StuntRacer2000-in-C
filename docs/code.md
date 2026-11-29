@@ -71,7 +71,13 @@ The EventV handler (`&6E8B8`) acts only on event 4 (vsync). It swaps the display
 4. Checks for a finished car, the reset tiles (types −&12…−&1C, from the table at `[&6FC6C]`) and, while `[&6FC8C]` < 3, the checkpoints and the line (`&70C60`). The five checkpoints are fine grid cells at `&5A88C`. A lap counts when all five are passed (`&71084`, a byte each). `&70FA4` then sets the race position at car `+&118`.
 5. Call the frame loop `&6F758`.
 
-The timed mode (`[&6FCA4]` ≠ 0, `&6F1C4`–`&6F30C`) is not translated yet.
+The timed mode (`[&6FCA4]` ≠ 0, set by `race_start` when `[&6FC8C]` = 7) is Killer. A crashed player's car (`+&FC` set) starts a countdown of `&32` frames in `[&701B8]` or `[&701BC]` (`&6F5A8`; `&FF` is off). When it runs out (`&6F1C4`–`&6F30C`) the car loses a life (`[&701B0]`, `[&701B4]`) and, with lives left, goes back to its start (`&6EA40`). A player with no lives left ends the game (`[&7504C]` = 0), and the other player loses a life too if its countdown was running.
+
+## Two players
+
+PROCq with `_%` = 2 sets the split screen: P2's slot in `[&6FB10]` (`!nd%`) and `[&7BDE4]`, the view `[&6FC14]` = 6, `[&6FB50]` (`!Fk%`) = 1 for the half-height dashboard and lap counter, two players in `[&701A4]` and two input players in `[&7503C]`. P2's scanner flag is `sk%!4` (`[&6F738]`). The frame loop (`&6F9E8`) then updates both cars (P2 first when `[&7BDD8]` = 1), runs the collisions and draws P1's view in the top half and P2's in the bottom, resetting the model sort between them. The HUD draws P2's half at `&70618`, `[&70C1C]` (`&5000`) bytes lower.
+
+Killer (PROCEa) is two players on Track97 or Track98 (league 9, tracks 7 and 8; no recording) in slots 0 and 1, with state `[&6FC8C]` = 7 and 1 to 99 lives each (3 by default). The HUD shows each player's lives and the last reset tile `[&708E0 + 4p]` instead of the times (`&70428`, `&708F4`). The winner is the player with more lives left. The tag game (`[&7046C]`) needs the serial link and is not ported.
 
 ## Race loop (`&6FFC0`–`&709C0`)
 
@@ -320,7 +326,8 @@ VIDC copy at `&1388` in the race dump: `&008 &00A &00F &050 &0A0 &0F0 &500 &A00
 The player's control bits are in car `+&54`: 1 and 2 steer, 4 accelerates,
 8 brakes, `&10` burns nitro (with 4 or 8) and `&20` fires the turbo boost.
 The port's keys and game controller buttons for them are redefinable and
-kept in `keys.txt` in the SDL preference directory, beside `driver.txt`. They come from the input
+kept in `keys.txt` in the SDL preference directory, beside `driver.txt`; each player has
+six bindings (P2 defaults: N, M, A, Q, Tab and left Shift). They come from the input
 driver at `&7555C`, which reads the keyboard (redefinable tables), joystick or
 mouse and also records the bits for replays.
 

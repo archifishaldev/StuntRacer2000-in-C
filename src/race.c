@@ -27,6 +27,8 @@
 #define R_DASH 0x6FC44u
 #define C_COLLIDED 0x5ACACu
 
+static void car_reset(int32_t full, int32_t which);
+
 static uint32_t car_at(int32_t slot)
 {
 	return (uint32_t)rd32(R_CARS + 4 * (uint32_t)slot);
@@ -75,12 +77,34 @@ void race_frame(void)
 			continue;
 		car_update(car_at(slot), slot == rd32(R_VIEW) ? 0 : 1, 0);
 	}
-	/* ponytail: replay (view 6, &6F9E8) and split screen ([&7BDD8] = 1,
-	 * &6F964) paths come with M6.
-	 */
 	view = rd32(R_VIEW);
-	human(rd32(R_P1), view);
-	human(rd32(R_P2), view);
+	if (view == 6) {
+		/* &6F9E8: split screen, each player's keys move its own camera.
+		 * [&7BDD8] = 1 (the second player leads) updates player 2 first.
+		 */
+		if (rd32(0x7BDD8) == 1) {
+			car_update(car_at(rd32(R_P2)), 0, 2);
+			car_update(car_at(rd32(R_P1)), 0, 1);
+		} else {
+			car_update(car_at(rd32(R_P1)), 0, 1);
+			car_update(car_at(rd32(R_P2)), 0, 2);
+		}
+		car_collide();
+		/* &6FA74: the top half for player 1 and the bottom for player 2,
+		 * with the small dashboard. The flip waits are the platform's.
+		 */
+		view_draw(car_at(rd32(R_P1)), 1, (uint32_t)rd32(0x6FC48), rd32(R_RADAR), rd32(R_R4), rd32(R_R5));
+		model_sort_reset();
+		view_draw(car_at(rd32(R_P2)), 2, (uint32_t)rd32(0x6FC48), rd32(R_RADAR + 4), rd32(R_R4), rd32(R_R5));
+		return;
+	}
+	if (rd32(0x7BDD8) == 1) {	/* &6F964 */
+		human(rd32(R_P2), view);
+		human(rd32(R_P1), view);
+	} else {
+		human(rd32(R_P1), view);
+		human(rd32(R_P2), view);
+	}
 	car_collide();
 	/* The 10 Hz limiter and the wait for the flip (&6F870-&6F8A8) are the
 	 * platform's job.
@@ -476,6 +500,60 @@ static void race_step(int32_t r0, int32_t r1)
 		wr32(0x6ED10, 0xFF);
 }
 
+/* A player's car is out (&6F1E0): it loses a life ([&701B0 + 4p], kept
+ * at 0) and, with lives left, goes back on the grid. Returns the lives that
+ * decide whether the game goes on: the count after the store.
+ */
+static int32_t out(int32_t p, int clear)
+{
+	uint32_t lives;
+	int32_t slot;
+	int32_t n;
+
+	lives = 0x701B0u + (uint32_t)p * 4;
+	slot = rd32(p == 0 ? R_P1 : R_P2);
+	if (clear)
+		wr32(car_at(slot) + 0xFC, 0);
+	n = rd32(lives) - 1;
+	if (n >= 0)
+		wr32(lives, n);
+	if (n > 0 || rd32(0x6FB18) > 0)
+		car_reset(1, slot);
+	return rd32(lives);
+}
+
+/* &6F1B8: Killer, the timed mode. When a crashed car's countdown
+ * ([&701B8 + 4p], started at &6F5A8) runs out it is out; a player with no
+ * lives left ends the game, and a player out at the same moment loses a
+ * life too.
+ */
+static void killer(void)
+{
+	int32_t t;
+	int p;
+	uint32_t timer;
+
+	for (p = 0; p < 2; p++) {
+		timer = 0x701B8u + (uint32_t)p * 4;
+		t = rd32(timer);
+		if (t == 0xFF)
+			continue;
+		t--;
+		wr32(timer, t < 0 ? 0xFF : t);
+		if (t >= 0)
+			continue;
+		if (out(p, 1) > 0 || rd32(0x6FB18) > 0) {
+			if (p == 0)
+				continue;
+			return;
+		}
+		if (rd32(0x701B8u + (uint32_t)(1 - p) * 4) != 0xFF)
+			out(1 - p, 0);
+		wr32(0x7504C, 0);
+		return;
+	}
+}
+
 void race_run(int32_t frames, int32_t r1, int32_t play)
 {
 	int32_t a;
@@ -502,9 +580,8 @@ void race_run(int32_t frames, int32_t r1, int32_t play)
 				if (rd32(R_PLAYERS) == 2 && rd32(0x7046C) == 0)
 					time_tick((uint32_t)rd32(0x6FC24));
 			}
-			/* ponytail: the timed mode ([&6FCA4] != 0, &6F1C4-&6F30C) with its
-			 * car restarts (&6EA40) is not translated yet.
-			 */
+			if (rd32(0x6FCA4) != 0)
+				killer();
 			a = rd32(car_at(rd32(R_P1)) + 0xFC);
 			b = rd32(R_PLAYERS) == 1 ? 0xFF : rd32(car_at(rd32(R_P2)) + 0xFC);
 			if (a != 0 && b != 0 && rd32(0x6FCA4) != 1 && rd32(0x6FB18) != 1 &&
