@@ -61,6 +61,7 @@ static uint32_t pitch_table[256];	/* module +&C94: 2^30 * 2^(i/256) */
 static int16_t mixed[BUFFER * 2];
 static int mixed_left;
 static int voices_on = CHANNELS;	/* VOICES: the channels VIDC shares its output between */
+static int32_t master = 4096;	/* *VOLUME as a gain in 1/4096 */
 static int16_t vidc_lin[256];	/* a VIDC log byte to linear, +-4080 */
 static int32_t tick_us;
 
@@ -226,6 +227,12 @@ void snd_voices(int n)
 		voices_on = n;
 }
 
+void snd_volume(int v)
+{
+	if (v >= 1 && v <= 127)
+		master = (int32_t)lround(4096.0 * pow(2.0, -(127 - v) / 8.0));
+}
+
 void snd_stereo(int32_t ch, int32_t pos)
 {
 	log_call(0x40142, ch, pos, 0, 0, NULL);
@@ -379,10 +386,11 @@ void snd_mix(int16_t *out, int frames)
 			memset(acc, 0, sizeof acc);
 			for (tick_us += BUFFER * 48; tick_us >= TICK; tick_us -= TICK)
 				music_tick();
-			for (i = 0; i < CHANNELS; i++)
+			for (i = 0; i < voices_on; i++)	/* channels above VOICES are not played */
 				fill(&chan[i], acc);
 			for (i = 0; i < BUFFER * 2; i++) {
 				s = acc[i] / voices_on;	/* each channel +-128 * 256, a share of VIDC's time */
+				s = (int32_t)((int64_t)s * master >> 12);
 				mixed[i] = (int16_t)(s > 32767 ? 32767 : s < -32768 ? -32768 : s);
 			}
 			mixed_left = BUFFER;

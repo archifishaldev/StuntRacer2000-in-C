@@ -56,6 +56,8 @@ struct front {
 	int32_t series;		/* d%: the track series, 1 or 2 (Tracks-S1, Tracks-S2) */
 	int detail;		/* na%: graphics detail, 0 V.High to 3 Low */
 	int car_detail;		/* oa%: the cars' models, 1 High or 0 Amiga */
+	int volume;		/* cb%: 0 Sound Off, 1-3, 4 Full */
+	int sound_fx;		/* la%: the car sounds with driving music, and any sound without */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */

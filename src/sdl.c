@@ -155,15 +155,15 @@ static void save_options(const char *path, const struct front *f)
 	o = fopen(path, "w");
 	if (o == NULL)
 		return;
-	fprintf(o, "%d %d %d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series, f->detail,
-		f->car_detail);
+	fprintf(o, "%d %d %d %d %d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series,
+		f->detail, f->car_detail, f->volume, f->sound_fx);
 	fclose(o);
 }
 
 static void load_options(const char *path, struct front *f)
 {
 	FILE *o;
-	int v[7];
+	int v[9];
 
 	o = fopen(path, "r");
 	if (o == NULL)
@@ -178,6 +178,10 @@ static void load_options(const char *path, struct front *f)
 		if (fscanf(o, "%d %d", &v[5], &v[6]) == 2 && v[5] >= 0 && v[5] <= 3) {
 			f->detail = v[5];
 			f->car_detail = v[6] != 0;
+		}
+		if (fscanf(o, "%d %d", &v[7], &v[8]) == 2 && v[7] >= 0 && v[7] <= 4) {
+			f->volume = v[7];
+			f->sound_fx = v[8] != 0;
 		}
 	}
 	fclose(o);
@@ -408,7 +412,7 @@ static int intro(SDL_Renderer *ren, SDL_Texture *tex, SDL_AudioDeviceID dev, con
 		SDL_DestroyTexture(wide);
 	SDL_LockAudioDevice(dev);
 	snd_control(1, 0, 0x100, 0);	/* the Fuzz off, if skipped */
-	snd_voices(8);	/* ponytail: the original goes on with VOICES 4 for the music; the port mixes 8 */
+	snd_voices(4);	/* PROCp: VOICES 4 for the menus */
 	SDL_UnlockAudioDevice(dev);
 	if (quit)
 		return 1;
@@ -576,6 +580,13 @@ static int start(SDL_AudioDeviceID dev, const struct front *f)
 	snd_attach(base + 4, "Start");
 	snd_stereo(base + 3, 90);
 	snd_stereo(base + 1, -90);
+	/* FNZ (line 10600): VOICES 4, so the car sounds on 5-8 go unheard
+	 * unless Sound FX gives VOICES 8; with neither music nor Sound FX,
+	 * *VOLUME 1
+	 */
+	snd_voices(f->drive_music && f->sound_fx ? 8 : 4);
+	if (!f->drive_music && !f->sound_fx)
+		snd_volume(1);
 	/* 2: a loaded video (state 4), its panel to show before race_resume (ud%) */
 	detail(f->detail, f->car_detail);
 	ok = race_start() ? 1 : rd32(0x6FC8C) == 4 ? 2 : 0;
@@ -700,6 +711,17 @@ static void browse_frame(void)
 		browse.step = -1;
 		browse.slot = browse.to;
 	}
+}
+
+/* PROCp (line 15260): VOICES 4 and PROCB(0)'s *VOLUME, 1 for Sound Off or
+ * 95 + cb% * 8.
+ */
+static void menu_sound(SDL_AudioDeviceID dev, const struct front *f)
+{
+	SDL_LockAudioDevice(dev);
+	snd_voices(4);
+	snd_volume(f->volume == 0 ? 1 : 95 + (f->volume << 3));
+	SDL_UnlockAudioDevice(dev);
 }
 
 /* Load the track and the session's settings, then start it. A race goes
@@ -980,6 +1002,8 @@ int main(int argc, char **argv)
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 			}
 		}
+		if (!racing)
+			menu_sound(dev, &f);
 		if (browse.on) {
 			if (browse.step >= 0) {
 				SDL_LockAudioDevice(dev);

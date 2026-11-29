@@ -41,6 +41,12 @@ void snd_stereo(int32_t ch, int32_t pos);
  */
 void snd_voices(int n);
 
+/* *VOLUME v (1-127): SoundChannels' scale takes 2 * (127 - v) log steps
+ * off every channel, so the output halves each 8 below 127. The default
+ * is 127.
+ */
+void snd_volume(int v);
+
 /* Mix `frames` stereo frames (left, right) at SND_RATE into out. */
 void snd_mix(int16_t *out, int frames);
 
