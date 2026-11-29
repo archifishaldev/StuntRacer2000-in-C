@@ -726,6 +726,19 @@ static void menu_sound(SDL_AudioDeviceID dev, const struct front *f)
 	SDL_UnlockAudioDevice(dev);
 }
 
+/* PROCx (line 15120): a menu sound on channel 1, only with no menu music
+ * (M% = 0) and Sound FX on (la% = 1).
+ */
+static void click(SDL_AudioDeviceID dev, const struct front *f, const char *name, int32_t amp, int32_t pitch)
+{
+	if (f->menu_music || !f->sound_fx)
+		return;
+	SDL_LockAudioDevice(dev);
+	snd_attach(1, name);	/* CHANNELVOICE 1 */
+	snd_control(1, amp, pitch, -1);
+	SDL_UnlockAudioDevice(dev);
+}
+
 /* Load the track and the session's settings, then start it. A race goes
  * to the entrant browser first (3).
  */
@@ -783,6 +796,7 @@ int main(int argc, char **argv)
 	Uint32 scroll_at;	/* PROCnb's scroll started, or 0 */
 	uint32_t idle;
 	struct front quiet;
+	int was_main;		/* the main menu showed before the key */
 	int quit;
 	uint32_t next;
 	SDL_Event ev;
@@ -936,7 +950,12 @@ int main(int argc, char **argv)
 				continue;
 			}
 			k = menu_key(&ev);
+			was_main = front_main(&f);
 			act = k != 0 ? front_key(&f, k) : FRONT_MENU;
+			if (k == KEY_OK)	/* FNm's choice (line 1120) */
+				click(dev, &f, "Start", -13, 16640);
+			if (!was_main && front_main(&f))	/* PROCha's first drawing, tb% (line 820) */
+				click(dev, &f, "Finished", -15, 5376);
 			if (act == FRONT_QUIT)
 				quit = 1;
 			else if (act == FRONT_SAVE)
