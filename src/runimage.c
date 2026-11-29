@@ -98,6 +98,7 @@ struct runimage
   uint32_t              px[W * H];  /* the screen last shown */
   uint32_t              was[W * H]; /* the screen before a reveal */
   uint32_t              reveal_at;  /* when the reveal started, or 0 */
+  int                   typing;     /* the next screen shown has PROCa's typed titles */
   int                   playing;    /* the tune playing */
   struct intro          intro;
   uint8_t               intro_px[INTRO_W * INTRO_H];
@@ -772,6 +773,7 @@ static void browse_begin(struct runimage *p, int league, int track)
   b->step = -1;
   b->on = 1;
   b->info = 0;
+  p->typing = 1;  /* line 13380 */
   race_view(g, cam);
 }
 
@@ -909,6 +911,7 @@ static void browse_frame(struct runimage *p)
   {
     b->step = -1;
     b->slot = b->to;
+    p->typing = 1;  /* line 13380 */
   }
 }
 
@@ -951,6 +954,7 @@ static void browse_info(struct runimage *p, int open)
   paint(p, NULL, NULL);
   wipe_run(p, 1);
   b->info = open;
+  p->typing = 1;  /* lines 13910-13990, or 13380 */
 }
 
 /* PROCp (line 15260): VOICES 4 and PROCB(0)'s *VOLUME, 1 for Sound Off or
@@ -978,6 +982,26 @@ static void click(struct runimage *p,
   snd_attach(p->g, 1, name);  /* CHANNELVOICE 1 */
   snd_control(p->g, 1, amp, pitch, -1);
   unlock(p);
+}
+
+/* PROCa (line 14130) types a title letter by letter: after each letter a
+ * "Start" click one time in 2 and a vsync's wait one time in 8. Not with
+ * Fast Menu (go% = FALSE).
+ * ponytail: the text shows whole and then the clicks rattle, 5 ms a letter;
+ * a letter at a time needs front_draw to stop part way.
+ */
+static void chatter(struct runimage *p, int letters)
+{
+  int i;
+
+  if (p->f.fast)
+    return;
+  for (i = 0; i < letters; i++)
+  {
+    if (rand() % 2 == 0)
+      click(p, "Start", -10, 16640);
+    delay(p, rand() % 8 == 0 ? 20 : 5);
+  }
 }
 
 /* Load the track and the session's settings: 4 when the session is ready
@@ -1179,6 +1203,7 @@ static int run(struct runimage *p)
         {
           p->browse.info = 3;
           reveal(p);  /* line 14060 */
+          p->typing = 1;
         }
         else if (k == KEY_LEFT && p->browse.slot > 0)
         {
@@ -1377,6 +1402,7 @@ static int run(struct runimage *p)
     }
     if (!racing)
       menu_sound(p);
+    g->letters = 0;
     if (p->browse.on)
     {
       if (p->browse.step >= 0)
@@ -1521,6 +1547,7 @@ static int run(struct runimage *p)
           reveal(p);
           p->backdrop.step = -2;
           story_at = (ticks(p) + (story == 5 ? 0 : 3000)) | 1; /* PROCg(3), line 12570 */
+          p->typing = front_typed(f);
         }
         if (p->backdrop.step >= 0)
         {
@@ -1549,6 +1576,9 @@ static int run(struct runimage *p)
         front_scroll(g, menu, 0, (int32_t)((ticks(p) - scroll_at) / 20));
       present(p, frame == shot_at, menu, picture(p, front_picture(f)));
     }
+    if (p->typing && !racing)
+      chatter(p, g->letters);
+    p->typing = 0;
     if (frame++ == shot_at)
       quit = 1;
     next += FRAME_MS;

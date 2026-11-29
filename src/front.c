@@ -514,6 +514,11 @@ int front_story(const struct front *f)
   return f->r.place == 0 ? 7 : 6;
 }
 
+int front_typed(const struct front *f)
+{
+  return f->screen == RESULTS;
+}
+
 void front_tell(struct front *f)
 {
   go(f, STORY);
@@ -587,6 +592,7 @@ static void put(struct sr  *g,
     ch = (unsigned char)*s - 32;
     if (ch < 0 || ch >= GLYPHS)
       continue;
+    g->letters++;
     for (r = 0; r < 8; r++)
     {
       w = g->font[ch][r];

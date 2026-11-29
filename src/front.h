@@ -120,6 +120,11 @@ int front_won(const struct front *f);
  */
 int front_story(const struct front *f);
 
+/* The screen's titles are typed (PROCa): the results over the view (PROCXa,
+ * lines 6320-6590).
+ */
+int front_typed(const struct front *f);
+
 /* The driver's name for PROCgb's scroll; a key then shows the results. */
 void front_tell(struct front *f);
 

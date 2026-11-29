@@ -29,6 +29,7 @@ struct sr
   uint8_t      names[17 * 6 * 16];     /* the computer drivers' names */
   char         name[16];               /* game_ai_name's and name_at's result */
   uint32_t     font[SR_GLYPHS][8];     /* the front end's font, from the memory image */
+  int          letters;                /* glyphs the front end has drawn, for PROCa's typing */
   struct snd   snd;
   struct music music;
 };
