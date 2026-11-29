@@ -498,8 +498,10 @@ static int session(SDL_AudioDeviceID dev, const char *dir, struct front *f)
 
 	league = f->killer ? 9 : f->d.league;
 	track = f->killer ? 6 + f->killer : f->d.track;
-	if (load_race(dir, f->d.series, league, track) != 0)
+	if (load_race(dir, f->d.series, league, track) != 0) {
+		f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";	/* FNl, line 12410 */
 		return 0;
+	}
 	if (f->two)
 		game_setup2(&f->d, &f->other, f->kind, league, track, f->others, f->lives);
 	else
@@ -665,8 +667,10 @@ int main(int argc, char **argv)
 				}
 				else if (act == FRONT_DEMO && load_race(argv[1], f.d.series, f.d.league, f.d.track) == 0)
 					game_demo();
-				else if (act == FRONT_DEMO)
+				else if (act == FRONT_DEMO) {
+					f.note = f.d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
 					act = FRONT_MENU;
+				}
 				if (act != FRONT_MENU && start(dev, &f)) {
 					racing = 1;
 					replaying = 1;
@@ -680,6 +684,7 @@ int main(int argc, char **argv)
 					racing = 1;
 					break;
 				}
+				recorded = 0;	/* load_race cleared memory, the recording with it */
 				play(dev, argv[1], f.menu_music ? f.tune : NO_TUNE);
 			}
 		}
