@@ -11,6 +11,9 @@ import ctypes
 import random
 import sys
 
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_R10
+
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from armcall import Machine  # noqa: E402
 
@@ -18,7 +21,8 @@ SIZE = 0x80000
 SCREEN, SCREEN_SIZE = 0x1FEC000, 0x14000
 SP_SAVES = (0xC4C0, 0xCF24,    # Poly_Code saves SP in its literal pool
             0x255E8, 0x255FC, 0x2604C,  # and the model code saves LR
-            0x249A0, 0x249BC, 0x25E2C)  # and the scene loop LR and SP
+            0x249A0, 0x249BC, 0x25E2C,  # and the scene loop LR and SP
+            0x61090, 0x61094, 0x68C7C, 0x68C80)  # and the dashboard sprites SP and LR
 
 
 class C:
@@ -271,6 +275,13 @@ def test_scene(dump):
     reset = c.fn("model_sort_reset", 0)
     rnd = random.Random(11)
     n = arm.word(0x249AC) + 1
+    # The C keeps R10 across a directly drawn model (see model_scene); make
+    # the ARM do the same so the known divergence does not hide others.
+    saved = []
+    arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: saved.append(uc.reg_read(UC_ARM_REG_R10)),
+                    begin=0x24D10, end=0x24D10)
+    arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: saved and uc.reg_write(UC_ARM_REG_R10, saved.pop()),
+                    begin=0x24D14, end=0x24D14)
     for i in range(300):
         e = 0x5444C + 0x14 * rnd.randrange(n)
         pos = [s32(arm.word(e + 4 * k)) + rnd.randint(-0x2000, 0x2000) for k in range(2)]
@@ -289,7 +300,23 @@ def test_scene(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene}
+def test_dash(dump):
+    """The compiled dashboard sprites, run by the C ARM interpreter."""
+    arm, c = Machine(dump), C(dump)
+    run = c.fn("armlet_call", 4)
+    for base in (0x61058, 0x68C44):
+        for r1 in range(7):
+            for screen in (0x1FEC000, 0x1FF6000):
+                arm.call(base, screen, r1)
+                if run(base, screen, r1, 0) != 0:
+                    print("dash %X %d: unhandled instruction" % (base, r1))
+                    return False
+                if not diff_mem(arm, c, "dash %X %d %X" % (base, r1, screen)):
+                    return False
+    return True
+
+
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash}
 
 
 def main():

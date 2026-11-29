@@ -91,6 +91,9 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&25530` view matrix | `model_matrix` | `model` |
 | `&26054` ground quad | `model_horizon` | `model` |
 | `&24FD0` draw one model | `model_draw` | `model` |
+| `&24A18` sky and scene | `model_scene` | `scene` |
+| `&2313C` / `&23164` / `&25E3C` depth-sorted list | `model_sort_reset`, `sort_insert`, `sort_draw` | `scene` |
+| `&61058`, `&68C44` dashboard sprites | `armlet_call` (interpreted) | `dash` |
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.
@@ -138,6 +141,32 @@ table at `&4BB5C` and back-face culled by the sign of a cross product.
 
 Models with &46 or &1A faces and a type ≥ &118 get 79 extra vertices
 interpolated by `&258AC`.
+
+## Scene
+
+`&24A18` (R0 = screen, R1–R3 = view angles, R4–R6 = camera, R10 = sky
+pattern, R11/R12 = window width and height − 1) fills the window with a
+40-byte sky pattern (a level-view pattern at `&26008` when the pitch is near
+&1100), draws the ground quad and walks the display list (`[&249A8]`,
+`[&249AC]` + 1 entries of &14 bytes). An entry is skipped when it is outside
+the model radius, behind its far threshold (header `+&10`) or off the
+screen. Models with cull mode 0 or 2 are drawn at once. The others go into a
+list sorted by depth (`&23164`) and are drawn furthest first (`&25E3C`) after
+the walk.
+
+Entries of negative type keep their world position and compare their depth
+with whatever R10 holds: the far threshold of an earlier entry, a list offset
+from `&23164` or a value left by `&24FD0`. The C reproduces the first two but
+not the last; the `scene` difftest restores R10 across `&24FD0` in the ARM run
+to match.
+
+## Dashboard
+
+`DashBd1` (`&61058`) and `DashBd2` (`&68C44`) are compiled sprites: ARM code
+that copies runs of words from the data after it onto the screen, then masks
+the needle area and branches on R1 (1–5) to more code for each variant. They
+are game data, so the C runs them with a small interpreter (`src/armlet.c`)
+that handles only the instructions they use.
 
 ## OS calls used
 

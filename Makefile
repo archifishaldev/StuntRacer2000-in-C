@@ -13,7 +13,7 @@ clean:
 
 .PHONY: test clean
 
-LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c
+LIB_SRC = src/fixmath.c src/mem.c src/world.c src/car.c src/poly.c src/model.c src/armlet.c
 
 build/libsr.so: $(LIB_SRC) src/*.h
 	@mkdir -p build
