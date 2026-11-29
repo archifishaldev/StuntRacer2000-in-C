@@ -223,6 +223,25 @@ away before a session (`Vb%`, &7460C, line 3940), after a video's panel
 (line 2940) and before the attract mode's replay (line 14560) is in the
 port's `wipe_away`.
 
+`h%` (&749F8, `Control` vector) copies between the two screen banks; `A%`
+picks the routine from the table at &749CC and `B%` the direction (1: the
+bank at &1FF6000 onto the one at &1FEC000). The front end draws each panel
+into the hidden bank (`PROCc(2)`, OS_Byte 112) and shows it with
+`A%=1:B%=1:CALLh%`, 31 times in `!RunImage`: the notices (`PROCd`), Track
+information (`PROCMa(TRUE)`, lines 3120 and 3930), a video's panel (line
+2940), the entrant browser's pages (lines 14060 and 14070) and the menus'
+title (line 12510). `A%=1` is a reveal over 36 vsyncs (0.72 s) of the
+screen in 8 by 8 blocks, 40 by 32 (&74A44). Each vsync copies the even rows
+of the blocks on diagonals d and d + 36 (column + row), d from 35 down to 0
+(&74E30), and the odd rows of the blocks opposite them through the centre
+(&74E58). So the even rows sweep from the middle to the top left and from
+the bottom right to the middle, the odd rows the other way.
+With Fast Menu on, `!rp%` (&749C8, `b%(7)!472`) = `ma%` = 1 and every
+`A%` but 2, 7 and 10 becomes 3, a plain copy (&74B3C), so the panel shows
+at once. The port's `reveal` does it for a video's panel, Track
+information after the zoom (which shows the view alone) and the browser's
+Performance page, opened and closed; its other panels show at once.
+
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.
 The `tracks` test covers the surface handlers on all 17 series 1 tracks.

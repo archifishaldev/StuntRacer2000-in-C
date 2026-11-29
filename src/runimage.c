@@ -96,6 +96,8 @@ struct runimage
   int                   pic_state[9];  /* 0 not tried, 1 loaded, -1 failed */
   struct lb             lb;
   uint32_t              px[W * H];  /* the screen last shown */
+  uint32_t              was[W * H]; /* the screen before a reveal */
+  uint32_t              reveal_at;  /* when the reveal started, or 0 */
   int                   playing;    /* the tune playing */
   struct intro          intro;
   uint8_t               intro_px[INTRO_W * INTRO_H];
@@ -338,6 +340,44 @@ static void wipe_away(struct runimage *p)
   wipe_run(p, 0);
 }
 
+/* h% A%=1 B%=1 (&74A44): the next screens shown over the one last shown in
+ * 8 by 8 blocks, 36 vsyncs. Each vsync shows the even rows of the blocks on
+ * diagonals d and d + 36 (column + row), d from 35 down to 0, and the odd
+ * rows of the blocks opposite them through the centre. With Fast Menu on
+ * (!rp% = ma% = 1) it is a plain copy, shown at once.
+ */
+static void reveal(struct runimage *p)
+{
+  if (p->f.fast)
+    return;
+  memcpy(p->was, p->px, sizeof p->was);
+  p->reveal_at = ticks(p) | 1;
+}
+
+static void reveal_frame(struct runimage *p)
+{
+  int done;
+  int y;
+  int x;
+  int s;
+
+  done = (int)((ticks(p) - p->reveal_at) / 20) + 1;
+  if (done >= 36)
+  {
+    p->reveal_at = 0;
+    return;
+  }
+  for (y = 0; y < H; y++)
+    for (x = 0; x < W; x++)
+    {
+      s = x / 8 + y / 8;
+      if (y & 1)
+        s = 70 - s;
+      if (35 - s % 36 >= done)
+        p->px[y * W + x] = p->was[y * W + x];
+    }
+}
+
 /* The screen last shown in a border of colour red, 0 to 255. The port has
  * no border, so a frame round the screen stands for it.
  */
@@ -424,6 +464,8 @@ static void present(struct runimage *p,
   paint(p, menu, pic);
   if (p->lb.at && menu != NULL)
     lb_frame(p);
+  if (p->reveal_at)
+    reveal_frame(p);
   show(p, p->px, W, save);
 }
 
@@ -1001,6 +1043,7 @@ static int run(struct runimage *p)
   uint32_t              idle;
   struct front          quiet;
   int                   was_main;   /* the main menu showed before the key */
+  int                   zoom;       /* FNk's zoom, without the panel */
   int                   quit;
   uint32_t              next;
   struct sr_event       ev;
@@ -1099,6 +1142,8 @@ static int run(struct runimage *p)
         }
         if (p->browse.info)
         {
+          if (p->browse.info == 3 && (k == KEY_OK || k == KEY_BACK))
+            reveal(p);  /* line 14070 */
           p->browse.info = k != KEY_OK && k != KEY_BACK ? p->browse.info : 0;
           continue;
         }
@@ -1113,6 +1158,7 @@ static int run(struct runimage *p)
         else if (k == 'p' || k == 'P')  /* Performance: PROCjb */
         {
           p->browse.info = 3;
+          reveal(p);  /* line 14060 */
         }
         else if (k == KEY_LEFT && p->browse.slot > 0)
         {
@@ -1251,6 +1297,8 @@ static int run(struct runimage *p)
           replaying = 1;
           panel = k == 2;
           panel_at = ticks(p);
+          if (panel)
+            reveal(p);  /* line 2940 */
           video_date(date, sizeof date, path);
           break;
         }
@@ -1412,6 +1460,15 @@ static int run(struct runimage *p)
       p->backdrop.on = p->backdrop.on && front_backdrop(f);
       if (p->backdrop.on)
       {
+        /* FNk's zoom (line 13260) shows the view alone, PROCMa's panel
+         * comes after it (lines 3120 and 3930)
+         */
+        zoom = p->backdrop.step >= 0 && !f->fast;
+        if (p->backdrop.step == -1)
+        {
+          reveal(p);
+          p->backdrop.step = -2;
+        }
         if (p->backdrop.step >= 0)
         {
           lock(p);
@@ -1423,7 +1480,7 @@ static int run(struct runimage *p)
         for (i = 0; i < W * H; i++)
           text[i] = menu[i] != FRONT_CLEAR;
         for (i = 0; i < W * H; i++)
-          if (!text[i] && !near_text(text, i))
+          if (zoom || (!text[i] && !near_text(text, i)))
             menu[i] = i & 1 ? scr[i / 2] >> 4 : scr[i / 2] & 15;
       }
       if (scroll_at)
