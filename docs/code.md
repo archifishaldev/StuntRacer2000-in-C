@@ -131,6 +131,7 @@ under Unicorn and in C from the same dump and compare all of `&0`–`&80000`.
 | `&5D830` nearest car each side | `car_nearest` | `loop` |
 | `&6FCD0` race start, `&710F8` setup, `&6EA40` grid, `&750DC` streams | `race_start` | `start` |
 | front end file loads and race settings | `load_race` | `start` |
+| front end season rules (`PROCN`, `PROCq`, `PROC_a`, `PROC\`a`, `PROCA`, `FN\``, `PROCSa`, `PROCGa`, `PROCwa`) | `game_setup`, `game_finish`, `game_buy`, `game_gear` | `make test` |
 | SoundChannels SWIs (ROM) and the voice modules | `snd_attach`, `snd_control`, `snd_mix` | every test (SWI log), `make test` |
 
 ## Starting a race from the files
@@ -147,14 +148,48 @@ The settings `load_race` makes:
 - From the track's trailer at &5A84C (`FNi`): [&249B0] = trailer+0 (the
   objects before the cars'), [&710EC] = +8 (animation speed), [&6FCA0] = byte
   +12, [&70260] = byte +13, [&6FB34] = 5 words at +64.
-- From the recording (`PROCIa`): 8 tables of 6 lap times, &7BD14… to &6FB54….
+- From the recording (`PROCIa`): each car's parameters, 8 tables of 6
+  words copied from &7BD14… to &6FB54…: grip (&6FB54, 16384 = 100%), engine
+  (&6FB6C, 65536 = 100%), turbo (&6FB84, 64 = one boost), nitro used
+  (&6FB9C, 5120 = all) and the four gear change speeds (&6FBB4–&6FBFC, 628.7
+  a unit). They reach car `+&A4`, `+&A8`, `+&AC`, `+&8C` and `+&100`.
 - `PROCq` for one player in slot 4: players [&701A4] = 1, slots [&6FB0C] = 4
-  and [&6FB10] = &FF, view [&6FC14] = 4, live race [&75040] = 2, radar
-  [&70BE8] = 1, screen base [&7499C], Messages pointer [&6F068].
+  and [&6FB10] = &FF, view [&6FC14] = 4, live race [&75040] = 2, computer
+  cars [&70BE8] = 1, screen base [&7499C], Messages pointer [&6F068].
 - `PROC\`a`: [&75024 + 4s] = 1 for each computer car, 0 for the player.
 - `PROCA`: driver names at &70B88, 16 bytes each (ASCII − 32, length in byte
-  15). The front end takes them from the league tables; the port uses
-  numbered names.
+  15). `load_race` uses numbered names; `game_setup` replaces them.
+
+For the season `game_setup` then makes the session's own settings:
+
+| Session | [&6FC8C], [&715D4] | Player's slot | Computer cars |
+|---|---|---|---|
+| Practice | 0 | 4 | the player's choice |
+| Qualify | 1 | 0 | none |
+| Race | 2 | the grid place | all |
+
+It writes the slot to [&6FB0C], [&6FC14], [&7BDE0] and [&7BDDC], the
+scanner to [&6F734], sabotage (a race only) to [&7BE14], the driver's car
+(`PROC_a`) into the tables above, and the names from `Code/Names` (17 tracks
+of 6 names, 16 bytes each, ended by a CR, at slot·16 + (track−1)·96 +
+(league−1)·384).
+
+After the session `game_finish` reads the best lap (&71094), the race time
+(&6FC38), each car's wreck flag (car `+&FC`) and the recorded times of the
+computer drivers: qualifying laps at &7BCD8 and race times at &7BCF0, 6
+words each from the Rec file. The prize money for places 1–3 is 3 words at
+&5A7BC, just before the track's info text. The rules:
+
+- Qualify: the player's lap is sorted with the 6 recorded laps; places 1–6
+  qualify on that grid place. A first pole earns 500 credits. A worse result
+  never replaces an earlier qualification.
+- Race: a wrecked car has no time, and more than three wrecks suspend the
+  session. Places 1–3 earn the prize, end the qualification and move the
+  driver to the next track (after track 4, the next league; league 5 is the
+  Final).
+- After a qualify that improves the grid, or a placed race, the car's grip,
+  engine, turbo and nitro are read back from its record (`PROCSa`), so nitro
+  and the turbo boost used are gone.
 
 `race_start` then puts the cars on the grid: the X and Z of slot s come from
 the tables at [&6ED24 + 4g] and [&6ED14 + 4g], where g is the trailer byte
@@ -283,7 +318,9 @@ VIDC copy at `&1388` in the race dump: `&008 &00A &00F &050 &0A0 &0F0 &500 &A00
 ## Input
 
 The player's control bits are in car `+&54`: 1 and 2 steer, 4 accelerates,
-8 brakes, `&10` and `&20` are still to be identified. They come from the input
+8 brakes, `&10` burns nitro (with 4 or 8) and `&20` fires the turbo boost.
+The port's keys and game controller buttons for them are redefinable and
+kept in `keys.txt` in the SDL preference directory, beside `driver.txt`. They come from the input
 driver at `&7555C`, which reads the keyboard (redefinable tables), joystick or
 mouse and also records the bits for replays.
 

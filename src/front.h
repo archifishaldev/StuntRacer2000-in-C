@@ -1,0 +1,54 @@
+/* The front end: menus for the season, the garage, the gears and the
+ * controls, drawn with the game's small font into a 320 by 256 picture of
+ * palette numbers. A rewrite: the original's is BASIC with sprites.
+ */
+#ifndef SR_FRONT_H
+#define SR_FRONT_H
+
+#include <stdint.h>
+#include "game.h"
+
+#define FRONT_W 320
+#define FRONT_H 256
+
+enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_DELETE };
+
+/* The redefinable controls: their car control bits and names. */
+enum { CONTROLS = 6 };
+extern const int32_t front_bit[CONTROLS];
+extern const char *const front_control[CONTROLS];
+
+/* What the front end wants next. */
+enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT };
+
+struct front {
+	struct driver d;
+	int screen;
+	int row;
+	int kind;		/* the session to run: GAME_PRACTICE... */
+	int others;		/* practice with the computer cars */
+	int bind;		/* the control being redefined, or -1 */
+	struct result r;
+	const char *note;	/* a message under the menu */
+	char name[16];		/* the name being entered */
+	int have;		/* a driver exists */
+};
+
+/* Start at the main menu, or the name entry when there is no driver. */
+void front_init(struct front *f, int have_driver);
+
+/* A key: KEY_* or a printable character (for the name). Returns FRONT_*:
+ * FRONT_BIND asks the caller for the next key or button for f->bind.
+ */
+int front_key(struct front *f, int key);
+
+/* After a session: the results (from game_finish). */
+void front_results(struct front *f);
+
+/* Copy the font from memory loaded by load_race before front_draw. */
+void front_font(void);
+
+/* Draw the current screen. `bound` names each control's key. */
+void front_draw(const struct front *f, uint8_t *px, const char *const bound[CONTROLS]);
+
+#endif

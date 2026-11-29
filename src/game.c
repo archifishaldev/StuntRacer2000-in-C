@@ -1,0 +1,411 @@
+/* The single-player season (runimage lines 3820-4800, 4910-5950, 6680-6890,
+ * 10110-10590, 11260-11750, 12750, 14730 and 15090). The memory addresses
+ * are the front end's b%() variables: see docs/code.md.
+ */
+#include "game.h"
+#include <stdio.h>
+#include <string.h>
+#include "load.h"
+#include "mem.h"
+
+#define PRIZE 0x5A7BCu		/* Ka%: the prize money for places 1-3 */
+#define NO_TIME 35998
+
+uint8_t game_names[LOAD_NAMES];
+
+void game_new(struct driver *d, const char *name)
+{
+	memset(d, 0, sizeof *d);
+	snprintf(d->name, sizeof d->name, "%s", name);
+	d->money = 2000;
+	d->grip = 80;
+	d->engine = 120;
+	d->nitro = 100;
+	d->gear[0] = 40;
+	d->gear[1] = 75;
+	d->gear[2] = 105;
+	d->gear[3] = 130;
+	d->league = 1;
+	d->track = 1;
+}
+
+const char *game_ai_name(int league, int track, int slot)
+{
+	static char out[16];
+	const uint8_t *p;
+	int i;
+
+	out[0] = '\0';
+	if ((league - 1) * 4 + track < 1 || (league - 1) * 4 + track > 17)
+		return out;
+	p = game_names + slot * 16 + (track - 1) * 96 + (league - 1) * 384;
+	for (i = 0; i < 15 && p[i] != '\r' && p[i] >= ' '; i++)
+		out[i] = (char)p[i];
+	out[i] = '\0';
+	return out;
+}
+
+const char *game_refuse(const struct driver *d, int kind)
+{
+	if (kind != GAME_PRACTICE && d->league == 5 && d->track > 1)
+		return "Season is complete";
+	if (kind == GAME_RACE && !d->qualified)
+		return "Racer not qualified for grid";
+	return NULL;
+}
+
+/* PROC_a: the player's car from the driver (m = a%(24) = 1). */
+static void car_params(const struct driver *d, uint32_t slot)
+{
+	uint32_t at;
+	int g;
+
+	at = slot * 4;
+	wr32(0x6FB54 + at, (int32_t)((d->grip / 100.0) * 16384));
+	wr32(0x6FB6C + at, (int32_t)((d->engine / 100.0) * 65536));
+	wr32(0x6FB84 + at, d->turbo * 64);
+	wr32(0x6FB9C + at, (int32_t)(((100 - d->nitro) / 100.0) * 5120));
+	for (g = 0; g < 4; g++)
+		wr32(0x6FBB4 + (uint32_t)g * 24 + at, (int32_t)(d->gear[g] * 628.7));
+}
+
+int game_setup(const struct driver *d, int kind, int league, int track, int others)
+{
+	int slot;
+	int ai;
+	uint32_t s;
+	size_t n;
+
+	/* the practice slot is the one load_race's fixed settings used;
+	 * qualifying starts from the first; a race from the grid place
+	 */
+	slot = kind == GAME_RACE ? d->grid : kind == GAME_QUALIFY ? 0 : 4;
+	ai = kind == GAME_RACE || (kind == GAME_PRACTICE && others);
+
+	/* PROCq */
+	wr32(0x6F734, d->scanner);		/* !sk% */
+	wr32(0x6FB0C, slot);			/* !md% */
+	wr32(0x6FC14, slot);			/* !Gd% */
+	wr32(0x7BE14, kind == GAME_RACE ? d->sabotage : 0);	/* !Gk% */
+	wr32(0x7BDE0, slot);			/* !jd% */
+	wr32(0x7BDDC, slot);			/* !ld% */
+	wr32(0x7BCD4, kind);			/* !pd% */
+	n = strlen(d->name);
+	for (s = 0; s < 16; s++)		/* $qd% */
+		wr8(0x7BDF4 + s, s < n ? (uint8_t)d->name[s] : s == n ? '\r' : 0);
+	wr32(0x7BD08, track);			/* !gd% */
+	wr32(0x7BD0C, league);			/* !fd% */
+	wr32(0x7BD10, 1);			/* !ed%, the series */
+	wr32(0x7BDE8, 1);			/* !hd% */
+	wr32(0x7BDEC, 1);			/* !id% */
+	wr32(0x715D4, kind);			/* !Ik% */
+	wr32(0x6FC8C, kind);			/* !Lk% */
+
+	/* PROC`a: which cars follow their recordings, then the copy kept
+	 * with the recording, where the player's car is on
+	 */
+	for (s = 0; s < 6; s++) {
+		wr32(0x75024 + s * 4, ai && s != (uint32_t)slot);
+		wr8(0x7BCCC + s, ai || s == (uint32_t)slot);
+	}
+	car_params(d, (uint32_t)slot);
+
+	/* PROCA and FNe: the drivers' names; !xk% the computer cars */
+	for (s = 0; s < 6; s++)
+		load_name(0x70B88 + s * 16, s == (uint32_t)slot ? d->name : game_ai_name(league, track, (int)s + 1));
+	wr32(0x70BE8, ai);
+	return slot;
+}
+
+/* FN`'s sort: ascending by time, stable as the original's exchange sort. */
+static void sort(int n, int *id, int32_t *t)
+{
+	int i;
+	int j;
+	int ki;
+	int32_t kt;
+
+	for (i = 1; i < n; i++) {
+		ki = id[i];
+		kt = t[i];
+		for (j = i; j > 0 && t[j - 1] > kt; j--) {
+			id[j] = id[j - 1];
+			t[j] = t[j - 1];
+		}
+		id[j] = ki;
+		t[j] = kt;
+	}
+}
+
+/* PROCSa: what is left of the car (the nitro and turbo used) */
+static void car_back(struct driver *d, uint32_t slot)
+{
+	uint32_t car;
+
+	car = (uint32_t)rd32(0x6ECF0 + slot * 4);
+	d->grip = (int32_t)((rd32(car + 164) / 16384.0) * 100);
+	d->engine = (int32_t)((rd32(car + 168) / 65536.0) * 100);
+	d->turbo = rd32(car + 172) == 64;
+	d->nitro = (int32_t)(100 - (rd32(car + 140) / 5120.0) * 100);
+	d->sabotage = 0;
+	if (d->grip > 200)
+		d->grip = 200;
+	if (d->engine > 300)
+		d->engine = 300;
+	if (d->nitro > 100)
+		d->nitro = 100;
+}
+
+static void qualify(struct driver *d, int league, int track, struct result *r)
+{
+	int id[7];
+	int place;
+	int32_t old_best;
+	int32_t old_grid;
+	int32_t old_qualified;
+	int i;
+
+	old_best = d->best;
+	old_grid = d->grid;
+	old_qualified = d->qualified;
+	d->best = rd32(0x71094);
+	/* FN`: the recorded drivers' laps (!de%) and the player's */
+	for (i = 0; i < 6; i++) {
+		id[i] = i;
+		r->time[i] = rd32(0x7BCD8 + (uint32_t)i * 4);
+	}
+	id[6] = 6;
+	r->time[6] = d->best;
+	r->n = 7;
+	sort(7, id, r->time);
+	for (place = 0; id[place] != 6; place++)
+		;
+	/* the grid places keep their drivers' names: the one pushed out takes
+	 * the name of the place the player took
+	 */
+	for (i = 0; i < 7; i++)
+		if (id[i] == 6)
+			snprintf(r->name[i], sizeof r->name[i], "%s", d->name);
+		else
+			snprintf(r->name[i], sizeof r->name[i], "%s", game_ai_name(league, track, (i < 6 ? i : place) + 1));
+	r->place = place;
+	if (place == 0)
+		d->poles++;
+	if (place == 0 && !d->qualified) {
+		d->money += 500;
+		r->award = 500;
+	}
+	if (d->qualified ? place < old_grid : place < 6)
+		car_back(d, 0);
+	d->qualified = place <= 5;
+	d->grid = place;
+	if (old_qualified && (!d->qualified || old_grid < d->grid)) {
+		d->best = old_best;
+		d->grid = old_grid;
+		d->qualified = old_qualified;
+	}
+}
+
+static void race(struct driver *d, int league, int track, struct result *r)
+{
+	int id[6];
+	int wrecked;
+	int place;
+	int32_t old_best;
+	uint32_t s;
+
+	old_best = d->best;
+	d->best = rd32(0x6FC38);
+	/* FN`: a wrecked car has no time; more than three suspend the session */
+	wrecked = 0;
+	for (s = 0; s < 6; s++)
+		if (rd32((uint32_t)rd32(0x6ECF0 + s * 4) + 252) != 0) {
+			wr32(0x7BCF0 + s * 4, NO_TIME);
+			wrecked++;
+		}
+	for (s = 0; s < 6; s++) {
+		id[s] = (int)s;
+		r->time[s] = s == (uint32_t)d->grid ? d->best : rd32(0x7BCF0 + s * 4);
+	}
+	r->n = 6;
+	sort(6, id, r->time);
+	for (place = 0; id[place] != d->grid; place++)
+		;
+	for (s = 0; s < 6; s++)
+		snprintf(r->name[s], sizeof r->name[s], "%s",
+			 id[s] == d->grid ? d->name : game_ai_name(league, track, id[s] + 1));
+	r->place = place;
+	r->suspended = wrecked > 3;
+	if (place < 3)
+		d->places[place]++;
+	if (r->suspended)
+		return;
+	if (place >= 3) {
+		d->best = old_best;
+		return;
+	}
+	car_back(d, (uint32_t)d->grid);
+	r->award = rd32(PRIZE + (uint32_t)place * 4);
+	d->money += r->award;
+	d->qualified = 0;
+	/* PROCGa (and PROCgb, the final's picture, is M8) */
+	r->advance = 1;
+	if (++d->track == 5) {
+		d->track = 1;
+		d->league++;
+	}
+}
+
+void game_finish(struct driver *d, int kind, int league, int track, struct result *r)
+{
+	memset(r, 0, sizeof *r);
+	r->place = 7;
+	/* FNM */
+	if (kind != GAME_PRACTICE && rd32(0x71094) == 0) {
+		r->incomplete = 1;
+		return;
+	}
+	/* PROCQa */
+	if (rd32(0x71094) == 0)
+		wr32(0x71094, 35999);
+	if (rd32(0x6FC38) == 0)
+		wr32(0x6FC38, 35999);
+	if (kind == GAME_PRACTICE) {
+		d->practices++;
+		r->n = 1;
+		snprintf(r->name[0], sizeof r->name[0], "%s", d->name);
+		r->time[0] = rd32(0x71094);
+	} else if (kind == GAME_QUALIFY) {
+		d->qualifies++;
+		qualify(d, league, track, r);
+	} else {
+		d->races++;
+		race(d, league, track, r);
+	}
+}
+
+const int32_t game_price[GARAGE_ITEMS] = { 25, 250, 20, 200, 1000, 500, 750 };
+
+int game_buy(struct driver *d, int item, int dir)
+{
+	static const struct {
+		int step;
+		int min;
+		int max;
+	} range[3] = { { 2, 40, 200 }, { 3, 60, 300 }, { 2, 0, 100 } };
+	int32_t *v;
+	int32_t cost;
+
+	cost = game_price[item];
+	if (dir > 0 && d->money < cost)
+		return 0;
+	switch (item) {
+	case 0:
+	case 1:
+	case 2:
+		v = item == 0 ? &d->grip : item == 1 ? &d->engine : &d->nitro;
+		if (dir < 0 ? *v - range[item].step < range[item].min
+			    : *v > range[item].max - 1)	/* up to 201, 302 and 101 */
+			return 0;
+		*v += dir * range[item].step;
+		if (*v > range[item].max)
+			*v = range[item].max;
+		break;
+	case 3:
+	case 4:
+		v = item == 3 ? &d->turbo : &d->scanner;
+		if (*v != (dir < 0))
+			return 0;
+		*v += dir;
+		break;
+	case 5:
+		if (dir < 0 || !d->qualified || d->grid == 0 || d->league == 5)
+			return 0;
+		d->grid--;
+		break;
+	default:
+		if (dir < 0 || !d->qualified || d->sabotage || d->league == 5)
+			return 0;
+		d->sabotage = 1;
+		break;
+	}
+	d->money -= dir * cost;
+	return 1;
+}
+
+void game_gear(struct driver *d, int g, int dir)
+{
+	int32_t last;
+	int i;
+
+	d->gear[g] += dir * 4;
+	/* PROCUa */
+	for (i = 0, last = 0; i < 4; last = d->gear[i++]) {
+		if (d->gear[i] < last + 20)
+			d->gear[i] = last + 20;
+		if (d->gear[i] > 220)
+			d->gear[i] = 220;
+	}
+}
+
+#define FIELDS                                                                    \
+	F(money) F(grip) F(engine) F(nitro) F(turbo) F(scanner) F(sabotage)      \
+	F(gear[0]) F(gear[1]) F(gear[2]) F(gear[3]) F(league) F(track) F(grid)    \
+	F(qualified) F(best) F(practices) F(qualifies) F(races) F(poles)          \
+	F(places[0]) F(places[1]) F(places[2])
+
+int game_save(const struct driver *d, const char *path)
+{
+	FILE *f;
+	int ok;
+
+	f = fopen(path, "w");
+	if (f == NULL)
+		return -1;
+	fprintf(f, "name %s\n", d->name);
+#define F(x) fprintf(f, #x " %ld\n", (long)d->x);
+	FIELDS
+#undef F
+	ok = ferror(f) == 0;
+	return fclose(f) == 0 && ok ? 0 : -1;
+}
+
+int game_load(struct driver *d, const char *path)
+{
+	FILE *f;
+	char line[64];
+	char key[32];
+	long v;
+	size_t n;
+
+	f = fopen(path, "r");
+	if (f == NULL)
+		return -1;
+	game_new(d, "");
+	while (fgets(line, sizeof line, f) != NULL) {
+		if (strncmp(line, "name ", 5) == 0) {
+			n = strcspn(line + 5, "\r\n");
+			snprintf(d->name, sizeof d->name, "%.*s", (int)n, line + 5);
+			continue;
+		}
+		if (sscanf(line, "%31s %ld", key, &v) != 2)
+			continue;
+#define F(x) if (strcmp(key, #x) == 0) d->x = (int32_t)v;
+		FIELDS
+#undef F
+	}
+	fclose(f);
+	return d->name[0] != '\0' ? 0 : -1;
+}
+
+void game_time(char *out, int32_t t)
+{
+	if (t >= NO_TIME) {
+		strcpy(out, "-:--.-");
+		return;
+	}
+	if (t / 36000 > 0)
+		sprintf(out, "%d:%02d:%02d.%d", (int)(t / 36000), (int)(t / 600 % 60), (int)(t / 10 % 60), (int)(t % 10));
+	else
+		sprintf(out, "%02d:%02d.%d", (int)(t / 600 % 60), (int)(t / 10 % 60), (int)(t % 10));
+}

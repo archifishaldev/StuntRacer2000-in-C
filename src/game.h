@@ -1,0 +1,91 @@
+/* The single-player season: the driver's record, the race settings the
+ * front end pokes before a race, the results and the garage (runimage
+ * PROCN, PROCq, PROC_a, PROC`a, PROCA, FN`, FNs, PROCGa, PROCSa and PROCwa).
+ * One player and series 1 only.
+ */
+#ifndef SR_GAME_H
+#define SR_GAME_H
+
+#include <stdint.h>
+
+enum { GAME_PRACTICE, GAME_QUALIFY, GAME_RACE };	/* [&6FC8C] */
+
+/* A driver, with the a%(player, n) index of each field. */
+struct driver {
+	char name[16];		/* b$(0, player), up to 15 characters */
+	int32_t money;		/* 7, credits */
+	int32_t grip;		/* 8, 40-200 */
+	int32_t engine;		/* 9, 60-300 */
+	int32_t nitro;		/* 10, 0-100 */
+	int32_t turbo;		/* 11, 0 or 1: one turbo boost */
+	int32_t scanner;	/* 4, 0 or 1: the radar */
+	int32_t sabotage;	/* 5, 0 or 1 */
+	int32_t gear[4];	/* 19-22, the change speeds of gears 2 to 5 */
+	int32_t league;		/* 30 + series, 1-5 (5 is the final) */
+	int32_t track;		/* 40 + series, 1-4 */
+	int32_t grid;		/* 50 + series, the grid place 0-5 once qualified */
+	int32_t qualified;	/* 60 + series */
+	int32_t best;		/* 70 + series, the qualifying lap in 1/10 s */
+	int32_t practices;	/* 14 */
+	int32_t qualifies;	/* 15 */
+	int32_t races;		/* 16 */
+	int32_t poles;		/* 26 */
+	int32_t places[3];	/* 27-29, firsts, seconds and thirds */
+};
+
+/* A results table, fastest first. */
+struct result {
+	int n;			/* entries */
+	char name[7][16];
+	int32_t time[7];	/* 1/10 s; 35998 and up: no time */
+	int place;		/* the driver's place 0..n-1, or 7 for no place */
+	int32_t award;		/* credits won */
+	int advance;		/* the driver moved to the next track */
+	int suspended;		/* more than three cars wrecked */
+	int incomplete;		/* no lap finished: nothing counts */
+};
+
+/* PROCN: a new driver with 2000 credits in league 1, track 1. */
+void game_new(struct driver *d, const char *name);
+
+/* The 17 tracks' computer driver names from load_names. */
+extern uint8_t game_names[];
+
+/* FNR: the name of computer driver slot (0-5) on a track. */
+const char *game_ai_name(int league, int track, int slot);
+
+/* Why the driver may not start a session of `kind`, or NULL. */
+const char *game_refuse(const struct driver *d, int kind);
+
+/* After load_race: the front end's settings for a session of `kind` on the
+ * loaded track (PROCq for one player, PROC`a, PROC_a and PROCA). `others` is
+ * the practice choice of computer cars. Returns the player's grid slot.
+ */
+int game_setup(const struct driver *d, int kind, int league, int track, int others);
+
+/* After the race: update the driver from the session that ran in memory
+ * (FNM, PROCQa, PROCS, PROCSa, FNs and PROCGa) and fill in r.
+ */
+void game_finish(struct driver *d, int kind, int league, int track, struct result *r);
+
+/* The garage (PROCwa): item 0 grip, 1 engine, 2 nitro, 3 turbo, 4 scanner,
+ * 5 Masonic help (one grid place up), 6 sabotage. dir 1 buys, -1 sells
+ * where the original allows it. Returns 1 if something changed.
+ */
+enum { GARAGE_ITEMS = 7 };
+extern const int32_t game_price[GARAGE_ITEMS];
+int game_buy(struct driver *d, int item, int dir);
+
+/* PROCTa and PROCUa: move gear g (0-3) by dir * 4, keeping each change
+ * speed 20 above the last and at most 220.
+ */
+void game_gear(struct driver *d, int g, int dir);
+
+/* Save and load a driver as text. Return 0, or -1 on an error. */
+int game_save(const struct driver *d, const char *path);
+int game_load(struct driver *d, const char *path);
+
+/* FNn: a time in 1/10 s as "m:ss.t", or "-:--.-" from 35998. */
+void game_time(char *out, int32_t t);
+
+#endif

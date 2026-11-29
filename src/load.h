@@ -2,6 +2,8 @@
 #ifndef SR_LOAD_H
 #define SR_LOAD_H
 
+#include <stdint.h>
+
 /* Unpack the code, dashboard, track and recording files from the game
  * directory `dir` (the one holding Code and Tracks-S1) to their addresses in
  * arc_mem, then set what the BASIC front end sets before it calls the race:
@@ -11,5 +13,16 @@
  * missing or bad.
  */
 int load_race(const char *dir, int series, int league, int track);
+
+/* Unpack Code/Names (17 tracks of 6 computer drivers, 16 bytes each, ended
+ * by a CR) from `dir` to out, which holds size bytes. Returns 0 or -1.
+ */
+#define LOAD_NAMES (17 * 6 * 16)
+int load_names(const char *dir, uint8_t *out, uint32_t size);
+
+/* PROCob: write the name s in the race font's code (ASCII - 32) at `at`,
+ * 15 bytes and its length in the 16th.
+ */
+void load_name(uint32_t at, const char *s);
 
 #endif

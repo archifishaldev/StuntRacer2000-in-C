@@ -1,0 +1,344 @@
+/* The front end's menus (a rewrite of runimage's, in the game's small font). */
+#include "front.h"
+#include <stdio.h>
+#include <string.h>
+#include "mem.h"
+
+#define FONT 0x71A54u		/* 8 by 8 pixels, one word a row, from ' ' */
+#define GLYPHS 96
+
+/* the race palette's colours */
+enum { BLACK = 9, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
+
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME };
+
+const int32_t front_bit[CONTROLS] = { 1, 2, 4, 8, 0x10, 0x20 };
+const char *const front_control[CONTROLS] = {
+	"Steer left", "Steer right", "Accelerate", "Brake", "Nitro", "Turbo boost"
+};
+
+static const char *const main_row[] = {
+	"Practice", "Qualify", "Race", "Garage", "Gear ratios", "Controls", "New driver", "Quit"
+};
+static const char *const practice_row[] = { "Practice alone", "With the other cars", "Back" };
+static const char *const garage_row[GARAGE_ITEMS] = {
+	"Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
+};
+static const char *const kind_name[] = { "Practice", "Qualify", "Race" };
+
+static uint32_t font[GLYPHS][8];
+
+/* rows on each screen, with Back */
+static int rows(int screen)
+{
+	switch (screen) {
+	case MAIN:
+		return 8;
+	case PRACTICE:
+		return 3;
+	case GARAGE:
+		return GARAGE_ITEMS + 1;
+	case GEARS:
+		return 5;
+	case KEYS:
+		return CONTROLS + 1;
+	default:
+		return 1;
+	}
+}
+
+static void go(struct front *f, int screen)
+{
+	f->screen = screen;
+	f->row = 0;
+	f->note = NULL;
+}
+
+void front_init(struct front *f, int have_driver)
+{
+	f->bind = -1;
+	f->have = have_driver;
+	f->name[0] = '\0';
+	go(f, have_driver ? MAIN : NAME);
+}
+
+static int pick_main(struct front *f)
+{
+	switch (f->row) {
+	case 0:
+		go(f, PRACTICE);
+		return FRONT_MENU;
+	case 1:
+	case 2:
+		f->kind = f->row;
+		f->others = 1;
+		f->note = game_refuse(&f->d, f->kind);
+		return f->note == NULL ? FRONT_RACE : FRONT_MENU;
+	case 3:
+		go(f, GARAGE);
+		return FRONT_MENU;
+	case 4:
+		go(f, GEARS);
+		return FRONT_MENU;
+	case 5:
+		go(f, KEYS);
+		return FRONT_MENU;
+	case 6:
+		go(f, NAME);
+		f->name[0] = '\0';
+		return FRONT_MENU;
+	default:
+		return FRONT_QUIT;
+	}
+}
+
+static int name_key(struct front *f, int key)
+{
+	size_t n;
+
+	n = strlen(f->name);
+	if (key == KEY_DELETE && n > 0)
+		f->name[n - 1] = '\0';
+	else if (key == KEY_BACK && f->have)
+		go(f, MAIN);
+	else if (key == KEY_OK && n > 0) {
+		game_new(&f->d, f->name);
+		f->have = 1;
+		go(f, MAIN);
+		return FRONT_SAVE;
+	} else if (key >= ' ' && key < 127 && n < 15)
+		f->name[n] = (char)key, f->name[n + 1] = '\0';
+	return FRONT_MENU;
+}
+
+int front_key(struct front *f, int key)
+{
+	int n;
+	int dir;
+
+	if (f->screen == NAME)
+		return name_key(f, key);
+	if (f->screen == RESULTS) {
+		if (key == KEY_OK || key == KEY_BACK)
+			go(f, MAIN);
+		return FRONT_MENU;
+	}
+	n = rows(f->screen);
+	if (key == KEY_UP || key == KEY_DOWN) {
+		f->row = (f->row + (key == KEY_UP ? n - 1 : 1)) % n;
+		f->note = NULL;
+		return FRONT_MENU;
+	}
+	if (key == KEY_BACK || (key == KEY_OK && f->row == n - 1 && f->screen != MAIN)) {
+		dir = f->screen == GARAGE || f->screen == GEARS;
+		if (f->screen == MAIN)
+			return FRONT_MENU;
+		go(f, MAIN);
+		return dir ? FRONT_SAVE : FRONT_MENU;
+	}
+	dir = key == KEY_LEFT ? -1 : key == KEY_RIGHT || key == KEY_OK ? 1 : 0;
+	switch (f->screen) {
+	case MAIN:
+		return key == KEY_OK ? pick_main(f) : FRONT_MENU;
+	case PRACTICE:
+		if (key != KEY_OK)
+			return FRONT_MENU;
+		f->kind = GAME_PRACTICE;
+		f->others = f->row == 1;
+		go(f, MAIN);
+		return FRONT_RACE;
+	case GARAGE:
+		if (dir != 0 && !game_buy(&f->d, f->row, dir))
+			f->note = dir > 0 ? "Not possible" : "Cannot sell that";
+		else
+			f->note = NULL;
+		return FRONT_MENU;
+	case GEARS:
+		if (dir != 0 && key != KEY_OK)
+			game_gear(&f->d, f->row, dir);
+		return FRONT_MENU;
+	case KEYS:
+		if (key != KEY_OK)
+			return FRONT_MENU;
+		f->bind = f->row;
+		return FRONT_BIND;
+	}
+	return FRONT_MENU;
+}
+
+void front_results(struct front *f)
+{
+	go(f, RESULTS);
+}
+
+void front_font(void)
+{
+	int g;
+	int r;
+
+	for (g = 0; g < GLYPHS; g++)
+		for (r = 0; r < 8; r++)
+			font[g][r] = (uint32_t)rd32(FONT + (uint32_t)(g * 32 + r * 4));
+}
+
+/* Text at pixel x, y in colour c, each glyph's pixels recoloured. */
+static void put(uint8_t *px, int x, int y, int c, const char *s)
+{
+	int ch;
+	int r;
+	int b;
+	uint32_t w;
+
+	for (; *s != '\0' && x <= FRONT_W - 8; s++, x += 8) {
+		ch = (unsigned char)*s - 32;
+		if (ch < 0 || ch >= GLYPHS)
+			continue;
+		for (r = 0; r < 8; r++) {
+			w = font[ch][r];
+			for (b = 0; b < 8; b++)
+				if (w >> (b * 4) & 15)
+					px[(y + r) * FRONT_W + x + b] = (uint8_t)c;
+		}
+	}
+}
+
+static void centre(uint8_t *px, int y, int c, const char *s)
+{
+	put(px, (FRONT_W - 8 * (int)strlen(s)) / 2, y, c, s);
+}
+
+/* A menu row: the highlighted one in yellow with a marker. */
+static void row(uint8_t *px, const struct front *f, int i, int y, const char *s)
+{
+	put(px, 24, y, f->row == i ? YELLOW : WHITE, s);
+	if (f->row == i)
+		put(px, 12, y, YELLOW, ">");
+}
+
+static void status(uint8_t *px, const struct driver *d)
+{
+	char line[48];
+
+	snprintf(line, sizeof line, "%s  %ld cr", d->name, (long)d->money);
+	centre(px, 32, WHITE, line);
+	if (d->league == 5 && d->track > 1)
+		snprintf(line, sizeof line, "Season complete");
+	else if (d->league == 5)
+		snprintf(line, sizeof line, "The Final");
+	else
+		snprintf(line, sizeof line, "League %ld  Track %ld", (long)d->league, (long)d->track);
+	centre(px, 44, GREEN, line);
+	if (d->qualified)
+		snprintf(line, sizeof line, "Qualified: grid %ld", (long)d->grid + 1);
+	else
+		snprintf(line, sizeof line, "Not qualified");
+	centre(px, 56, d->qualified ? GREEN : GREY, line);
+}
+
+static void results(uint8_t *px, const struct front *f)
+{
+	static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th" };
+	const struct result *r;
+	char line[48];
+	char t[16];
+	int i;
+	int y;
+
+	r = &f->r;
+	centre(px, 24, YELLOW, kind_name[f->kind]);
+	if (r->incomplete) {
+		centre(px, 100, RED, f->kind == GAME_QUALIFY ? "Qualify Incomplete" : "Race Incomplete");
+		return;
+	}
+	for (i = 0, y = 56; i < r->n; i++, y += 14) {
+		game_time(t, r->time[i]);
+		put(px, 24, y, i == r->place ? YELLOW : WHITE, f->kind == GAME_PRACTICE ? "Best lap" : nth[i]);
+		put(px, 72, y, i == r->place ? YELLOW : WHITE, r->name[i]);
+		put(px, 224, y, i == r->place ? YELLOW : WHITE, t);
+	}
+	y += 14;
+	if (r->suspended) {
+		centre(px, y, RED, "Race Marshalls have suspended");
+		centre(px, y + 10, RED, "this session for the casualties");
+		return;
+	}
+	if (r->award > 0) {
+		snprintf(line, sizeof line, "%s %ld cr", f->kind == GAME_QUALIFY ? "Bonus" : "Prize", (long)r->award);
+		centre(px, y, GREEN, line);
+	}
+	if (r->advance)
+		centre(px, y + 12, GREEN, f->d.track == 1 ? "League Advance" : "Track Advance");
+}
+
+void front_draw(const struct front *f, uint8_t *px, const char *const bound[CONTROLS])
+{
+	static const char *const gear_name[] = { "2nd gear", "3rd gear", "4th gear", "5th gear" };
+	const struct driver *d;
+	char line[48];
+	int32_t v[GARAGE_ITEMS];
+	int i;
+	int y;
+
+	d = &f->d;
+	memset(px, BLACK, FRONT_W * FRONT_H);
+	centre(px, 8, RED, "STUNT RACER 2000");
+	switch (f->screen) {
+	case MAIN:
+		status(px, d);
+		for (i = 0; i < rows(MAIN); i++)
+			row(px, f, i, 80 + i * 14, main_row[i]);
+		break;
+	case PRACTICE:
+		status(px, d);
+		for (i = 0; i < rows(PRACTICE); i++)
+			row(px, f, i, 80 + i * 14, practice_row[i]);
+		break;
+	case RESULTS:
+		results(px, f);
+		centre(px, 236, GREY, "Press Return");
+		break;
+	case GARAGE:
+		status(px, d);
+		v[0] = d->grip;
+		v[1] = d->engine;
+		v[2] = d->nitro;
+		v[3] = d->turbo;
+		v[4] = d->scanner;
+		v[5] = d->qualified ? d->grid + 1 : 0;
+		v[6] = d->sabotage;
+		for (i = 0, y = 80; i < GARAGE_ITEMS; i++, y += 14) {
+			row(px, f, i, y, garage_row[i]);
+			snprintf(line, sizeof line, "%4ld cr", (long)game_price[i]);
+			put(px, 152, y, GREY, line);
+			snprintf(line, sizeof line, "%3ld", (long)v[i]);
+			put(px, 232, y, GREEN, line);
+		}
+		row(px, f, GARAGE_ITEMS, y, "Back");
+		centre(px, 220, GREY, "Right buys, left sells");
+		break;
+	case GEARS:
+		status(px, d);
+		for (i = 0, y = 80; i < 4; i++, y += 14) {
+			row(px, f, i, y, gear_name[i]);
+			snprintf(line, sizeof line, "%3ld", (long)d->gear[i]);
+			put(px, 232, y, GREEN, line);
+		}
+		row(px, f, 4, y, "Back");
+		centre(px, 220, GREY, "Left and right change speed");
+		break;
+	case KEYS:
+		for (i = 0, y = 40; i < CONTROLS; i++, y += 14) {
+			row(px, f, i, y, front_control[i]);
+			put(px, 176, y, f->bind == i ? YELLOW : GREEN, f->bind == i ? "Press a key" : bound[i]);
+		}
+		row(px, f, CONTROLS, y, "Back");
+		break;
+	case NAME:
+		centre(px, 80, WHITE, "Enter your name");
+		snprintf(line, sizeof line, "%s_", f->name);
+		centre(px, 100, YELLOW, line);
+		break;
+	}
+	if (f->note != NULL)
+		centre(px, 236, RED, f->note);
+}

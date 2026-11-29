@@ -31,7 +31,7 @@ static const uint32_t setting[][2] = {
 	{ 0x7BDDC, 4 },
 	{ 0x75040, 2 },		/* a live race */
 	{ 0x6F73C, 2 },
-	{ 0x70BE8, 1 },		/* the radar is on */
+	{ 0x70BE8, 1 },		/* !xk%: computer cars race */
 	{ 0x6F068, 0x6C254 },	/* the Messages file */
 	{ 0x6FCA8, 7 },		/* the screen mode's palette entries */
 	{ 0x6FC40, 1 },
@@ -40,8 +40,10 @@ static const uint32_t setting[][2] = {
 	{ 0x710E4, 1 },
 };
 
-/* Unpack dir/name, trying the host file type suffixes, to address at. */
-static int load_file(const char *dir, const char *name, uint32_t at)
+/* Unpack dir/name, trying the host file type suffixes, to dst (cap bytes).
+ * Returns the unpacked size, or 0.
+ */
+static uint32_t unpack_file(const char *dir, const char *name, uint8_t *dst, uint32_t cap)
 {
 	static const char *const suffix[] = { "", ",ffd", ",154", ",400" };
 	char path[512];
@@ -59,7 +61,7 @@ static int load_file(const char *dir, const char *name, uint32_t at)
 	}
 	if (f == NULL) {
 		fprintf(stderr, "%s/%s: not found\n", dir, name);
-		return -1;
+		return 0;
 	}
 	fseek(f, 0, SEEK_END);
 	len = ftell(f);
@@ -68,17 +70,26 @@ static int load_file(const char *dir, const char *name, uint32_t at)
 	got = buf != NULL ? fread(buf, 1, (size_t)len, f) : 0;
 	fclose(f);
 	size = got == (size_t)len ? unpack_size(buf, got) : 0;
-	if (size == 0 || at + size > ARC_MEM_SIZE || unpack(buf, got, arc_mem + at, size) != size) {
+	if (size == 0 || size > cap || unpack(buf, got, dst, size) != size) {
 		fprintf(stderr, "%s: bad file\n", path);
-		free(buf);
-		return -1;
+		size = 0;
 	}
 	free(buf);
-	return 0;
+	return size;
+}
+
+static int load_file(const char *dir, const char *name, uint32_t at)
+{
+	return unpack_file(dir, name, arc_mem + at, ARC_MEM_SIZE - at) != 0 ? 0 : -1;
+}
+
+int load_names(const char *dir, uint8_t *out, uint32_t size)
+{
+	return unpack_file(dir, "Code/Names", out, size) == size ? 0 : -1;
 }
 
 /* PROCob: a name in the font's code (ASCII - 32), its length in byte 15. */
-static void name(uint32_t at, const char *s)
+void load_name(uint32_t at, const char *s)
 {
 	size_t n;
 	size_t i;
@@ -113,9 +124,12 @@ int load_race(const char *dir, int series, int league, int track)
 	wr32(0x710EC, rd32(TRAILER + 8));	/* animation speed */
 	wr32(0x6FCA0, rd8(TRAILER + 12));
 	wr32(0x70260, rd8(TRAILER + 13));
+	wr32(0x5ACC4, rd8(TRAILER + 4));	/* PROCq: !Ca% = ?Ma% */
 	for (j = 0; j < 20; j += 4)		/* the checkpoint order */
 		wr32(0x6FB34 + j, rd32(TRAILER + 64 + j));
-	/* PROCIa: the recording's lap times for each car */
+	/* PROCIa: each car's grip, engine, turbo, nitro and gears from the
+	 * recording (PROC_a then gives the players' cars their own)
+	 */
 	for (j = 0; j < 24; j += 4) {
 		wr32(0x6FB54 + j, rd32(0x7BD14 + j));
 		wr32(0x6FB6C + j, rd32(0x7BD2C + j));
@@ -136,7 +150,7 @@ int load_race(const char *dir, int series, int league, int track)
 	 */
 	for (s = 0; s < 6; s++) {
 		snprintf(driver, sizeof driver, s == 4 ? "PLAYER" : "DRIVER %u", (unsigned)s + 1);
-		name(0x70B88 + s * 16, driver);
+		load_name(0x70B88 + s * 16, driver);
 	}
 	return 0;
 }
