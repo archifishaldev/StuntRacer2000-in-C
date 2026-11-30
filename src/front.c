@@ -3059,7 +3059,7 @@ void front_draw(struct sr          *g,
       snprintf(line, sizeof line, "2 PLAYER PRACTICE");
     else
       snprintf(line, sizeof line, "PLAYER %d PRACTICE", f->who + 1);
-    centre(g, px, (1023 - 680) / 4, WHITE, line);
+    titled(g, px, 680, WHITE, line);
     snprintf(line, sizeof line, "Practice - #12League %ld Track %ld#15 Series %ld", (long)f->practice_league,
              (long)f->practice_track, (long)d->series);
     coded(g, px, -1, (1023 - 470) / 4, WHITE, line);
@@ -3073,9 +3073,9 @@ void front_draw(struct sr          *g,
     memset(px, BLACK, FRONT_W * FRONT_H);
     if (f->teller)
       d = &f->other;
-    centre(g, px, 24, YELLOW, d->name);
+    titled(g, px, 900, YELLOW, d->name);
     snprintf(line, sizeof line, "\xEC %*s \xEC", (int)strlen(d->name), "");
-    centre(g, px, 24, WHITE, line);
+    titled(g, px, 900, WHITE, line);
     break;
   case RESULTS:
     results(g, px, f);
