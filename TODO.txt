@@ -12,11 +12,8 @@ Front end
   race marshals' notices (PROCab, line 7330).
 - Speaker option (the machine's internal speaker).
 - Engine sound choice EMOD (src/sound.c loads Engine only).
-- Gear Ratios: FNq's glyph labels and its lines marking the times to speed.
 
 Entrant browser
-- Performance (PROCjb): FNq's graph and the engine, wheels, nitro, boost
-  and rating icons (lines 14040-14060).
 - Each car's colour in its view.
 
 Approximations to revisit

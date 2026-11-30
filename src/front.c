@@ -1003,6 +1003,15 @@ static void put(struct sr  *g,
   for (; *s != '\0' && x <= FRONT_W - 8; s++, x += 8)
   {
     ch = (unsigned char)*s - 32;
+    if (ch >= 96)   /* SRText's from 128 */
+    {
+      g->letters++;
+      for (r = 0; r < 8; r++)
+        for (b = 0; b < 8; b++)
+          if (g->text[ch - 96][r] << b & 0x80)
+            px[(y + r) * FRONT_W + x + b] = (uint8_t)c;
+      continue;
+    }
     if (ch < 0 || ch >= GLYPHS)
       continue;
     g->letters++;
@@ -1226,6 +1235,39 @@ static void box(uint8_t *px, int x, int y, int w, int h, int c)
   for (j = y; j < y + h; j++)
     for (i = x; i < x + w; i++)
       px[j * FRONT_W + i] = (uint8_t)c;
+}
+
+/* LINE x0, y0, x1, y1 in colour c, in OS units */
+static void line(uint8_t *px, int x0, int y0, int x1, int y1, int c)
+{
+  int dx;
+  int dy;
+  int sx;
+  int sy;
+  int e;
+  int e2;
+
+  x0 >>= 2;
+  x1 >>= 2;
+  y0 = (1023 - y0) >> 2;
+  y1 = (1023 - y1) >> 2;
+  dx = abs(x1 - x0);
+  dy = -abs(y1 - y0);
+  sx = x0 < x1 ? 1 : -1;
+  sy = y0 < y1 ? 1 : -1;
+  e = dx + dy;
+  for (;;)
+  {
+    if (x0 >= 0 && x0 < FRONT_W && y0 >= 0 && y0 < FRONT_H)
+      px[y0 * FRONT_W + x0] = (uint8_t)c;
+    if (x0 == x1 && y0 == y1)
+      break;
+    e2 = 2 * e;
+    if (e2 >= dy)
+      e += dy, x0 += sx;
+    if (e2 <= dx)
+      e += dx, y0 += sy;
+  }
 }
 
 static uint32_t le32(const uint8_t *p)
@@ -1522,80 +1564,213 @@ static void garage(struct sr *g, uint8_t *px, const struct front *f)
   bar(g, px, 872, (int)f->d.scanner * 200, 1, c[4], 0);
 }
 
-/* FNq's curve (lines 7860-7970): the speed after each step of ki%'s run,
- * full nitro (N%!12 = 1) or not, over the origin 164, 64, in colour c.
- */
-static void curve(uint8_t *px, const struct driver *d, int full, int c)
+/* Text at OS units x, y (its top left, as VDU 5 prints it) */
+static void os_put(struct sr  *g,
+                   uint8_t    *px,
+                   int         x,
+                   int         y,
+                   int         c,
+                   const char *s)
 {
-  int32_t n[GEAR_WORDS];
-  int32_t v[GEAR_STEPS];
-  int     i;
-  int     y0;
-  int     y1;
-  int     y;
+  put(g, px, x >> 2, (1023 - y) >> 2, c, s);
+}
 
-  memset(n, 0, sizeof n);
-  n[2] = (int32_t)(d->engine / 100.0 * 65536);
-  n[3] = full;
-  for (i = 0; i < 4; i++)
-    n[4 + i] = (int32_t)(d->gear[i] * 628.7);
-  game_gear_test(n, v);
-  for (i = 1; i <= 384; i++)
+/* PROCa's text with Rm% = 4 (line 14170): a shadow in colour 9 a pixel
+ * round it, at OS units x, y
+ */
+static void shadowed(struct sr  *g,
+                     uint8_t    *px,
+                     int         x,
+                     int         y,
+                     int         c,
+                     const char *s)
+{
+  int i;
+  int j;
+
+  for (j = -4; j <= 4; j += 4)
+    for (i = -4; i <= 4; i += 4)
+      os_put(g, px, x - i, y - j, 9, s);
+  os_put(g, px, x, y, c, s);
+}
+
+/* PROCf (line 12900): a at OS units x, y in SRText's narrow digits (167 + n,
+ * 164 for 0), 20 apart and moved left by 8 a digit past the first, then
+ * one decimal (after 132) if it has one and with pct a "%" (189)
+ */
+static void procf(struct sr *g,
+                  uint8_t   *px,
+                  int        pct,
+                  int        x,
+                  int        y,
+                  double     a,
+                  int        c)
+{
+  char ch[2];
+  int  n;
+  int  tenth;
+  int  d;
+  int  i;
+
+  if (a < 0 || a > 10000)
+    return;
+  n = (int)a;
+  tenth = (int)(a * 10) % 10;
+  x -= a >= 100 ? 16 : a >= 10 ? 8 : 0;
+  if (tenth != 0)
+    x -= 16;
+  ch[1] = '\0';
+  for (d = 1000; d >= 1; d /= 10)
   {
-    if (v[i] <= 32 || v[i] >= 428 || v[i - 1] <= 32 || v[i - 1] >= 428)
+    if (d > 1 && a < d)
       continue;
-    y0 = (1023 - 64 - v[i - 1]) >> 2;
-    y1 = (1023 - 64 - v[i]) >> 2;
-    for (y = y0 < y1 ? y0 : y1; y <= (y0 < y1 ? y1 : y0); y++)
-      px[y * FRONT_W + ((164 + 2 * i) >> 2)] = (uint8_t)c;
+    i = n / d % 10;
+    ch[0] = (char)(i != 0 ? 167 + i : 164);
+    os_put(g, px, x, y, c, ch);
+    x += 20;
+  }
+  if (tenth != 0)
+  {
+    ch[0] = (char)132;
+    os_put(g, px, x, y, c, ch);
+    x += 4;
+    ch[0] = (char)(167 + tenth);
+    os_put(g, px, x, y, c, ch);
+    x += 20;
+  }
+  if (pct)
+  {
+    ch[0] = (char)189;
+    os_put(g, px, x + 4, y, c, ch);
   }
 }
 
-/* PROCTa's (line 5360): FNq's axes and its two curves, PROCUa's markers for
- * the change speeds (line 5750) and the money (PROCa at 946, 56).
- * ponytail: FNq's labels in glyphs (\xD7-\xDA, 128-131) and the lines
- * marking the times to speed are left out.
+/* FNq (lines 7730-7990) with ci% TRUE and di% 0, over the origin 164,
+ * 64 + ai: the time axis (seconds, 15 at the whole ones and 2 between),
+ * the speed axis (mph, 15 with 2 at the labels and 230-250), their glyph
+ * labels, ki%'s two runs from a standing start drawn each 12 steps (full
+ * nitro in 2 and "Full", a boost each fourth step in 5 and "1/3 Full")
+ * and lines in 8 from the steps where the first reaches 60 and 120 mph
+ * (N%!36 and N%!40).
+ */
+static void fnq(struct sr    *g,
+                uint8_t      *px,
+                const int32_t gear[4],
+                int32_t       engine,
+                int           ai)
+{
+  int32_t n[GEAR_WORDS];
+  int32_t v[GEAR_STEPS];
+  int32_t at[2];
+  int     ox;
+  int     oy;
+  int     c;
+  int     i;
+  int     j;
+  int     run;
+  int     x;
+  int     y;
+
+  ox = 164;
+  oy = 64 + ai;
+  for (i = 40; i <= 356; i += 40)
+  {
+    line(px, ox + 2 * i, oy, ox + 2 * i, oy + 24, WHITE);
+    procf(g, px, 0, ox + 2 * i - 8, oy - 12, i / 10, WHITE);
+  }
+  procf(g, px, 0, ox, oy - 12, 0, WHITE);
+  for (i = 0; i <= 356; i += 40)
+    for (j = 10; j <= 30; j += 10)
+      line(px, ox + 2 * (i + j), oy, ox + 2 * (i + j), oy + 12, 2);
+  line(px, ox, oy, ox, oy + 12, 2);
+  shadowed(g, px, ox + 680, oy - 8, 12, "\xD9\xDA");
+  c = WHITE;
+  for (i = 0; i <= 26; i++)
+  {
+    if (i == 0 || i == 6 || i == 12 || i == 15 || i == 20 || i == 22 || i == 26)
+    {
+      procf(g, px, 0, ox - 64, oy + 16 * i + 8, i * 10, c);  /* in the last line's colour */
+      c = 2;
+    }
+    else
+    {
+      c = i >= 23 && i <= 25 ? 2 : WHITE;
+    }
+    line(px, ox - 16, oy + 16 * i, ox, oy + 16 * i, c);
+  }
+  line(px, ox - 16, oy, ox + 640, oy, 3);
+  line(px, ox - 16, oy, ox - 16, oy + 352, 3);
+  shadowed(g, px, ox + 20, oy + 428, 12, "\xD7\xD8");
+  for (run = 0; run < 2; run++)
+  {
+    memset(n, 0, sizeof n);
+    n[2] = (int32_t)(engine / 100.0 * 65536);
+    n[3] = run == 0;
+    for (i = 0; i < 4; i++)
+      n[4 + i] = (int32_t)(gear[i] * 628.7);
+    game_gear_test(n, v);
+    if (run == 0)
+    {
+      at[0] = n[9];
+      at[1] = n[10];
+    }
+    c = run == 0 ? 2 : 5;
+    x = 4;
+    y = 32;
+    for (i = 0; i <= 384; i += 12)
+    {
+      if (v[i] > 32 && v[i] < 428)
+      {
+        line(px, ox + x, oy + y, ox + 2 * i, oy + v[i], c);
+        x = 2 * i;
+        y = v[i];
+      }
+    }
+    if (v[384] <= 396 && run == 0)
+    {
+      os_put(g, px, ox + 700, oy + v[384] + 32, c, "\x80\x81\x82");
+    }
+    else if (v[384] <= 396)
+    {
+      os_put(g, px, ox + 670, oy + v[384] + 40, c, "\x83");
+      os_put(g, px, ox + 706, oy + v[384] + 32, c, "\x80\x81\x82");
+    }
+  }
+  for (i = 0; i < 2; i++)
+  {
+    if (at[i] != -1)
+    {
+      line(px, ox + 2 * at[i], oy + 32, ox + 2 * at[i], oy + 96 + 96 * i, 8);
+      line(px, ox + 2 * at[i], oy + 96 + 96 * i, ox + 770, oy + 96 + 96 * i, 8);
+    }
+  }
+}
+
+/* PROCTa's (line 5360): FNq, PROCUa's markers for the change speeds (line
+ * 5750) and the money (PROCa at 946, 56).
  */
 static void gears(struct sr *g, uint8_t *px, const struct front *f)
 {
-  char line[24];
+  char text[24];
   int  i;
   int  k;
   int  y;
 
-  for (i = 40; i <= 356; i += 40)   /* the time axis, 15 at the tens */
-  {
-    box(px, (164 + 2 * i) >> 2, (1023 - 64 - 24) >> 2, 1, 6, WHITE);
-    snprintf(line, sizeof line, "%d", i / 10);
-    put(g, px, (164 + 2 * i - 8) >> 2, (1023 - 64 + 12) >> 2, WHITE, line);
-  }
-  for (i = 0; i <= 26; i++)   /* the speed axis: 2 at 230-250 */
-  {
-    box(px, (164 - 16) >> 2, (1023 - 64 - 16 * i) >> 2, 4, 1, i >= 23 && i <= 25 ? 2 : WHITE);
-    if (i == 0 || i == 6 || i == 12 || i == 15 || i == 20 || i == 22 || i == 26)
-    {
-      snprintf(line, sizeof line, "%d", i * 10);
-      put(g, px, (164 - 64) >> 2, (1023 - 64 - 16 * i - 8) >> 2, WHITE, line);
-    }
-  }
-  box(px, (164 - 16) >> 2, (1023 - 64) >> 2, 656 >> 2, 1, 3);
-  box(px, (164 - 16) >> 2, (1023 - 64 - 352) >> 2, 1, 352 >> 2, 3);
-  curve(px, &f->d, 1, 2);
-  curve(px, &f->d, 0, 5);
+  fnq(g, px, f->d.gear, f->d.engine, 0);
   box(px, 48 >> 2, (1023 - 468) >> 2, 32 >> 2, 420 >> 2, 6);
   for (i = 0; i < 4; i++)
   {
     y = (int)(1.6 * f->d.gear[i]) + 48;
     for (k = 0; k < 8; k++)
       box(px, 48 >> 2, ((1023 - y - 32) >> 2) + k, k < 4 ? k * 2 + 1 : (7 - k) * 2 + 1, 1, 2 + i * 3);
-    snprintf(line, sizeof line, "%d", i + 2);
-    put(g, px, 48 >> 2, (1023 - y - 28) >> 2, 9, line);
+    snprintf(text, sizeof text, "%d", i + 2);
+    put(g, px, 48 >> 2, (1023 - y - 28) >> 2, 9, text);
     box(px, (348 + i * 198) >> 2, (1023 - 704) >> 2, 72 >> 2, 32 >> 2, 6);
-    snprintf(line, sizeof line, "%ld", (long)f->d.gear[i]);
-    put(g, px, (348 + i * 198 + 24) >> 2, (1023 - 700) >> 2, 2 + i * 3, line);
+    snprintf(text, sizeof text, "%ld", (long)f->d.gear[i]);
+    put(g, px, (348 + i * 198 + 24) >> 2, (1023 - 700) >> 2, 2 + i * 3, text);
   }
-  snprintf(line, sizeof line, "%ld cr", (long)f->d.money);
-  put(g, px, 946 >> 2, (1023 - 56 - 8) >> 2, GREEN, line);
+  snprintf(text, sizeof text, "\xA3 %ld", (long)f->d.money);
+  shadowed(g, px, 946, 56, 5, text);
 }
 
 /* PROCza's PROCa labels (lines 15490-15510): 15 when on, 0 (unseen on
@@ -1864,37 +2039,39 @@ void front_performance(struct sr           *g,
                        int                  slot,
                        int                  player)
 {
-  static const char *const item[] = { "Engine", "Tyres", "Nitro", "Turbo boost", "Rating" };
-  char    line[48];
+  static const char *const icon[] = { "engine", "wheels", "nitro", "boost", "rating" };
+  static const int         colour[] = { WHITE, 8, 5, 12, 5 };
+  struct button b;
   int32_t s[STATS];
-  int32_t v[5];
-  struct gear_run run;
-  int i;
+  double  v[5];
+  int     rating;
+  int     x;
+  int     y;
+  int     i;
 
-  memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
   game_stats(g, d, slot, player, s);
-  game_gear_run(s + 4, s[0], 1, &run);  /* FNq: N%!12 = 1 */
-  snprintf(line, sizeof line, "Entrant : %s", game_entrant(g, d, league, track, slot, player));
-  centre(g, px, 28, YELLOW, line);
-  v[0] = s[0] / 3;  /* line 14050 */
-  v[1] = s[1] / 2;
+  rating = game_rating(g, d, league, track, slot, player);
+  front_browse(g, px, game_entrant(g, d, league, track, slot, player), slot, rating,
+               game_rating_name(rating), 4);
+  memmove(px, px + 53 * FRONT_W, 128 * FRONT_W);  /* RECTANGLE 0,302,1280,512 TO 0,512 */
+  panel(px, 3, 640, 260, 1200, 470);
+  fnq(g, px, s + 4, s[0], 4);
+  v[0] = s[0] / 3.0;  /* lines 14050-14060 */
+  v[1] = s[1] / 2.0;
   v[2] = s[2];
   v[3] = s[3];
-  v[4] = game_rating(g, d, league, track, slot, player);
+  v[4] = rating;
   for (i = 0; i < 5; i++)
   {
-    put(g, px, 64, 64 + i * 16, GREY, item[i]);
-    snprintf(line, sizeof line, "%4ld", (long)v[i]);
-    put(g, px, 208, 64 + i * 16, i == 0 ? WHITE : i == 1 ? 8 : i == 3 ? YELLOW : GREEN, line);
+    b.ox = 48;
+    b.oy = -16 * i;
+    b.col = 9;
+    b.row = 6 + i;
+    b.type = 1;
+    button_at(&b, &x, &y);
+    sprite(g, px, icon[i], x, y, 1);
+    procf(g, px, i < 2, 1100, 460 - 94 * i, v[i], colour[i]);
   }
-  for (i = 0; i < 4; i++)
-  {
-    snprintf(line, sizeof line, "Gear %d at %3ld mph", i + 2, (long)s[4 + i]);
-    centre(g, px, 160 + i * 12, WHITE, line);
-  }
-  snprintf(line, sizeof line, "Top speed %ld mph", (long)run.top);
-  centre(g, px, 212, GREEN, line);
-  centre(g, px, 236, WHITE, "Return or Escape: back");
 }
 
 void front_advice(struct sr *g, uint8_t *px)
@@ -1952,7 +2129,6 @@ void front_draw(struct sr          *g,
   char line[48];
   int  i;
   int  y;
-  struct gear_run run;
 
   d = &f->d;
   memset(px, BLACK, FRONT_W * FRONT_H);
@@ -1996,10 +2172,6 @@ void front_draw(struct sr          *g,
   case GEARS:
     grid(g, px, f);
     gears(g, px, f);
-    game_gear_run(d->gear, d->engine, f->full, &run);
-    put(g, px, 204, (1023 - 412) >> 2, WHITE, "Top speed");
-    snprintf(line, sizeof line, "%ld mph", (long)run.top);
-    put(g, px, 204, ((1023 - 412) >> 2) + 10, WHITE, line);
     break;
   case KEYS:
     for (i = 0, y = 32; i < BINDINGS; i++, y += 14)

@@ -31,6 +31,12 @@ int load_names(const char *dir, uint8_t *out, uint32_t size);
  */
 int load_icons(const char *dir, uint8_t *out, uint32_t size);
 
+/* Code.SRText (line 50): VDU 23 definitions of the characters the front
+ * end prints; those from 128 to 255 go to glyph, a byte a row, the left
+ * pixel in bit 7 (all 0 if the file is missing). Returns 0 or -1.
+ */
+int load_text(const char *dir, uint8_t glyph[128][8]);
+
 /* *CLOAD: unpack dir/name (a ,154 packed file such as Pictures/Pic2) to
  * out, which holds size bytes, the file's unpacked size. Returns 0 or -1.
  */

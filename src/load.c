@@ -97,27 +97,53 @@ static int load_file(struct sr  *g,
   return unpack_file(dir, name, g->mem + at, ARC_MEM_SIZE - at) != 0 ? 0 : -1;
 }
 
-int load_icons(const char *dir, uint8_t *out, uint32_t size)
+/* Read dir/Code/name, with the file type suffix ,type or none, to out
+ * (size bytes). Returns the bytes read, or 0.
+ */
+static size_t load_plain(const char *dir,
+                         const char *name,
+                         const char *type,
+                         uint8_t    *out,
+                         uint32_t    size)
 {
   char   path[512];
   FILE  *f;
   size_t got;
 
-  snprintf(path, sizeof path, "%s/Code/Icons,ff9", dir);
+  snprintf(path, sizeof path, "%s/Code/%s,%s", dir, name, type);
   f = fopen(path, "rb");
   if (f == NULL)
   {
-    snprintf(path, sizeof path, "%s/Code/Icons", dir);
+    snprintf(path, sizeof path, "%s/Code/%s", dir, name);
     f = fopen(path, "rb");
   }
   if (f == NULL)
   {
-    fprintf(stderr, "%s/Code/Icons: not found\n", dir);
-    return -1;
+    fprintf(stderr, "%s/Code/%s: not found\n", dir, name);
+    return 0;
   }
   got = fread(out, 1, size, f);
   fclose(f);
-  return got >= 12 ? 0 : -1;
+  return got;
+}
+
+int load_icons(const char *dir, uint8_t *out, uint32_t size)
+{
+  return load_plain(dir, "Icons", "ff9", out, size) >= 12 ? 0 : -1;
+}
+
+int load_text(const char *dir, uint8_t glyph[128][8])
+{
+  uint8_t buf[2560];
+  size_t  n;
+  size_t  i;
+
+  memset(glyph, 0, 128 * 8);
+  n = load_plain(dir, "SRText", "ff7", buf, sizeof buf);
+  for (i = 0; i + 10 <= n && buf[i] == 23; i += 10)
+    if (buf[i + 1] >= 128)
+      memcpy(glyph[buf[i + 1] - 128], buf + i + 2, 8);
+  return n > 0 ? 0 : -1;
 }
 
 int load_names(const char *dir, uint8_t *out, uint32_t size)

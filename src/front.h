@@ -177,8 +177,9 @@ void front_entrants(struct sr           *g,
  */
 void front_advice(struct sr *g, uint8_t *px);
 
-/* PROCjb (line 14030): the browser's Performance, slot's engine, tyres,
- * nitro, turbo boost and rating, its gears and FNq's top speed with them.
+/* PROCjb (line 14030): the browser's Performance over its screen (drawn
+ * here by front_browse) moved up: FNq's graph of slot's gears and the
+ * engine, tyres, nitro, turbo boost and rating icons with their values.
  */
 void front_performance(struct sr           *g,
                        uint8_t             *px,
