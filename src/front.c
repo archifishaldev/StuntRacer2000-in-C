@@ -69,8 +69,8 @@ static const struct button practice_button[] =
   { "return", "Return to Menu", 20, 16, 10, 11, 2 }
 };
 
-/* PROCva's (lines 3330-3350), in pick_killer's order. ponytail: the lives
- * buttons stay when at 99 or 1, where the original hides them.
+/* PROCva's (lines 3330-3350), in pick_killer's order: hidden() drops
+ * Increase Lives at 99 and Decrease Lives at 1.
  */
 static const struct button killer_button[] =
 {
@@ -82,8 +82,8 @@ static const struct button killer_button[] =
 };
 
 /* PROCwa's (lines 4911-4940), in game_buy's order, then Gear Ratios and
- * Return to Menu. ponytail: Masonic Help and Sabotage stay when they cannot
- * be bought, where the original hides them.
+ * Return to Menu: hidden() drops Masonic Help and Sabotage as lines
+ * 4930-4940 do.
  */
 static const struct button garage_button[] =
 {
@@ -139,9 +139,8 @@ static const struct button option_button[] =
   { "return", "Main Menu", 20, 8, 10, 4, 2 }
 };
 
-/* FNk's (lines 13350-13370), in front_browse_key's order. ponytail:
- * Previous and Next Driver stay at the first and last car, where the
- * original hides them.
+/* FNk's (lines 13350-13370), in front_browse_key's order: browse_hidden()
+ * drops Previous and Next Driver at the first and last car.
  */
 static const struct button browse_button[] =
 {
@@ -293,9 +292,14 @@ static void button_at(const struct button *b, int *x, int *y)
 }
 
 /* FNm moves the pointer with the arrow keys; the port moves from button
- * to the nearest one in the arrow's direction instead.
+ * to the nearest one in the arrow's direction instead, skipping the
+ * buttons in the bit mask hide. Key 0 takes the nearest in any direction.
  */
-static int nearest(const struct button *b, int n, int from, int key)
+static int nearest(const struct button *b,
+                   int                  n,
+                   unsigned             hide,
+                   int                  from,
+                   int                  key)
 {
   int best;
   int cost;
@@ -318,11 +322,13 @@ static int nearest(const struct button *b, int n, int from, int key)
     button_at(&b[i], &x, &y);
     dx = x + button_size(b[i].type) / 2 - x0;
     dy = y + button_size(b[i].type) / 2 - y0;
-    if (key == KEY_LEFT || key == KEY_RIGHT)
+    if (key == 0)
+      c = abs(dx) + abs(dy);
+    else if (key == KEY_LEFT || key == KEY_RIGHT)
       c = (key == KEY_RIGHT ? dx : -dx) > 0 ? abs(dx) + 2 * abs(dy) : -1;
     else
       c = (key == KEY_UP ? dy : -dy) > 0 ? abs(dy) + 2 * abs(dx) : -1;
-    if (i != from && c >= 0 && c < cost)
+    if (i != from && !(hide >> i & 1) && c >= 0 && c < cost)
     {
       best = i;
       cost = c;
@@ -358,6 +364,33 @@ static const struct button *buttons(const struct front *f, int *n)
     *n = 0;
     return NULL;
   }
+}
+
+/* the screen's buttons the original does not draw, as a bit mask: PROCva's
+ * lives at 99 and 1 (lines 3340-3350); PROCwa's Masonic Help and Sabotage
+ * unless qualified outside the final, with a grid place to gain or no
+ * sabotage yet (lines 4930-4940)
+ */
+static unsigned hidden(const struct front *f)
+{
+  unsigned hide;
+  int      open;
+
+  hide = 0;
+  if (f->screen == KILLER)
+    hide = (f->lives >= 99) << 2 | (f->lives <= 1) << 3;
+  if (f->screen == GARAGE)
+  {
+    open = f->d.qualified && f->d.league != 5;
+    hide = !(open && f->d.grid > 0) << 5 | !(open && !f->d.sabotage) << 6;
+  }
+  return hide;
+}
+
+/* FNk's Previous and Next Driver at grid slot `slot` (lines 13350-13360) */
+static unsigned browse_hidden(int slot)
+{
+  return (slot <= 0) | (slot >= 5) << 1;
 }
 
 /* PROCza's buttons that show a setting (lines 15310-15480): FNo's
@@ -774,7 +807,7 @@ static int video_key(struct front *f, int key)
   return FRONT_MENU;
 }
 
-int front_key(struct sr *g, struct front *f, int key)
+static int screen_key(struct sr *g, struct front *f, int key)
 {
   const struct button *b;
   int n;
@@ -836,7 +869,7 @@ int front_key(struct sr *g, struct front *f, int key)
     }
     else if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT)
     {
-      f->row = nearest(b, n, f->row, key);
+      f->row = nearest(b, n, hidden(f), f->row, key);
       f->note = NULL;
     }
     return FRONT_MENU;
@@ -857,6 +890,22 @@ int front_key(struct sr *g, struct front *f, int key)
     return FRONT_MENU;
   f->bind = f->row;
   return FRONT_BIND;
+}
+
+/* a key, then the nearest shown button when the chosen one hides (the
+ * original leaves the pointer over the gap)
+ */
+int front_key(struct sr *g, struct front *f, int key)
+{
+  const struct button *b;
+  int                  r;
+  int                  n;
+
+  r = screen_key(g, f, key);
+  b = buttons(f, &n);
+  if (b != NULL && hidden(f) >> f->row & 1)
+    f->row = nearest(b, n, hidden(f), f->row, 0);
+  return r;
 }
 
 int front_won(const struct front *f)
@@ -1393,6 +1442,8 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
   chosen = "";
   for (i = 0; i < n; i++)
   {
+    if (hidden(f) >> i & 1)
+      continue;
     label = face(f, i, &name, &tc, buf, sizeof buf);
     if (i == f->row)
       chosen = strcpy(chosen_buf, label);
@@ -1699,16 +1750,26 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
   memcpy(px, top, sizeof top);
 }
 
-int front_browse_key(int *chosen, int key)
+int front_browse_key(int *chosen, int slot, int key)
 {
   static const int act[] = { KEY_LEFT, KEY_RIGHT, 'i', 'a', 'p', KEY_OK };
+  int              k;
 
   if (key == KEY_LEFT || key == KEY_RIGHT || key == KEY_UP || key == KEY_DOWN)
   {
-    *chosen = nearest(browse_button, N(browse_button), *chosen, key);
+    *chosen = nearest(browse_button, N(browse_button), browse_hidden(slot), *chosen, key);
     return 0;
   }
-  return key == KEY_OK ? act[*chosen] : key;
+  if (key != KEY_OK)
+    return key;
+  k = act[*chosen];
+  if (k == KEY_LEFT || k == KEY_RIGHT)  /* off Previous or Next once it hides at the new slot */
+  {
+    slot += k == KEY_RIGHT ? 1 : -1;
+    if (browse_hidden(slot) >> *chosen & 1)
+      *chosen = nearest(browse_button, N(browse_button), browse_hidden(slot), *chosen, 0);
+  }
+  return k;
 }
 
 void front_browse(struct sr  *g,
@@ -1735,6 +1796,8 @@ void front_browse(struct sr  *g,
   panel(px, 3, 640, 248, 900, 64);
   for (i = 0; i < N(browse_button); i++)
   {
+    if (browse_hidden(slot) >> i & 1)
+      continue;
     button_at(&browse_button[i], &x, &y);
     sprite(g, px, browse_button[i].sprite, x, y, 2);
     outline(px, x - 4, y - 4, button_size(2), button_size(2), i == chosen ? WHITE : 9);

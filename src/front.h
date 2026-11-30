@@ -154,13 +154,13 @@ void front_browse(struct sr  *g,
                   const char *word,
                   int         chosen);
 
-/* A key in the entrant browser: the arrows move `chosen` between its
- * buttons (and give 0); Return gives the chosen button's key: KEY_LEFT and
- * KEY_RIGHT for Previous and Next Driver, 'i', 'a' and 'p' for
- * Information, Advice and Performance and KEY_OK for Play. Others are
- * given back.
+/* A key in the entrant browser at grid slot `slot`: the arrows move
+ * `chosen` between its shown buttons (and give 0); Return gives the chosen
+ * button's key: KEY_LEFT and KEY_RIGHT for Previous and Next Driver, 'i',
+ * 'a' and 'p' for Information, Advice and Performance and KEY_OK for Play.
+ * Others are given back.
  */
-int front_browse_key(int *chosen, int key);
+int front_browse_key(int *chosen, int slot, int key);
 
 /* PROCib (line 13840): the browser's Information, a table of the six
  * entrants (the player in slot `player`) on the loaded track.

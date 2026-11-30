@@ -1245,7 +1245,7 @@ static int run(struct runimage *p)
           p->browse.info = k != KEY_OK && k != KEY_BACK ? p->browse.info : 0;
           continue;
         }
-        k = front_browse_key(&p->browse.button, k);
+        k = front_browse_key(&p->browse.button, p->browse.slot, k);
         if (k == 'i' || k == 'I') /* Information: PROCib */
         {
           browse_info(p, 1);

@@ -4,26 +4,19 @@ Stunt Racer 2000 port: pending jobs
 Line numbers are those of orig/re/runimage.bas.
 
 Screen wipes (Vb% &7460C, h% &749F8)
-- Startup: wipe away after the intro (line 1620).
 - h% A%=1 B%=1 (a copy between banks) before panels such as PROCQ's video
   details and PROCd's notices: check what it shows and whether it matters.
 
 Front end
-- Track information (PROCMa(TRUE)) before a practice or qualifying session
-  (line 3930), then the wipe away.
-- FNk(TRUE) zoom backdrop before the championship scroll (PROCgb), the
-  attract-mode title (PROCua) and the race marshals' notices (PROCab,
-  line 7330).
-- PROCa: titles typed letter by letter, with their "Start" clicks (off with
-  Fast Menu).
-- PROCia: palette fades between screens (off with Fast Menu).
-- "Zoom" sounds of FNk's other transitions.
-- Button icons.
+- FNk(TRUE) zoom backdrop before the attract-mode title (PROCua) and the
+  race marshals' notices (PROCab, line 7330).
 - Speaker option (the machine's internal speaker).
 - Engine sound choice EMOD (src/sound.c loads Engine only).
+- Gear Ratios: FNq's glyph labels and its lines marking the times to speed.
 
 Entrant browser
-- Graphs (also missing on the Gears screen).
+- Performance (PROCjb): FNq's graph and the engine, wheels, nitro, boost
+  and rating icons (lines 14040-14060).
 - Each car's colour in its view.
 
 Approximations to revisit
@@ -37,7 +30,5 @@ Approximations to revisit
 - music.c: per-channel hang counters (&1764) left out.
 
 
-
-- Ensure game core and frontend are separated.
-- Remove all mutable statics - replace with a single game state structure which is passed into every function that needs it.
+Upload to github
 
