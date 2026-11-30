@@ -199,6 +199,8 @@ whichever series is chosen; series 2's are in `other[0]` to `other[4]`.
 | `killer_wins`         | 3      | Killer games won                                             |
 | `cheat`               | 23     | a cheat's name was entered, 0 or 1                           |
 | `factor`              | 24     | multiplies the car's grip, engine and gears, 1 to start      |
+| `control`             | 1      | control method: 0 Keyboard, 1 Mouse, 2 Joystick              |
+| `mouse`               | 6      | the mouse's speed, 1–3 (MOUSESTEP twice it)                  |
 
 `a%()` is the original's driver array (`a%(player, i)`), whose `Drivers`
 files the main menu's Load and Save Player read and write (see

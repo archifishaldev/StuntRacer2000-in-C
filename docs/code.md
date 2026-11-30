@@ -411,13 +411,25 @@ menus after a race keep them. The port calls it at the same places: PROCq's
 
 The player's control bits are in car `+&54`: 1 and 2 steer, 4 accelerates,
 8 brakes, `&10` burns nitro (with 4 or 8) and `&20` fires the turbo boost.
-The port's keys and game controller buttons for them are redefinable and
-kept in `keys.txt` in the SDL preference directory, beside `driver.txt` and `driver2.txt`; each player has
-six bindings (P2 defaults: N, M, A, Q, Tab and left Shift). They come from the input
-driver at `&7555C`, which reads the keyboard (redefinable tables), joystick or
-mouse. Its common tail (`&7557C`) adds bit `&40` once the player's laps are done and records the bits for the instant replay.
+They come from the input driver at `&7555C`, which jumps through the
+table at `&75540` by the player's device (FNJ of the driver's control
+method `a%(player, 1)`, line 2580): 0 and 1 the keys (`&7574C`, `&757CC`),
+3 the mouse (`&75A34`), 4 the serial link, 5 the RTFM joystick and 6
+Acorn's. The mouse steers by the pointer's x, which line 10560 puts at 640
+with MOUSESTEP `a%(player, 6)`·2: 64 OS units or more either side steers;
+Menu accelerates, Select brakes and Adjust burns nitro, with Space the
+turbo boost. The main menu's control method buttons (PROCY, line 2440)
+step `a%(player, 1)` through Keyboard, Mouse and Joystick (FNt); Adjust on
+Mouse steps its speed 1 to 3, and two drivers may not both have the mouse
+(a loaded driver gives it up, PROCY(eh%, 99)). The port's `controls`
+callback is given each racing player's method: the keys or game
+controller buttons, which are redefinable and kept in `keys.txt` in the
+SDL preference directory, beside `driver.txt` and `driver2.txt` (each
+player has six bindings; P2 defaults: N, M, A, Q, Tab and left Shift), or
+the host's mouse, its moves stepped as RISC OS's. The port's Adjust on
+Keyboard or Joystick opens the screen that redefines them. Its common tail (`&7557C`) adds bit `&40` once the player's laps are done and records the bits for the instant replay.
 
-As in the original, whose main menu has New, Load, Save, Garage and Series table items for drivers 1 and 2, there are two drivers, each with its own season. The main menu's Change Driver button picks which one plays a one-player session and is shown by the other screens; a two-player session pairs the chosen driver (player 1) with the other (player 2). Driver 1 is kept in `driver.txt`, driver 2 in `driver2.txt`. The Options screen's Load driver and Save driver (PROCO and PROCP, lines 7200 and 7370) read and write the original's `Drivers` files, so the game's own (`Default`, `Jesper`, `Restore1`...) load and the port's saves (`Drivers.<name>` in the preference directory) load in the original. A file is BASIC's `PRINT#` of the name (`&00`, the length, the characters reversed) and `a%(player, 0)` to `a%(player, 79)` EOR 170, then their sum AND 65535 (each `&40` and four bytes, high byte first). A wrong sum suspends the driver, as line 7330 does: FNk(TRUE)'s zoom of the loaded track and the race marshals' notice over it (PROCd style 1 at 640, 654), until a key. The port keeps only the fields it uses: on saving, the rest are those of a new driver (`a%(2)` TRUE, `a%(6)` and `a%(24)` 1, the seasons of series 3 to 9 in league 1 at track 1), so `Drivers.Default` saves back the same, byte for byte.
+As in the original, whose main menu has New, Load, Save, Garage and Series table items for drivers 1 and 2, there are two drivers, each with its own season. The main menu's Change Driver button picks which one plays a one-player session and is shown by the other screens; a two-player session pairs the chosen driver (player 1) with the other (player 2). Driver 1 is kept in `driver.txt`, driver 2 in `driver2.txt`. The Options screen's Load driver and Save driver (PROCO and PROCP, lines 7200 and 7370) read and write the original's `Drivers` files, so the game's own (`Default`, `Jesper`, `Restore1`...) load and the port's saves (`Drivers.<name>` in the preference directory) load in the original. A file is BASIC's `PRINT#` of the name (`&00`, the length, the characters reversed) and `a%(player, 0)` to `a%(player, 79)` EOR 170, then their sum AND 65535 (each `&40` and four bytes, high byte first). A wrong sum suspends the driver, as line 7330 does: FNk(TRUE)'s zoom of the loaded track and the race marshals' notice over it (PROCd style 1 at 640, 654), until a key. The port keeps only the fields it uses: on saving, the rest are those of a new driver (`a%(2)` TRUE, the seasons of series 3 to 9 in league 1 at track 1), so `Drivers.Default` saves back the same, byte for byte.
 
 A new driver's name can be a cheat (PROCka, lines 2670-2780, `game_cheat`): the names are in `k%()` (line 14420) as letters less 65, and the name need only begin with one. XtraWonga sets the money to $50,000, SkiptraXB moves to the next track (PROCGa), AardvarK qualifies with no best lap at a random grid place and BettaCar adds 1 to `a%(24)`, which PROC_a multiplies into the car's grip, engine and gears. The cheat is applied to the other driver (`a%(3 − n)`), which is marked (`a%(23)` = TRUE), and no new driver is made. ponytail: the original flashes colour 0 for half a second; the port does not.
 

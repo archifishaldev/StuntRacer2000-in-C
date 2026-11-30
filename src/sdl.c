@@ -47,9 +47,9 @@ static const struct
 };
 
 /* The players' controls (sr2000.h's control bits): keys and game controller buttons,
- * redefinable from the front end and kept in keys.txt. The original reads a
- * redefinable table in its input driver (&7555C). Player 2 has the second
- * game controller.
+ * redefinable from the front end and kept in keys.txt. The original's input
+ * driver (&7555C) reads fixed keys, a joystick or the mouse. Player 2 has the
+ * second game controller.
  */
 static const int default_key[BINDINGS] =
 {
@@ -81,44 +81,94 @@ struct platform
   SDL_Gamepad     *pad[2];
   SDL_Event        press;  /* the last key or button down */
   char             names[BINDINGS][48];
+  float            mouse_x;  /* the mouse in OS units, 0-1279, for the Mouse control method */
 };
 
 #define STICK 12000   /* the left stick steers past this */
 
-static void controls(void   *opaque,
-                     uint8_t key_state[256],
-                     int32_t race_input[2])
+/* &75A34, the mouse: the pointer, put at 640 as the race starts (line
+ * 10560), steers once 64 OS units off; Menu accelerates, Select brakes,
+ * Adjust burns nitro. The turbo boost is the player's key. ponytail: the
+ * host's mouse moves the pointer a pixel as a mouse step, whatever its
+ * speed setting.
+ */
+static int32_t mouse(struct platform *p, int step, const bool *ks, int b)
+{
+  float                dx;
+  SDL_MouseButtonFlags m;
+  int32_t              bits;
+
+  m = SDL_GetRelativeMouseState(&dx, NULL);
+  p->mouse_x = SDL_clamp(p->mouse_x + dx * (float)(step * 2), 0.0f, 1279.0f);
+  bits = p->mouse_x - 640 <= -64 ? 1 : p->mouse_x - 640 >= 64 ? 2 : 0;
+  if (m & SDL_BUTTON_MASK(SDL_BUTTON_MIDDLE))
+    bits |= 4;
+  if (m & SDL_BUTTON_MASK(SDL_BUTTON_LEFT))
+    bits |= 8;
+  if (m & SDL_BUTTON_MASK(SDL_BUTTON_RIGHT))
+    bits |= 0x10;
+  if (ks[p->bind_key[b + 5]])
+    bits |= 0x20;
+  return bits;
+}
+
+static void controls(void         *opaque,
+                     const int32_t method[2],
+                     uint8_t       key_state[256],
+                     int32_t       race_input[2])
 {
   struct platform *p;
   const bool  *ks;
   size_t       i;
+  int          grab;
   int          n;
   int32_t      bits;
-  SDL_Gamepad *c;
   int          b;
+  int          m;
+  SDL_Gamepad *c;
   int          x;
+  SDL_Window  *win;
 
   p = opaque;
   ks = SDL_GetKeyboardState(NULL);
   for (i = 0; i < sizeof keymap / sizeof keymap[0]; i++)
     key_state[keymap[i].key] = ks[keymap[i].sc];
+  grab = 0;
   for (n = 0; n < 2; n++)
   {
     bits = 0;
-    c = p->pad[n];
-    for (i = 0; i < CONTROLS; i++)
+    b = n * CONTROLS;
+    m = method != NULL ? method[n] : CONTROL_KEYBOARD;
+    c = m == CONTROL_JOYSTICK ? p->pad[n] : NULL;
+    if (m >= CONTROL_MOUSE && m < CONTROL_JOYSTICK)
     {
-      b = n * CONTROLS + (int)i;
-      if (ks[p->bind_key[b]] || (c != NULL && SDL_GetGamepadButton(c, (SDL_GamepadButton)p->bind_pad[b])))
-        bits |= 1 << i;
+      bits = mouse(p, m - CONTROL_MOUSE + 1, ks, b);
+      grab = 1;
     }
-    if (c != NULL)
+    else if (c == NULL)
     {
+      for (i = 0; i < CONTROLS; i++)
+        if (m == CONTROL_KEYBOARD && ks[p->bind_key[b + (int)i]])
+          bits |= 1 << i;
+    }
+    else
+    {
+      for (i = 0; i < CONTROLS; i++)
+        if (SDL_GetGamepadButton(c, (SDL_GamepadButton)p->bind_pad[b + (int)i]))
+          bits |= 1 << i;
       x = SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_LEFTX);
       bits |= x < -STICK ? 1 : x > STICK ? 2 : 0;
     }
     race_input[n] = bits;
   }
+  if (!grab)
+  {
+    p->mouse_x = 640;   /* MOUSETO 640, 512 for the next race */
+    SDL_GetRelativeMouseState(NULL, NULL);
+  }
+  win = SDL_GetRenderWindow(p->ren);
+  if (SDL_GetWindowRelativeMouseMode(win) != (grab != 0))
+    SDL_SetWindowRelativeMouseMode(win, grab != 0);
 }
 
 static void save_keys(const struct platform *p, const char *path)

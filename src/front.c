@@ -35,7 +35,8 @@ struct button
 /* PROCha's (lines 570-810), all of them: hidden() keeps those the players
  * (P%), ob% and kb% show. The top row is PROCe(20, 8)'s for one player and
  * PROCe(216, 8)'s for two (line 700). Player 1's are first so that go()'s
- * row 0 is Practice. The control buttons show con0, Keyboard (FNt).
+ * row 0 is Practice. The control buttons show each driver's method
+ * (main_face).
  */
 static const struct button main_button[] =
 {
@@ -557,9 +558,17 @@ static const char *option_face(const struct front *f,
   return buf;
 }
 
+/* Driver k (0 or 1), whichever is chosen. */
+static const struct driver *driver(const struct front *f, int k)
+{
+  return k == f->who ? &f->d : &f->other;
+}
+
 /* PROCha's buttons that show a setting: the final's qualify and race (G$
  * and y$, lines 430-490), ob%'s players (750-800), G%'s serial speed
- * (730-740) and T%'s drive (640)
+ * (730-740), T%'s drive (640) and each driver's control method, M$, vb%
+ * and FNt (570-610). ponytail: the joystick is the Acorn one (ya%), the
+ * port having no RTFM.
  */
 static const char *main_face(const struct front *f,
                              int                 i,
@@ -568,8 +577,9 @@ static const char *main_face(const struct front *f,
                              char               *buf,
                              size_t              size)
 {
-  int final;
-  int qualified;
+  int                  final;
+  int                  qualified;
+  const struct driver *d;
 
   final = f->d.league == 5 && f->d.track == 1;
   qualified = final && f->d.qualified;
@@ -580,6 +590,15 @@ static const char *main_face(const struct front *f,
   }
   switch (main_code[i])
   {
+  case 3:
+  case 8:
+    d = driver(f, main_code[i] == 8);
+    *name = d->control == 1 ? "con1" : d->control == 2 ? "con2" : "con0";
+    if (d->control != 1)
+      return d->control == 2 ? "Acorn Joystick" : "Keyboard";
+    *tc = (int)d->mouse;
+    snprintf(buf, size, "Mouse (%ld)", (long)d->mouse);
+    return buf;
   case 13:
     *name = final ? "qualifyf" : "qualify";
     return final ? "Final Qualify" : "Qualify";
@@ -855,6 +874,33 @@ static int pick_killer(struct front *f)
   }
 }
 
+/* PROCY (lines 2440-2570): Select and Menu step driver k's control
+ * method; Adjust steps the mouse's speed. Two drivers may not both have
+ * the mouse. The port's Adjust on the keys or the joystick redefines them.
+ */
+static int pick_control(struct front *f, int k, int p)
+{
+  struct driver *d;
+  int32_t        was;
+
+  d = k == f->who ? &f->d : &f->other;
+  if (p == 0 && d->control != 1)
+  {
+    go(f, KEYS);
+    return FRONT_MENU;
+  }
+  if (p == 0)
+  {
+    d->mouse = d->mouse % 3 + 1;
+    return FRONT_SAVE;
+  }
+  was = d->control;
+  d->control = (d->control + p + 3) % 3;
+  if (f->second && d->control == 1 && driver(f, !k)->control == 1)
+    d->control = was;
+  return FRONT_SAVE;
+}
+
 /* FNU's choices (lines 1140-1440) */
 static int pick_main(struct front *f, int dir)
 {
@@ -918,10 +964,9 @@ static int pick_main(struct front *f, int dir)
   case 22:  /* PROCua (line 1360) */
     go(f, SHOW);
     return FRONT_SHOW_KEYS;
-  case 3:   /* PROCY: the port's keys to redefine, not a control method */
+  case 3:   /* PROCY(1, p%) and PROCY(2, p%) */
   case 8:
-    go(f, KEYS);
-    return FRONT_MENU;
+    return pick_control(f, code == 8, dir);
   case 0:   /* PROCka(1) and PROCka(2) */
   case 5:
     lend(f, code == 5);

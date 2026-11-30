@@ -819,6 +819,23 @@ static const uint32_t *pointer(struct runimage *p)
   return p->out;
 }
 
+/* The racing players' control methods (FNJ, line 2580) into m. */
+static const int32_t *method(const struct front *f, int32_t m[2])
+{
+  const struct driver *d[2];
+  int                  n;
+
+  d[0] = &f->d;
+  d[1] = &f->other;
+  for (n = 0; n < 2; n++)
+  {
+    m[n] = d[n]->control == 1 ? CONTROL_MOUSE + d[n]->mouse - 1 : d[n]->control == 2 ? CONTROL_JOYSTICK : CONTROL_KEYBOARD;
+  }
+  if (!f->two)
+    m[1] = CONTROL_KEYBOARD;
+  return m;
+}
+
 /* FNm (lines 1000-1040, FNz, FNA, FNV and FNW at 14820-14850): while
  * an arrow, ', /, Z or X is held the pointer moves 16 OS units (4 pixels)
  * a vsync, five a frame. 1 if it moved. ponytail: the host's mouse is not
@@ -831,7 +848,6 @@ static int arrows(struct runimage *p)
   int            dy;
 
   k = p->g->key_state;
-  p->h->controls(p->h->opaque, p->g->key_state, p->g->race_input);
   dx = (k[0x79] || k[0x42]) - (k[0x19] || k[0x61]);
   dy = (k[0x29] || k[0x68]) - (k[0x39] || k[0x4F]);
   if (dx == 0 && dy == 0)
@@ -1593,6 +1609,7 @@ static int run(struct runimage *p)
   int                   grid;     /* frames left on the grid before the race loop, -1 unset */
   int                   panel;    /* a loaded video's panel is showing */
   uint32_t              panel_at;
+  int32_t               m[2];     /* the racing players' control methods */
   char                  date[40];
   const uint8_t        *scr;
   int                   replaying;
@@ -1951,6 +1968,8 @@ static int run(struct runimage *p)
           game_series(&f->d, f->series);
           f->have = 1;
           f->second = f->second || f->who;  /* Load Player 2 */
+          if (f->second && f->d.control == 1 && f->other.control == 1)
+            f->d.control = 0;   /* PROCY(eh%, 99): one mouse */
           save_drivers(f, p->driver_path, p->driver2_path);
         }
         if (k == -2)    /* line 7330: FNk(TRUE), then the notice */
@@ -2171,7 +2190,7 @@ static int run(struct runimage *p)
     }
     else if (racing)
     {
-      h->controls(h->opaque, g->key_state, g->race_input);
+      h->controls(h->opaque, attract || replaying ? NULL : method(f, m), g->key_state, g->race_input);
       lock(p);
       k = race_loop(g);
       if (attract && !attract_step(p))
@@ -2293,6 +2312,8 @@ static int run(struct runimage *p)
         front_scroll(g, menu, 0, (int32_t)((ticks(p) - scroll_at) / 20));
       present(p, frame == shot_at, menu, picture(p, front_picture(f)));
     }
+    if (!racing)    /* the keys for arrows(), and the mouse let go */
+      h->controls(h->opaque, NULL, g->key_state, g->race_input);
     if (!racing && !attract && !story && f->bind < 0 && f->warn == NULL &&
         (p->browse.on ? p->browse.step < 0 : front_fnm(f) && front_fnm(f) != 8) && arrows(p))
     {

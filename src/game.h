@@ -46,6 +46,8 @@ struct driver
   int32_t killer_wins;  /* 3 */
   int32_t cheat;    /* 23, a cheat's name was entered */
   int32_t factor;   /* 24, multiplies the car's grip, engine and gears: 1 to start */
+  int32_t control;  /* 1, the control method (FNt): 0 Keyboard, 1 Mouse, 2 Joystick */
+  int32_t mouse;    /* 6, the mouse's speed, 1-3: MOUSESTEP twice it (line 10560) */
   char file[16];    /* b$(1, player): the file last loaded or saved, not saved itself */
 };
 

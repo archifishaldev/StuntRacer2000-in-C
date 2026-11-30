@@ -32,6 +32,11 @@ enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_DELETE, 
  */
 enum { CONTROLS = 6, BINDINGS = 2 * CONTROLS };
 
+/* A player's control method (FNt): the keys, the mouse at speed 1-3
+ * (CONTROL_MOUSE + speed - 1) or the player's game controller.
+ */
+enum { CONTROL_KEYBOARD, CONTROL_MOUSE, CONTROL_JOYSTICK = 4 };
+
 /* An event from the host. */
 enum
 {
@@ -73,9 +78,10 @@ struct sr_host
   int (*event)(void *opaque, struct sr_event *ev);
 
   /* The keys the car code reads, by RISC OS internal key number, and the
-   * players' control bits.
+   * players' control bits from each one's control method (CONTROL_*), or
+   * from the keys with method NULL (no race).
    */
-  void (*controls)(void *opaque, uint8_t key_state[256], int32_t race_input[2]);
+  void (*controls)(void *opaque, const int32_t method[2], uint8_t key_state[256], int32_t race_input[2]);
 
   /* Bind `binding` to the key or button of the last SR_PRESS (Escape
    * leaves it), and its name for the Controls screen.

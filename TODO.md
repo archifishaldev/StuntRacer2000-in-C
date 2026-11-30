@@ -10,8 +10,3 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 - Serial game (PROCqa, line 1920).
 - Tag game (`[&7046C]`), which needs the serial link.
 - Save Status.
-- The control method button.
-
-## Differences from the original
-
-- The control method buttons (`con0`) open the port's own text screen for binding keys.

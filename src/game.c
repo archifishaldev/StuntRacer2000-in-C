@@ -56,6 +56,16 @@ void game_new(struct driver *d, const char *name)
   d->other[0] = 1;
   d->other[1] = 1;
   d->factor = 1;
+  d->mouse = 1;
+}
+
+/* Keep a loaded driver's control method in range. */
+static void controls(struct driver *d)
+{
+  if (d->control < 0 || d->control > 2)
+    d->control = 0;
+  if (d->mouse < 1 || d->mouse > 3)
+    d->mouse = 1;
 }
 
 void game_series(struct driver *d, int32_t s)
@@ -1242,7 +1252,7 @@ int game_optimise(struct driver *d, int mode, int full)
   F(qualified) F(best) F(practices) F(qualifies) F(races) F(poles)          \
   F(places[0]) F(places[1]) F(places[2]) F(other[0]) F(other[1])          \
   F(other[2]) F(other[3]) F(other[4]) F(time) F(crashes) F(distance)      \
-  F(speed) F(killers) F(killer_wins) F(cheat) F(factor)
+  F(speed) F(killers) F(killer_wins) F(cheat) F(factor) F(control) F(mouse)
 
 /* The file holds series 1 in league... and series 2 in other[]. */
 int game_save(const struct driver *driver, const char *path)
@@ -1293,6 +1303,7 @@ int game_load(struct driver *d, const char *path)
 #undef F
   }
   fclose(f);
+  controls(d);
   return d->name[0] != '\0' ? 0 : -1;
 }
 
@@ -1303,12 +1314,16 @@ static int32_t *field(struct driver *d, int i)
   {
   case 0:
     return &d->killers;
+  case 1:
+    return &d->control;
   case 3:
     return &d->killer_wins;
   case 4:
     return &d->scanner;
   case 5:
     return &d->sabotage;
+  case 6:
+    return &d->mouse;
   case 7:
     return &d->money;
   case 8:
@@ -1370,8 +1385,8 @@ static int32_t *field(struct driver *d, int i)
 }
 
 /* a%(player, i) as the original keeps it, from field() or the defaults
- * of a new driver (Drivers.Default): 2 is TRUE, 6 is 1 and the
- * seasons of the series the port lacks are in league 1 at track 1.
+ * of a new driver (Drivers.Default): 2 is TRUE and the seasons of the
+ * series the port lacks are in league 1 at track 1.
  */
 static int32_t original(struct driver *d, int i)
 {
@@ -1384,7 +1399,7 @@ static int32_t original(struct driver *d, int i)
     return *v;
   if (i == 2)
     return -1;
-  return i == 6 || (i >= 30 && i < 50);
+  return i >= 30 && i < 50;
 }
 
 static int put_word(FILE *f, int32_t v)
@@ -1478,6 +1493,7 @@ int game_load_original(struct driver *d, const char *path)
   }
   n = i == 80 && get_word(f, &v) == 0 ? 0 : -1;
   fclose(f);
+  controls(d);
   if (n != 0)
     return -1;
   return (uint32_t)v == (sum & 65535) ? 0 : -2;

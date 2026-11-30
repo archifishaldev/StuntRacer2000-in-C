@@ -76,7 +76,14 @@ original's Select, Menu and Adjust, as Space, Return and Shift.
 | Nitro       | Return   | Tab        |
 | Turbo boost | Space    | Left Shift |
 
-Redefine them, keyboard or controller, from Controls on the main menu.
+Each driver's control method button on the main menu steps through
+Keyboard, Mouse and Joystick (a game controller), as in the original.
+With the mouse, moving it left or right steers, the middle button
+accelerates, the left brakes and the right burns nitro; the turbo boost
+stays on its key. Adjust (Shift or the right button) on Mouse changes
+its speed, 1 to 3. Only one driver may have the mouse. Adjust on
+Keyboard or Joystick opens a screen to redefine the keys and the
+controller's buttons.
 
 ## Layout
 
