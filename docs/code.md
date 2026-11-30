@@ -248,8 +248,8 @@ of the blocks on diagonals d and d + 36 (column + row), d from 35 down to 0
 (&74E58). So the even rows sweep from the middle to the top left and from
 the bottom right to the middle, the odd rows the other way.
 `A%=10` (&74DD0) sets every other pixel of the hidden bank to colour 9 in a
-checker, darkening Show Keys' view of the track (PROCua, line 1890) before
-its scroll.
+checker, darkening the view of the track before the scrolls of Show Keys (PROCua,
+line 1890) and PROCgb (line 12510), whose title stays clear in the port.
 
 The main menu (lines 830 to 900) shows by `u%`, which the screen before it
 sets: 1 (the other menus, the garage, Configure Game and Track information)

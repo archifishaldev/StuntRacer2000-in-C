@@ -1878,12 +1878,13 @@ static int run(struct runimage *p)
         for (i = 0; i < W * H; i++)
           if (zoom || (!text[i] && !near_text(text, i)))
             menu[i] = i & 1 ? scr[i / 2] >> 4 : scr[i / 2] & 15;
-        /* PROCua's A%=10:B%=2:CALLh% (&74DD0, line 1890): after the zoom,
-         * every other pixel of the view in 9, a checker
+        /* PROCua's and PROCgb's A%=10:B%=2:CALLh% (&74DD0, lines 1890 and
+         * 12510): after the zoom, every other pixel of the view in 9, a
+         * checker
          */
-        if (!zoom && front_show_keys(f))
+        if (!zoom && story)
           for (i = 0; i < W * H; i++)
-            if ((i % W + i / W) & 1)
+            if ((i % W + i / W) & 1 && !text[i])
               menu[i] = 9;
       }
       if (story && story_at)
