@@ -2398,8 +2398,8 @@ static void decimal(char *out, size_t n, int32_t hundredths)
     out[strlen(out) - 2] = '\0';
 }
 
-/* PROCa under PROCk(16, 8 * sy) (line 9720): s twice as wide and sy times
- * as tall with its top left at OS units x, y, shadowed rm pixels round in 9
+/* PROCa under PROCk(sx, sy) (line 9720): s in letters sx by sy pixels
+ * with its top left at OS units x, y, shadowed rm pixels round in 9
  */
 static void enlarged(struct sr  *g,
                      uint8_t    *px,
@@ -2407,6 +2407,7 @@ static void enlarged(struct sr  *g,
                      int         y,
                      int         c,
                      const char *s,
+                     int         sx,
                      int         sy,
                      int         rm)
 {
@@ -2427,10 +2428,10 @@ static void enlarged(struct sr  *g,
   {
     dx = k < w * w ? k % w - rm : 0;
     dy = k < w * w ? k / w - rm : 0;
-    for (j = 0; j < 8 * sy; j++)
-      for (i = 0; i < 16 * (int)strlen(s) && i < 2 * FRONT_W; i++)
-        if (t[j / sy * FRONT_W + (i >> 1)] && x + i + dx >= 0 && x + i + dx < FRONT_W && y + j + dy >= 0 &&
-            y + j + dy < FRONT_H)
+    for (j = 0; j < sy; j++)
+      for (i = 0; i < sx * (int)strlen(s) && i / sx * 8 < FRONT_W; i++)
+        if (t[j * 8 / sy * FRONT_W + i / sx * 8 + i % sx * 8 / sx] && x + i + dx >= 0 && x + i + dx < FRONT_W &&
+            y + j + dy >= 0 && y + j + dy < FRONT_H)
           px[(y + j + dy) * FRONT_W + x + i + dx] = (uint8_t)(k < w * w ? 9 : c);
   }
 }
@@ -2440,7 +2441,7 @@ static void enlarged(struct sr  *g,
  */
 static void titled(struct sr *g, uint8_t *px, int y, int c, const char *s)
 {
-  enlarged(g, px, 640 - 32 * (int)strlen(s), y, c, s, 2, 1);
+  enlarged(g, px, 640 - 32 * (int)strlen(s), y, c, s, 16, 16, 1);
 }
 
 /* FNr(n, FALSE) (line 11160): 1st to 6th, the digit and SRText's suffix */
@@ -3088,6 +3089,33 @@ static void file_panels(struct sr *g, uint8_t *px, const struct front *f)
   put(g, px, 408 >> 2, (1023 - 650) >> 2, WHITE, text[0]);
 }
 
+/* PROCka (lines 2620-2660) over the main menu: "New Driver n" in a panel
+ * of style 1, the player's glyph (CHR$ 252 + n) under PROCk(30, 40) in 2
+ * or 8 with a copy in 9 up and left of it, and PROCFa's "Name >" field in
+ * 10 or 6
+ */
+static void new_driver(struct sr *g, uint8_t *px, const struct front *f)
+{
+  char        text[48];
+  const char *a[1];
+  const char *glyph;
+  int         field;
+
+  a[0] = text;
+  snprintf(text, sizeof text, "New Driver %d", f->who + 1);
+  panel(px, 1, 640, 654, 1180, 156);
+  lines(g, px, 640, 654, 156, a, 1, 0);
+  glyph = f->who ? "\xFE" : "\xFD";
+  enlarged(g, px, 146, 716, f->who ? 8 : RED, glyph, 30, 40, 0);
+  enlarged(g, px, 138, 724, 9, glyph, 30, 40, 0);
+  field = f->who ? 6 : 10;
+  box(px, 428 >> 2, (1023 - 650) >> 2, 480 >> 2, 40 >> 2, 9);
+  box(px, 420 >> 2, (1023 - 658) >> 2, 480 >> 2, 40 >> 2, field);
+  snprintf(text, sizeof text, "Name >%s_", f->name);
+  put(g, px, 428 >> 2, (1023 - 642) >> 2, 9, text);
+  put(g, px, 420 >> 2, (1023 - 650) >> 2, WHITE, text);
+}
+
 /* Line 7330's PROCd, or PROCab's: a$(1-3) in a panel of style 1 at 640,
  * 654, each line in 15 over its shadow in 9, from 8 left of half the
  * longest, colour codes not counted (34 letters, PROCab's 29)
@@ -3216,9 +3244,9 @@ static void ranking(struct sr *g, uint8_t *px, const struct front *f)
   r = &f->r;
   q = f->kind == GAME_QUALIFY || f->screen == ADJUST;
   panel(px, 6, 640, 276, 1200, 464);
-  enlarged(g, px, 60, 480, WHITE, "DRIVER", 1, 2);
-  enlarged(g, px, 582, 480, 8, "TIME", 1, 2);
-  enlarged(g, px, 896, 480, GREEN, "PLACE", 1, 2);
+  enlarged(g, px, 60, 480, WHITE, "DRIVER", 16, 8, 2);
+  enlarged(g, px, 582, 480, 8, "TIME", 16, 8, 2);
+  enlarged(g, px, 896, 480, GREEN, "PLACE", 16, 8, 2);
   for (i = 0; i < r->n; i++)
   {
     y = 400 - i * (q ? 40 : 48);
@@ -3378,13 +3406,16 @@ void front_draw(struct sr          *g,
   struct front under;
 
   d = &f->d;
-  if (f->screen == VIDEO)
+  if (f->screen == VIDEO || f->screen == NAME)
   {
     under = *f;
-    under.screen = f->back;
+    under.screen = f->screen == NAME ? MAIN : f->back;
     under.note = NULL;
     front_draw(g, &under, px, bound);
-    file_panels(g, px, f);
+    if (f->screen == NAME)
+      new_driver(g, px, f);
+    else
+      file_panels(g, px, f);
     return;
   }
   memset(px, BLACK, FRONT_W * FRONT_H);
@@ -3452,11 +3483,6 @@ void front_draw(struct sr          *g,
   case OPTIONS:
     grid(g, px, f);
     options(g, px, f);
-    break;
-  case NAME:
-    centre(g, px, 80, WHITE, "Enter your name");
-    snprintf(line, sizeof line, "%s_", f->name);
-    centre(g, px, 100, YELLOW, line);
     break;
   case SERIES:
     if (f->page == 0)
