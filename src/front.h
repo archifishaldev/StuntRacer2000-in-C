@@ -152,6 +152,11 @@ int front_show_keys(const struct front *f);
  */
 int front_faded(const struct front *f);
 
+/* The practice menu (PROCna), revealed each time it is come back to with
+ * vd% FALSE (line 3060).
+ */
+int front_practice(const struct front *f);
+
 /* The screen's titles are typed (PROCa): the results over the view (PROCXa,
  * lines 6320-6590).
  */

@@ -1080,6 +1080,11 @@ int front_faded(const struct front *f)
   return f->screen == NAME || f->screen == VIDEO;
 }
 
+int front_practice(const struct front *f)
+{
+  return f->screen == PRACTICE;
+}
+
 int front_u(const struct front *f)
 {
   /* u%, how the main menu shows after this screen (line 830): 3 after New
