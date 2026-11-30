@@ -684,9 +684,8 @@ static int pick_garage(struct front *f, int dir)
     go(f, MAIN);
     return FRONT_SAVE;
   }
-  f->note = game_buy(&f->d, f->row, dir) ? NULL : dir >= 0 ? "Not possible" : "Cannot sell that";
   /* the last grid place or the sabotage bought (lines 5100 and 5110) */
-  f->again = f->note == NULL && (f->row == 6 || (f->row == 5 && f->d.grid == 0));
+  f->again = game_buy(&f->d, f->row, dir) && (f->row == 6 || (f->row == 5 && f->d.grid == 0));
   return FRONT_MENU;
 }
 
@@ -703,10 +702,9 @@ static int pick_gears(struct front *f, int dir)
   {
     return FRONT_MENU;
   }
-  else if (f->row < 8)    /* PROCVa */
+  else if (f->row < 8)    /* PROCVa, only with 50cr (line 5410) */
   {
-    if (!game_optimise(&f->d, f->row - 3, f->full))
-      f->note = "Not enough money";
+    game_optimise(&f->d, f->row - 3, f->full);
   }
   else if (f->row == 8)
   {
