@@ -11,11 +11,8 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 ## Front end
 
 - **New Driver cheats** (PROCka, lines 2620-2800). The typed name is compared with four names held in `k%()` (offsets 0, 8, 17 and 25). The matches give $50,000 (`a%(,7)` = 49997 + 3), the next track (PROCGa: league up after track 4), qualification with a random grid place and no best lap (`a%(,60 + d%)`, `50 + d%`, `70 + d%`) and one more `a%(,24)` (meaning unknown). Any match marks the driver (`a%(,23)` = TRUE) and flashes colour 0 at random for half a second instead of creating the driver (PROCN).
-- **Developers' names** (FNC, line 9630, and PROCeb, line 9660). Entering TDP, HUTCH, BEW, CHRISH, MERYLR, ANDYS, SLAPPY, WAINE, TOD, JACKS, PEAL, STEVEF, SAMH, NATD, MATP, EDDIEP, SMARTDTP, TP, AH or DOOOON shows "Hiya ! How're things ?" for a second.
-- **Quit confirmation** (PROCta, lines 1510-1560). Colour 0 turns red. A click or Return within a second confirms, and the screen then fades out. The port quits at once.
 - **Idle routine at 20 seconds** (FNm, line 980). Between 20 and 27.5 seconds of each 20-second cycle in a menu, `Kb%` (Control code, `b%(7)!488`) is called every 10 centiseconds. Unknown: find out what it does.
-- **Palette fades** (PROCia).
-- **Letter-by-letter titles** (PROCa), with their "Start" clicks.
+- **Letter-by-letter titles** (PROCa). The port draws the title whole, then plays the clicks.
 - **Garage bar arrowheads** (PROCG).
 - **Killer lives in big digits** (PROCPa). The port prints them in the small font.
 - **Instant Replay buttons** on the menus. The replay is offered only after a session.

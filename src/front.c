@@ -786,9 +786,20 @@ static int pick_main(struct front *f)
   }
 }
 
+/* FNC (line 9630): the developers' names, which PROCeb greets.
+ * ponytail: the greeting is a note under the menu until the next key, not
+ * PROCd's panel for a second.
+ */
+static const char *const developers[] =
+{
+  "TDP", "HUTCH", "BEW", "CHRISH", "MERYLR", "ANDYS", "SLAPPY", "WAINE", "TOD", "JACKS",
+  "PEAL", "STEVEF", "SAMH", "NATD", "MATP", "EDDIEP", "SMARTDTP", "TP", "AH", "DOOOON"
+};
+
 static int name_key(struct front *f, int key)
 {
   size_t n;
+  size_t i;
 
   n = strlen(f->name);
   if (key == KEY_DELETE && n > 0)
@@ -805,6 +816,9 @@ static int name_key(struct front *f, int key)
     game_series(&f->d, f->series);
     f->have = 1;
     go(f, MAIN);
+    for (i = 0; i < sizeof developers / sizeof developers[0]; i++)
+      if (strcmp(f->name, developers[i]) == 0)
+        f->note = "Hiya ! How're things ?";
     return FRONT_SAVE;
   }
   else if (key >= ' ' && key < 127 && n < 15)
