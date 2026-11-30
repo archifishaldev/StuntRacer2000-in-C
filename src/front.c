@@ -974,8 +974,8 @@ static int pick_main(struct front *f)
   }
 }
 
-/* FNC (line 9630): the developers' names, which PROCeb greets.
- * ponytail: the greeting stays until a key, not PROCD(100)'s second.
+/* FNC (line 9630): the developers' names, which PROCeb greets for
+ * PROCD(100)'s second (line 9660).
  */
 static const char hiya[] = "Hiya ! How're things ?";
 
@@ -1313,6 +1313,8 @@ int front_faded(const struct front *f)
 
 int front_wait(const struct front *f)
 {
+  if (f->warn == hiya)
+    return 1;
   if (f->warn != NULL || f->screen == ADJUST)
     return 30;
   return f->screen == SERIES ? 60 : f->screen == NOTICE ? 1 : 0;

@@ -189,7 +189,7 @@ int front_entry(const struct front *f);
 /* PROCg's wait in seconds before a screen goes on as for Return, or 0 for
  * none: 30 for the warning panels (lines 3890 to 4380), 60 for each page
  * of PROCla (lines 7640 to 7720), 1 for the marshals' notices (lines 7330
- * and 16750).
+ * and 16750) and PROCeb's greeting (line 9660).
  */
 int front_wait(const struct front *f);
 
