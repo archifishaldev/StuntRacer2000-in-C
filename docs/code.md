@@ -7,10 +7,10 @@ The dump comes from the 1998 build in the emulator's HostFS (see "Versions" belo
 
 There are two builds:
 
-| Build | Where | Notes |
-|---|---|---|
-| 1993 | `orig/!SR2000` | 14 Sep 1993 files; `Code` and `Control` dated 29 Sep 1993. `AutoDrive` copy protection. Season 1 tracks only. |
-| 1998 | `orig/SR2000-1998` (copy of the emulator's HostFS `!Sr2000`) | 18 Aug 1998 files. No `AutoDrive`. Adds `Tracks-S2`, `Drivers`, `Recorder` data, `Connect` and `SwapTracks`. |
+| Build | Where                                                        | Notes                                                                                                         |
+| ----- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| 1993  | `orig/!SR2000`                                               | 14 Sep 1993 files; `Code` and `Control` dated 29 Sep 1993. `AutoDrive` copy protection. Season 1 tracks only. |
+| 1998  | `orig/SR2000-1998` (copy of the emulator's HostFS `!Sr2000`) | 18 Aug 1998 files. No `AutoDrive`. Adds `Tracks-S2`, `Drivers`, `Recorder` data, `Connect` and `SwapTracks`.  |
 
 Dump 00 and `orig/re/runimage.bas` are from the 1998 build. Its files match the dump at 94–100 % of words; the difference is runtime data. The 1993 `Control` is a different build: its vectors are shifted, so it must not be mixed with the dump.
 
@@ -18,17 +18,17 @@ The port targets the 1998 build. Its packed files carry either `,154` or `,ffd`,
 
 ## Memory layout (from the BASIC `b%()` table, line 14380)
 
-| `b%()` | Address | File | Role |
-|---|---|---|---|
-| 0 | `&8F00` | `Poly_Code` | Five vectors at `&8F00`, then dense code (polygon drawing). |
-| 1 | `&23028` | `Code` | Vector and pointer table at the start; code to about `&2B000`, then data. `[&23058]` = `&5444C` = track buffer. |
-| 2 | `&61058` | `DashBd1` | Dashboard graphics. Passed to the renderer. |
-| 3 | `&68C44` | `DashBd2` | Dashboard graphics. |
-| 5 | `&5AC9C` | `Car_code` | Branch table, then car update and render code. |
-| 7 | `&6DE54` | `Control` | Front-end vector table (`b%(7)!n`), car records and the race loop. |
-| 8 | `&6C254` | `Messages` | |
-| — | `&5444C` | `TrackNN` | Loaded per race. |
-| — | `&75CCC` | `RecNN` | Loaded per race; overlaps the end of `Control`. |
+| `b%()` | Address  | File        | Role                                                                                                            |
+| ------ | -------- | ----------- | --------------------------------------------------------------------------------------------------------------- |
+| 0      | `&8F00`  | `Poly_Code` | Five vectors at `&8F00`, then dense code (polygon drawing).                                                     |
+| 1      | `&23028` | `Code`      | Vector and pointer table at the start; code to about `&2B000`, then data. `[&23058]` = `&5444C` = track buffer. |
+| 2      | `&61058` | `DashBd1`   | Dashboard graphics. Passed to the renderer.                                                                     |
+| 3      | `&68C44` | `DashBd2`   | Dashboard graphics.                                                                                             |
+| 5      | `&5AC9C` | `Car_code`  | Branch table, then car update and render code.                                                                  |
+| 7      | `&6DE54` | `Control`   | Front-end vector table (`b%(7)!n`), car records and the race loop.                                              |
+| 8      | `&6C254` | `Messages`  |                                                                                                                 |
+| —      | `&5444C` | `TrackNN`   | Loaded per race.                                                                                                |
+| —      | `&75CCC` | `RecNN`     | Loaded per race; overlaps the end of `Control`.                                                                 |
 
 ## Entry points
 
@@ -36,14 +36,14 @@ BASIC starts a race with `!td%=3 : CALL od%`. Here `od%` is `Control` vector 0, 
 
 `Car_code` branch table:
 
-| Vector | Target | Role |
-|---|---|---|
+| Vector   | Target   | Role                                                                                                                                      |
+| -------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `&5AC9C` | `&5BA5C` | Update one car. R0 = car record, R1 = 0 for a human player and 1 for AI, R2 = 0. The player path reads keys with OS_Byte &81 at `&5DA10`. |
-| `&5ACA0` | `&5B120` | Render a view. R0 = car record, R2 = `&61058` (dashboard), R3–R5 = flags. Starts with the sky and the dashboard needles (`&25FDC`). |
-| `&5ACC0` | `&5D35C` | Once per frame after all cars: car-to-car collisions over the list at `&5D808`, then sparks (`&5AFFC`). C: `car_collide`. |
-| `&5ACC8` | `&5D830` | Nearest two other cars to R0 and which side they are on. |
-| `&5ACCC` | `&5AD88` | Unknown. |
-| `&5ACD4` | `&5AD4C` | Clear the spark slots at `&60098`. |
+| `&5ACA0` | `&5B120` | Render a view. R0 = car record, R2 = `&61058` (dashboard), R3–R5 = flags. Starts with the sky and the dashboard needles (`&25FDC`).       |
+| `&5ACC0` | `&5D35C` | Once per frame after all cars: car-to-car collisions over the list at `&5D808`, then sparks (`&5AFFC`). C: `car_collide`.                 |
+| `&5ACC8` | `&5D830` | Nearest two other cars to R0 and which side they are on.                                                                                  |
+| `&5ACCC` | `&5AD88` | Unknown.                                                                                                                                  |
+| `&5ACD4` | `&5AD4C` | Clear the spark slots at `&60098`.                                                                                                        |
 
 ## Race frame loop (`Control`, `&6F758`–`&6F8FC`)
 
@@ -96,13 +96,13 @@ Each pass:
 
 The records are &124 bytes each; seven of them start at `&6E0BC`.
 
-| Offset | Meaning |
-|---|---|
-| `+&64` | Position X, Y, Z (3 words). Copied to `+&C4` at the start of an update. |
-| `+&7C` | Two words, probably angles. Copied to `+&E0`. |
-| `+&EC` | Value used `>> 6`, compared with &384. Possibly a track position. |
-| `+&FC` | 1 or 2. |
-| `+&104…` | Pointers into `Poly_Code` (models). |
+| Offset   | Meaning                                                                 |
+| -------- | ----------------------------------------------------------------------- |
+| `+&64`   | Position X, Y, Z (3 words). Copied to `+&C4` at the start of an update. |
+| `+&7C`   | Two words, probably angles. Copied to `+&E0`.                           |
+| `+&EC`   | Value used `>> 6`, compared with &384. Possibly a track position.       |
+| `+&FC`   | 1 or 2.                                                                 |
+| `+&104…` | Pointers into `Poly_Code` (models).                                     |
 
 ## C port
 
@@ -126,37 +126,37 @@ controller mapping, `keys.txt`, the audio stream and `SR_SHOT`'s `shot.ppm`,
 its state in `struct platform`. Only `sdl.c` includes SDL, and it includes
 only `sr2000.h`.
 
-| Routine | C | Test |
-|---|---|---|
-| `&26350` divide | `arc_div` | `div` |
-| `&5DE00` gear test (`ki%`) | `game_gear_test` | `gears` |
-| `&6EEC8` entrant browser view (`pn%`) | `race_view` | `browse` |
-| `&25B74` View Track plan (`gl%`) | `world_map` | `map` |
-| `&23CB4` collision probe and its 130 surface handlers (`&23C94`–`&2B3E8`) | `world_probe` | `probe`, `tracks` |
-| `&244E4` display-list insert | `world_insert` | `insert` |
-| `&5BA5C` car update | `car_update` | `car` |
-| `&5D35C` collisions and sparks | `car_collide` | `car` |
-| `&C480` set window | `poly_window` | — |
-| `&C6B0` polygon and line fill | `poly_draw` | `poly` |
-| `&C5EC` plot a byte | `poly_plot` | `poly` |
-| `&C4C4` filled ellipse | `poly_ellipse` | `model` |
-| `&25530` view matrix | `model_matrix` | `model` |
-| `&26054` ground quad | `model_horizon` | `model` |
-| `&24FD0` draw one model | `model_draw` | `model` |
-| `&24A18` sky and scene | `model_scene` | `scene` |
-| `&2313C` / `&23164` / `&25E3C` depth-sorted list | `model_sort_reset`, `sort_insert`, `sort_draw` | `scene` |
-| `&61058`, `&68C44` dashboard sprites | `armlet_call` (interpreted) | `dash` |
-| `&5B120` player view, with the engine and skid sounds | `view_draw` | `view` |
-| `&6F77C` race frame, one player | `race_frame` | `frame` |
-| `&6F0EC` race control pass (no replay or timed mode) | `race_run` | `run` |
-| `&2B4B0`, `&2B64C`, `&2B594` track animations | `world_animate` | `run` |
-| `&6FFC0` race loop pass (one player) | `race_loop` | `loop`, `finish` |
-| `&70204` overlay, `&73B78` big font, `&71880` small font | `hud_draw` | `loop` |
-| `&5D830` nearest car each side | `car_nearest` | `loop` |
-| `&6FCD0` race start, `&710F8` setup, `&6EA40` grid, `&750DC` streams | `race_start` | `start` |
-| front end file loads and race settings | `load_race` | `start` |
-| front end season rules (`PROCN`, `PROCq`, `PROC_a`, `PROC\`a`, `PROCA`, `FN\``, `PROCSa`, `PROCGa`, `PROCwa`) | `game_setup`, `game_finish`, `game_buy`, `game_gear` | `make test` |
-| SoundChannels SWIs (ROM) and the voice modules | `snd_attach`, `snd_control`, `snd_mix` | every test (SWI log), `make test` |
+| Routine                                                                                                       | C                                                    | Test                              |
+| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------- |
+| `&26350` divide                                                                                               | `arc_div`                                            | `div`                             |
+| `&5DE00` gear test (`ki%`)                                                                                    | `game_gear_test`                                     | `gears`                           |
+| `&6EEC8` entrant browser view (`pn%`)                                                                         | `race_view`                                          | `browse`                          |
+| `&25B74` View Track plan (`gl%`)                                                                              | `world_map`                                          | `map`                             |
+| `&23CB4` collision probe and its 130 surface handlers (`&23C94`–`&2B3E8`)                                     | `world_probe`                                        | `probe`, `tracks`                 |
+| `&244E4` display-list insert                                                                                  | `world_insert`                                       | `insert`                          |
+| `&5BA5C` car update                                                                                           | `car_update`                                         | `car`                             |
+| `&5D35C` collisions and sparks                                                                                | `car_collide`                                        | `car`                             |
+| `&C480` set window                                                                                            | `poly_window`                                        | —                                 |
+| `&C6B0` polygon and line fill                                                                                 | `poly_draw`                                          | `poly`                            |
+| `&C5EC` plot a byte                                                                                           | `poly_plot`                                          | `poly`                            |
+| `&C4C4` filled ellipse                                                                                        | `poly_ellipse`                                       | `model`                           |
+| `&25530` view matrix                                                                                          | `model_matrix`                                       | `model`                           |
+| `&26054` ground quad                                                                                          | `model_horizon`                                      | `model`                           |
+| `&24FD0` draw one model                                                                                       | `model_draw`                                         | `model`                           |
+| `&24A18` sky and scene                                                                                        | `model_scene`                                        | `scene`                           |
+| `&2313C` / `&23164` / `&25E3C` depth-sorted list                                                              | `model_sort_reset`, `sort_insert`, `sort_draw`       | `scene`                           |
+| `&61058`, `&68C44` dashboard sprites                                                                          | `armlet_call` (interpreted)                          | `dash`                            |
+| `&5B120` player view, with the engine and skid sounds                                                         | `view_draw`                                          | `view`                            |
+| `&6F77C` race frame, one player                                                                               | `race_frame`                                         | `frame`                           |
+| `&6F0EC` race control pass (no replay or timed mode)                                                          | `race_run`                                           | `run`                             |
+| `&2B4B0`, `&2B64C`, `&2B594` track animations                                                                 | `world_animate`                                      | `run`                             |
+| `&6FFC0` race loop pass (one player)                                                                          | `race_loop`                                          | `loop`, `finish`                  |
+| `&70204` overlay, `&73B78` big font, `&71880` small font                                                      | `hud_draw`                                           | `loop`                            |
+| `&5D830` nearest car each side                                                                                | `car_nearest`                                        | `loop`                            |
+| `&6FCD0` race start, `&710F8` setup, `&6EA40` grid, `&750DC` streams                                          | `race_start`                                         | `start`                           |
+| front end file loads and race settings                                                                        | `load_race`                                          | `start`                           |
+| front end season rules (`PROCN`, `PROCq`, `PROC_a`, `PROC\`a`, `PROCA`, `FN\``, `PROCSa`, `PROCGa`, `PROCwa`) | `game_setup`, `game_finish`, `game_buy`, `game_gear` | `make test`                       |
+| SoundChannels SWIs (ROM) and the voice modules                                                                | `snd_attach`, `snd_control`, `snd_mix`               | every test (SWI log), `make test` |
 
 ## Starting a race from the files
 
@@ -186,11 +186,11 @@ The settings `load_race` makes:
 
 For the season `game_setup` then makes the session's own settings:
 
-| Session | [&6FC8C], [&715D4] | Player's slot | Computer cars |
-|---|---|---|---|
-| Practice | 0 | 4 | the player's choice |
-| Qualify | 1 | 0 | none |
-| Race | 2 | the grid place | all |
+| Session  | [&6FC8C], [&715D4] | Player's slot  | Computer cars       |
+| -------- | ------------------ | -------------- | ------------------- |
+| Practice | 0                  | 4              | the player's choice |
+| Qualify  | 1                  | 0              | none                |
+| Race     | 2                  | the grid place | all                 |
 
 It writes the slot to [&6FB0C], [&6FC14], [&7BDE0] and [&7BDDC], the
 scanner to [&6F734], sabotage (a race only) to [&7BE14], the driver's car
@@ -294,16 +294,16 @@ fill the left column and downward edges the right one, so either winding works.
 distance at +&10). The type indexes the model table at `&2B8CC`. A model
 header holds:
 
-| Offset | Meaning |
-|---|---|
-| `+&04` | Face count − 1. |
-| `+&08` | Vertex count − 1. |
-| `+&0C` | Cull mode. 0 and 3 draw both sides of every face. |
+| Offset | Meaning                                                                                                                                                           |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `+&04` | Face count − 1.                                                                                                                                                   |
+| `+&08` | Vertex count − 1.                                                                                                                                                 |
+| `+&0C` | Cull mode. 0 and 3 draw both sides of every face.                                                                                                                 |
 | `+&10` | Far threshold (negative). When distance + threshold > 0, all vertices are projected once and nothing is clipped. Types below 0, &81 and &D8 never take this path. |
-| `+&18` | Near plane depth. |
-| `+&20` | Faces. |
-| `+&28` | X and Y offset added to the entry position. |
-| `+&30` | Vertices, 12 bytes each. |
+| `+&18` | Near plane depth.                                                                                                                                                 |
+| `+&20` | Faces.                                                                                                                                                            |
+| `+&28` | X and Y offset added to the entry position.                                                                                                                       |
+| `+&30` | Vertices, 12 bytes each.                                                                                                                                          |
 
 The vertices are moved relative to the camera (`[&255F8]`, or `[&24FB8]` for
 negative types) and rotated by the matrix at `&25594` into `&4AFF8`, 16 bytes
@@ -460,17 +460,17 @@ with the rotated loads done in a hook.
 
 ## OS calls used
 
-| SWI | Where | Use |
-|---|---|---|
-| OS_Byte &B0 | race loop | Vsync countdown frame limiter. |
-| OS_Byte &70/&71 | EventV handler, race setup | Screen bank swap (double buffering). |
-| OS_Byte &13 | setup, pauses | Wait for vsync. |
-| OS_Byte &81 | `Car_code`, `Control` | Keyboard scan (negative INKEY). |
-| OS_Byte &15 | setup | Flush buffers. |
-| OS_Word &0B/&0C | EventV handler | Read and write palette (fades). |
-| OS_ReadVduVariables &94/&95 | `Control` | Screen start and display start. |
-| OS_Claim/Release EventV | race loop | Flip on vsync. |
-| Sound_Control, Sound_AttachNamedVoice | `Car_code`, `Control` | Sound effects. |
+| SWI                                   | Where                      | Use                                  |
+| ------------------------------------- | -------------------------- | ------------------------------------ |
+| OS_Byte &B0                           | race loop                  | Vsync countdown frame limiter.       |
+| OS_Byte &70/&71                       | EventV handler, race setup | Screen bank swap (double buffering). |
+| OS_Byte &13                           | setup, pauses              | Wait for vsync.                      |
+| OS_Byte &81                           | `Car_code`, `Control`      | Keyboard scan (negative INKEY).      |
+| OS_Byte &15                           | setup                      | Flush buffers.                       |
+| OS_Word &0B/&0C                       | EventV handler             | Read and write palette (fades).      |
+| OS_ReadVduVariables &94/&95           | `Control`                  | Screen start and display start.      |
+| OS_Claim/Release EventV               | race loop                  | Flip on vsync.                       |
+| Sound_Control, Sound_AttachNamedVoice | `Car_code`, `Control`      | Sound effects.                       |
 
 ## Ghidra
 

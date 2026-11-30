@@ -36,20 +36,20 @@ Verification: unpacked `Code/DashBd2` and `Code/Names` match dump 00 byte for by
 
 ## Catalogue (unpacked sizes)
 
-| File | Size | Notes |
-|---|---|---|
-| `Code/Code` | 228468 | Starts with a table of word offsets (`&24A18`, …). Data, not code. Not in dump 00 as a single block. |
-| `Code/Poly_Code` | 106780 | Loaded at `&8F00` (dump 00 matches 106374/106780). Starts with an offset table. |
-| `Code/Control` | 31992 (1998: 32312) | Strings include "Arctic", "Lunar", "Transport". |
-| `Code/Car_code` | 25000 | ARM code. Starts with a branch table (`B` …). |
-| `Code/DashBd1` | 31716 | Dashboard graphics, at `&61058` in dump 00. |
-| `Code/DashBd2` | 13832 | Dashboard graphics, at `&68C44` in dump 00. |
-| `Code/Messages` | 6637 | Text in a custom character encoding. Capitals appear shifted (`&EDERATION`). |
-| `Code/Names` | 1632 | Driver names and HUD labels ("Walter WingNut", …). |
-| `Tracks-S1/TrackNN` | 25936 each | 17 tracks (11–44, 51) plus 97 and 98. At `&5444C` in dump 00 (track 11). |
-| `Tracks-S1/RecNN` | 24936 each | One per track. At `&75CCC` in dump 00. Probably AI or demo driving data. |
-| `Pictures/PicN`, `Intro/Pic1` | 81920 | 320×256 at 8 bpp: MODE 13 screen images. |
-| `Intro/PromoPic` | 40960 | 640×256 at 2 bpp (MODE 8), the intro's picture. |
+| File                          | Size                | Notes                                                                                                |
+| ----------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `Code/Code`                   | 228468              | Starts with a table of word offsets (`&24A18`, …). Data, not code. Not in dump 00 as a single block. |
+| `Code/Poly_Code`              | 106780              | Loaded at `&8F00` (dump 00 matches 106374/106780). Starts with an offset table.                      |
+| `Code/Control`                | 31992 (1998: 32312) | Strings include "Arctic", "Lunar", "Transport".                                                      |
+| `Code/Car_code`               | 25000               | ARM code. Starts with a branch table (`B` …).                                                        |
+| `Code/DashBd1`                | 31716               | Dashboard graphics, at `&61058` in dump 00.                                                          |
+| `Code/DashBd2`                | 13832               | Dashboard graphics, at `&68C44` in dump 00.                                                          |
+| `Code/Messages`               | 6637                | Text in a custom character encoding. Capitals appear shifted (`&EDERATION`).                         |
+| `Code/Names`                  | 1632                | Driver names and HUD labels ("Walter WingNut", …).                                                   |
+| `Tracks-S1/TrackNN`           | 25936 each          | 17 tracks (11–44, 51) plus 97 and 98. At `&5444C` in dump 00 (track 11).                             |
+| `Tracks-S1/RecNN`             | 24936 each          | One per track. At `&75CCC` in dump 00. Probably AI or demo driving data.                             |
+| `Pictures/PicN`, `Intro/Pic1` | 81920               | 320×256 at 8 bpp: MODE 13 screen images.                                                             |
+| `Intro/PromoPic`              | 40960               | 640×256 at 2 bpp (MODE 8), the intro's picture.                                                      |
 
 ## Screen
 
@@ -72,13 +72,13 @@ qualified, 3 failed, 4 crashed or suspended, 5–7 first to third in a race,
 
 Offsets are from the start of the unpacked file. Units: 1 tile = `&800`? (unconfirmed). Coordinates are signed 32-bit.
 
-| Offset | Content |
-|---|---|
-| `&0000` | Object list: `[&6400]` records of 5 words: X, Z, Y (0 so far), type (index into the model table at `&2B8CC`), 0. |
-| `&27EC` | Grid A header: columns, rows, origin X, origin Z, count. Followed by one word per cell: `offset << 8 \| count`. |
-| `&4FEC` | Grid B header, same layout (coarser grid). |
-| `&618C` | Path: count, then count × (X, Y, Z). Used by `Car_code` at `&5DDA0`, probably for AI. |
-| `&6374` | Three record times (`&1388`, `&125C`, `&10CC` for track 11). |
+| Offset  | Content                                                                                                                              |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `&0000` | Object list: `[&6400]` records of 5 words: X, Z, Y (0 so far), type (index into the model table at `&2B8CC`), 0.                     |
+| `&27EC` | Grid A header: columns, rows, origin X, origin Z, count. Followed by one word per cell: `offset << 8 \| count`.                      |
+| `&4FEC` | Grid B header, same layout (coarser grid).                                                                                           |
+| `&618C` | Path: count, then count × (X, Y, Z). Used by `Car_code` at `&5DDA0`, probably for AI.                                                |
+| `&6374` | Three record times (`&1388`, `&125C`, `&10CC` for track 11).                                                                         |
 | `&6400` | Header: object count, …; then text: track name (`Scalextric City`) and the welcome messages, each `&0D` terminated in 32-byte slots. |
 
 ## Models (in `Code`, table of 256 pointers at `&2B8CC`)
@@ -100,18 +100,18 @@ repeat count, pitch (`&100`, one byte a sample) and stereo (`&80`). Every
 voice has one segment over all its data except `Fuzz` (two, `&270F` repeats).
 The data is 8-bit signed linear.
 
-| File | Voice | Used for |
-|---|---|---|
-| `Engine` | `Engine` | engines (channels 1 and 3) |
-| `EMOD` | `Engine` | unused: another engine, loaded by neither build |
-| `Mod2` | `WHEELMD` | skids on tarmac |
-| `grass_skid` | `grass_skid` | skids on grass |
-| `BottomOut` | `BottomOut` | landing hard |
-| `SCrash` | `SCrash` | scraping a wall |
-| `ExplodeMD2` | `EXPLODEMD2` | crash |
-| `Transport` | `Transport` | reset to the track |
-| `CheckPt`, `Lap`, `Finished` | same | race progress |
-| `Start`, `Fuzz`, `Zoom` | same | front end and the attract mode |
+| File                         | Voice        | Used for                                        |
+| ---------------------------- | ------------ | ----------------------------------------------- |
+| `Engine`                     | `Engine`     | engines (channels 1 and 3)                      |
+| `EMOD`                       | `Engine`     | unused: another engine, loaded by neither build |
+| `Mod2`                       | `WHEELMD`    | skids on tarmac                                 |
+| `grass_skid`                 | `grass_skid` | skids on grass                                  |
+| `BottomOut`                  | `BottomOut`  | landing hard                                    |
+| `SCrash`                     | `SCrash`     | scraping a wall                                 |
+| `ExplodeMD2`                 | `EXPLODEMD2` | crash                                           |
+| `Transport`                  | `Transport`  | reset to the track                              |
+| `CheckPt`, `Lap`, `Finished` | same         | race progress                                   |
+| `Start`, `Fuzz`, `Zoom`      | same         | front end and the attract mode                  |
 
 RISC OS 3.10 Sound_Control (SoundChannels `+&B10`): an amplitude of -15..-1
 becomes the logarithmic `((amp - 1) & 15) << 2 ^ &7F` (4 log steps a linear
@@ -139,14 +139,14 @@ rows of 256 pattern numbers (one row for each channel), then at `+&600` the
 patterns: 32 rows of one word, `&80` bytes each. A row word of 0 rests the
 channel and -1 leaves it alone. Otherwise:
 
-| Bits | Use |
-|---|---|
-| 0–4 | sample number |
-| 5–8 | duration (buffers), × 16 with bit 9, × 4 with bit 10 |
-| 11–12, 13 | stereo position × 32, negative with bit 13 |
-| 14–24 | pitch |
-| 25 | re-pitch the playing note instead of starting one |
-| 26–31 | volume × 2 |
+| Bits      | Use                                                  |
+| --------- | ---------------------------------------------------- |
+| 0–4       | sample number                                        |
+| 5–8       | duration (buffers), × 16 with bit 9, × 4 with bit 10 |
+| 11–12, 13 | stereo position × 32, negative with bit 13           |
+| 14–24     | pitch                                                |
+| 25        | re-pitch the playing note instead of starting one    |
+| 26–31     | volume × 2                                           |
 
 The sequencer runs at 100 Hz on TickerV. A sample file has four header words
 (loop length or 0 for none, end offset or 0 for the whole file, envelope with

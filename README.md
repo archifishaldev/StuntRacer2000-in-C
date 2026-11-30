@@ -1,6 +1,6 @@
 # Stunt Racer 2000
 
-A reimplementation of the engine of *Stunt Racer 2000* (Fourth Dimension, 1993), the Acorn Archimedes racing game, in portable C99. A small SDL3 host runs it on modern machines.
+A reimplementation of the engine of _Stunt Racer 2000_ (Fourth Dimension, 1993), the Acorn Archimedes racing game, in portable C99. A small SDL3 host runs it on modern machines.
 
 The race code is translated routine by routine from the original ARM code and keeps its fixed-point arithmetic, so races behave as they did on the Archimedes. The BASIC front end (the menus, garage, gear ratios, entrant browser, options, videos and the season) is rewritten in C to match the original's screens.
 
@@ -16,12 +16,12 @@ To check which release you have, run `cksum` on these files (the type suffix doe
 cd path/to/SR2000 && cksum Code/Code* Code/Car_code* Code/Control* Code/Icons*
 ```
 
-| File | 1998 release | 1993 release |
-|---|---|---|
-| `Code/Code` | 3456400331 84047 | 1802062583 83168 |
+| File            | 1998 release     | 1993 release     |
+| --------------- | ---------------- | ---------------- |
+| `Code/Code`     | 3456400331 84047 | 1802062583 83168 |
 | `Code/Car_code` | 2901346357 16994 | 2222089404 17008 |
-| `Code/Control` | 4260441003 17841 | 94816181 17631 |
-| `Code/Icons` | 3194186117 32256 | 692129163 31868 |
+| `Code/Control`  | 4260441003 17841 | 94816181 17631   |
+| `Code/Icons`    | 3194186117 32256 | 692129163 31868  |
 
 The port is tested against the 1998 figures. The 1993 release has no `Tracks-S2`.
 
@@ -51,12 +51,12 @@ To jump straight into a practice on one track of series 1:
 
 ### Menus
 
-| Key | Action |
-|---|---|
-| Arrows | Move between buttons |
-| Return | Choose (the original's Select) |
+| Key       | Action                                                   |
+| --------- | -------------------------------------------------------- |
+| Arrows    | Move between buttons                                     |
+| Return    | Choose (the original's Select)                           |
 | Backspace | Adjust: the other way, for example selling in the garage |
-| Escape | Back |
+| Escape    | Back                                                     |
 
 A game controller's D-pad, south and east buttons work too. So does the
 mouse: a left click chooses the button under the pointer (Select) and a
@@ -64,25 +64,25 @@ right click adjusts it (Adjust).
 
 ### Driving
 
-| | Player 1 | Player 2 |
-|---|---|---|
-| Steer left | Z | N |
-| Steer right | X | M |
-| Accelerate | ' | A |
-| Brake | / | Q |
-| Nitro | Return | Tab |
-| Turbo boost | Space | Left Shift |
+|             | Player 1 | Player 2   |
+| ----------- | -------- | ---------- |
+| Steer left  | Z        | N          |
+| Steer right | X        | M          |
+| Accelerate  | '        | A          |
+| Brake       | /        | Q          |
+| Nitro       | Return   | Tab        |
+| Turbo boost | Space    | Left Shift |
 
 Redefine them, keyboard or controller, from Controls on the main menu.
 
 ## Layout
 
-| Path | Contents |
-|---|---|
-| `src/` | The engine: race, cars, world, polygons, models, HUD, sound and music, the season (`game.c`) and the front end (`front.c`, `runimage.c`). `sr2000.h` is the interface to a host and `sdl.c` the SDL3 host. |
-| `tests/` | Unit tests and a replay test. |
-| `tools/` | Reverse-engineering tools: an ARM disassembler, a BBC BASIC detokeniser and the difference tester. |
-| `docs/` | `formats.md` covers the game's file formats, `code.md` the original code and how the port maps onto it. |
+| Path     | Contents                                                                                                                                                                                                   |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/`   | The engine: race, cars, world, polygons, models, HUD, sound and music, the season (`game.c`) and the front end (`front.c`, `runimage.c`). `sr2000.h` is the interface to a host and `sdl.c` the SDL3 host. |
+| `tests/` | Unit tests and a replay test.                                                                                                                                                                              |
+| `tools/` | Reverse-engineering tools: an ARM disassembler, a BBC BASIC detokeniser and the difference tester.                                                                                                         |
+| `docs/`  | `formats.md` covers the game's file formats, `code.md` the original code and how the port maps onto it.                                                                                                    |
 
 ## Testing against the original
 
