@@ -577,8 +577,8 @@ static const char *main_face(const struct front *f,
                              char               *buf,
                              size_t              size)
 {
-  int                  final;
-  int                  qualified;
+  int final;
+  int qualified;
   const struct driver *d;
 
   final = f->d.league == 5 && f->d.track == 1;
@@ -1865,7 +1865,7 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
   if (f->screen == SERIES)  /* PROCla's (line 7480) */
     panel(px, 3, 640, 268, 1200, 500);
   else
-    panel(px, f->screen == OPTIONS ? 1 : 3, 640, 256, 1200, 470);
+    panel(px, 3, 640, 256, 1200, 470);
   chosen = "";
   for (i = 0; i < n; i++)
   {
@@ -2406,18 +2406,13 @@ static void options(struct sr *g, uint8_t *px, const struct front *f)
   put(g, px, 848 >> 2, (1023 - 140) >> 2, f->car_detail ? WHITE : 0, "Car Detail");
 }
 
-/* PROCha's title in SRText's glyphs (line 530), its clock (line 770) with
- * its hands from TIME$ (line 820), and the driver's name (line 590)
+/* The copyright line (lines 520-530, hb%) in the middle of the main menu's
+ * background, which PROCza (line 15310) draws its panels over and so keeps
  */
-static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
+static void copyright(struct sr *g, uint8_t *px, const struct front *f)
 {
-  int        n;
-  int        shown;
-  time_t     now;
-  struct tm *tm;
-  double     s;
-  double     o;
-  int        k;
+  int n;
+  int shown;
 
   n = g->letters;   /* PRINT, not PROCa: no typing */
   shown = g->shown;
@@ -2428,6 +2423,20 @@ static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
     put(g, px, 360 / 4, (1023 - 546) / 4, YELLOW, "\xF4\xF5\xF6\xF7\xF8\xF9\xFA\xF3\xDD\xDE\xDF\xE0\xE1\xE2\xE3\xF2\xEF\xF0\xF1");
   g->letters = n;
   g->shown = shown;
+}
+
+/* PROCha's title in SRText's glyphs (line 530), its clock (line 770) with
+ * its hands from TIME$ (line 820), and the driver's name (line 590)
+ */
+static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
+{
+  time_t     now;
+  struct tm *tm;
+  double     s;
+  double     o;
+  int        k;
+
+  copyright(g, px, f);
   sprite(g, px, "clock", 20 + 9 * 100 - 50, 16 + 896 - 11 * 80, 1);
   now = time(NULL);
   tm  = localtime(&now);
@@ -3554,6 +3563,7 @@ void front_draw(struct sr          *g,
     break;
   case OPTIONS:
     grid(g, px, f);
+    copyright(g, px, f);
     options(g, px, f);
     break;
   case SERIES:

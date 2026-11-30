@@ -237,6 +237,7 @@ static void draw(void *opaque, const uint32_t *px, int w, int save)
     shot(px, w);
   SDL_UpdateTexture(t, NULL, px, w * 4);
   SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
+  SDL_RenderClear(p->ren);   /* the letterbox bars, else stale buffers show */
   SDL_RenderTexture(p->ren, t, NULL, NULL);
   SDL_RenderPresent(p->ren);
 }
