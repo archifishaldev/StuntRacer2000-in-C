@@ -1908,9 +1908,32 @@ static void os_put(struct sr  *g,
   put(g, px, x >> 2, (1023 - y) >> 2, c, s);
 }
 
-/* PROCa's text with Rm% = 4 (line 14170): a shadow in colour 9 a pixel
- * round it, at OS units x, y
+/* PROCa's text (line 14170): a shadow in colour 9 Rm% OS units round it
+ * (shadowed: Rm% = 4, a pixel), at OS units x, y
  */
+static void ringed(struct sr  *g,
+                   uint8_t    *px,
+                   int         x,
+                   int         y,
+                   int         c,
+                   const char *s,
+                   int         rm)
+{
+  int n;
+  int i;
+  int j;
+
+  n = g->letters;   /* each letter typed with its shadow */
+  for (j = -rm; j <= rm; j += 4)
+    for (i = -rm; i <= rm; i += 4)
+    {
+      g->letters = n;
+      os_put(g, px, x - i, y - j, 9, s);
+    }
+  g->letters = n;
+  os_put(g, px, x, y, c, s);
+}
+
 static void shadowed(struct sr  *g,
                      uint8_t    *px,
                      int         x,
@@ -1918,19 +1941,7 @@ static void shadowed(struct sr  *g,
                      int         c,
                      const char *s)
 {
-  int n;
-  int i;
-  int j;
-
-  n = g->letters;   /* each letter typed with its shadow */
-  for (j = -4; j <= 4; j += 4)
-    for (i = -4; i <= 4; i += 4)
-    {
-      g->letters = n;
-      os_put(g, px, x - i, y - j, 9, s);
-    }
-  g->letters = n;
-  os_put(g, px, x, y, c, s);
+  ringed(g, px, x, y, c, s, 4);
 }
 
 /* PROCf (line 12900): a at OS units x, y in SRText's narrow digits (167 + n,
@@ -2329,8 +2340,6 @@ static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
   double     s;
   double     o;
   int        k;
-  int        i;
-  int        j;
 
   n = g->letters;   /* PRINT, not PROCa: no typing */
   shown = g->shown;
@@ -2354,15 +2363,7 @@ static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
   /* lines 580-610: "1\x89" with PROCa's Rm% = 8, each name with 4 */
   for (k = 0; k <= f->two; k++)
   {
-    n = g->letters;
-    for (j = -2; j <= 2; j++)
-      for (i = -2; i <= 2; i++)
-      {
-        g->letters = n;
-        put(g, px, 60 / 4 + i, (1023 - 430 + k * 100) / 4 + j, 9, k ? "\xFE\x89" : "\xFD\x89");
-      }
-    g->letters = n;
-    put(g, px, 60 / 4, (1023 - 430 + k * 100) / 4, k ? 8 : RED, k ? "\xFE\x89" : "\xFD\x89");
+    ringed(g, px, 60, 430 - k * 100, k ? 8 : RED, k ? "\xFE\x89" : "\xFD\x89", 8);
     shadowed(g, px, 150, 430 - k * 100, k ? 8 : RED, k == f->who ? f->d.name : f->other.name);
   }
 }
@@ -2377,31 +2378,49 @@ static void decimal(char *out, size_t n, int32_t hundredths)
     out[strlen(out) - 2] = '\0';
 }
 
-/* PROCa with PROCk(16, 16, 16, 16) (line 9720): s at twice the size,
- * centred on OS units 640 with its top at y, shadowed a pixel round in 9
+/* PROCa under PROCk(16, 8 * sy) (line 9720): s twice as wide and sy times
+ * as tall with its top left at OS units x, y, shadowed rm pixels round in 9
  */
-static void titled(struct sr *g, uint8_t *px, int y, int c, const char *s)
+static void enlarged(struct sr  *g,
+                     uint8_t    *px,
+                     int         x,
+                     int         y,
+                     int         c,
+                     const char *s,
+                     int         sy,
+                     int         rm)
 {
   uint8_t t[8 * FRONT_W];
-  int     x;
-  int     n;
+  int     w;
   int     k;
+  int     dx;
+  int     dy;
   int     i;
   int     j;
 
-  x = (640 - 32 * (int)strlen(s)) >> 2;
+  x >>= 2;
   y = (1023 - y) >> 2;
-  n = g->letters;
-  for (k = 0; k < 10; k++)  /* the shadow's 9 places, then the text */
+  memset(t, 0, sizeof t);
+  put(g, t, 0, 0, 1, s);
+  w = 2 * rm + 1;
+  for (k = 0; k <= w * w; k++)  /* the shadow's places, then the text */
   {
-    memset(t, 0, sizeof t);
-    g->letters = n;
-    put(g, t, 0, 0, 1, s);
-    for (j = 0; j < 16; j++)
-      for (i = 0; i < 16 * (int)strlen(s) && x + i < FRONT_W; i++)
-        if (t[(j >> 1) * FRONT_W + (i >> 1)])
-          px[(y + j + (k < 9 ? k / 3 - 1 : 0)) * FRONT_W + x + i + (k < 9 ? k % 3 - 1 : 0)] = (uint8_t)(k < 9 ? 9 : c);
+    dx = k < w * w ? k % w - rm : 0;
+    dy = k < w * w ? k / w - rm : 0;
+    for (j = 0; j < 8 * sy; j++)
+      for (i = 0; i < 16 * (int)strlen(s) && i < 2 * FRONT_W; i++)
+        if (t[j / sy * FRONT_W + (i >> 1)] && x + i + dx >= 0 && x + i + dx < FRONT_W && y + j + dy >= 0 &&
+            y + j + dy < FRONT_H)
+          px[(y + j + dy) * FRONT_W + x + i + dx] = (uint8_t)(k < w * w ? 9 : c);
   }
+}
+
+/* PROCa with PROCk(16, 16, 16, 16): s at twice the size, centred on OS
+ * units 640 with its top at y, shadowed a pixel round in 9
+ */
+static void titled(struct sr *g, uint8_t *px, int y, int c, const char *s)
+{
+  enlarged(g, px, 640 - 32 * (int)strlen(s), y, c, s, 2, 1);
 }
 
 /* FNr(n, FALSE) (line 11160): 1st to 6th, the digit and SRText's suffix */
@@ -3022,6 +3041,71 @@ static void penalty(struct sr *g, uint8_t *px, const struct front *f)
   lines(g, px, 640, 562, 2 * 36 + 32, text, 2, 0);
 }
 
+/* FNs with Ll% TRUE (lines 11290-11430): the qualifying (Jl%) or race
+ * table in a style 6 panel moved up 20, then a race's advance (line 4690)
+ * or the marshals' suspension
+ */
+static void ranking(struct sr *g, uint8_t *px, const struct front *f)
+{
+  static const char *const why[4] =
+  {
+    "#12\xB3#15 Race Marshalls have suspended #12\xB3", "this racing session out of respect",
+    "for the high number of casualties", "#15 incurred."
+  };
+  const struct result *r;
+  char                 t[16];
+  char                 nth[8];
+  char                 line[4][64];
+  const char          *text[4];
+  const char          *p;
+  int                  q;
+  int                  m;
+  int                  i;
+  int                  y;
+
+  r = &f->r;
+  q = f->kind == GAME_QUALIFY || f->screen == ADJUST;
+  panel(px, 6, 640, 276, 1200, 464);
+  enlarged(g, px, 60, 480, WHITE, "DRIVER", 1, 2);
+  enlarged(g, px, 582, 480, 8, "TIME", 1, 2);
+  enlarged(g, px, 896, 480, GREEN, "PLACE", 1, 2);
+  /* ponytail: no crashed car's \xB3 at 864 (line 11330), the result keeps no wrecks */
+  for (i = 0; i < r->n; i++)
+  {
+    y = 400 - i * (q ? 40 : 48);
+    if (i < (q ? 6 : 3))
+      ringed(g, px, 554, y, WHITE, "\xB8", 8);
+    shadowed(g, px, 64, y, WHITE, r->name[i]);
+    if (r->time[i] >= 35998)
+      strcpy(t, "\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
+    else
+      game_time(t, r->time[i]);
+    shadowed(g, px, 600, y, YELLOW, t);
+    snprintf(nth, sizeof nth, "%d\x8C", i + 1);   /* FNr(i + 1, Jl%) */
+    shadowed(g, px, 900, y, WHITE, i == 0 && q ? "\x90\x91\x92\x93\x94\x95" : i < 6 ? place[i] : q ? "\x96\x97\x98\x99" : nth);
+  }
+  if (r->suspended)
+  {
+    for (i = 0; i < 4; i++)  /* FNd(..., 0, 38, " "): centred in 38 */
+    {
+      for (p = why[i], m = 0; *p != '\0'; p++, m++)
+        if (*p == '#')
+          p += 2, m--;
+      snprintf(line[i], sizeof line[i], "%*s%s%*s", (38 - m) / 2, "", why[i], 38 - m - (38 - m) / 2, "");
+      text[i] = line[i];
+    }
+    panel(px, 1, 640, 812, 38 * 32 + 32, 4 * 36 + 32);
+    lines(g, px, 640, 812, 4 * 36 + 32, text, 4, 0);
+    return;
+  }
+  if (r->advance || r->advance2)  /* `$ and H$ (lines 4620-4690) */
+  {
+    snprintf(line[0], sizeof line[0], "%s Advance \x89 %s%s%s", (r->advance ? f->d.track : f->other.track) == 1 ? "League" : "Track",
+             r->advance ? f->d.name : "", r->advance && r->advance2 ? " & " : "", r->advance2 ? f->other.name : "");
+    centred(g, px, 640, 96, WHITE, line[0]);
+  }
+}
+
 void front_draw(struct sr          *g,
                 const struct front *f,
                 uint8_t            *px,
@@ -3078,8 +3162,11 @@ void front_draw(struct sr          *g,
     titled(g, px, 900, WHITE, line);
     break;
   case RESULTS:
-    results(g, px, f);
-    centre(g, px, 236, GREY, "Return: menu  R: replay  S: save");
+    if (!f->r.incomplete && (f->kind == GAME_QUALIFY || f->kind == GAME_RACE))
+      ranking(g, px, f);
+    else
+      results(g, px, f);
+    centre(g, px, 247, GREY, "Return: menu  R: replay  S: save");  /* under FNs's panel */
     break;
   case GARAGE:
     grid(g, px, f);
@@ -3131,7 +3218,7 @@ void front_draw(struct sr          *g,
     break;
   case ADJUST:    /* PROCAa: PROCd's panel over FNs's table */
     warning(g, px, 1, 1, 854, "  Adjusted racing positions");
-    results(g, px, f);
+    ranking(g, px, f);
     break;
   case NOTICE:
     notice(g, px, f->renamed);
