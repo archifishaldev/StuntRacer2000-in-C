@@ -73,6 +73,7 @@ struct front
   const char *warn;  /* PROCd's panel over the menu until a key (lines 3890, 4380 and 9660) */
   int warn_style;
   int page;   /* PROCla's page: the series table, then two of statistics */
+  int again;  /* PROCwa's Be% FALSE: the garage fades in again */
   int recorded;   /* kb%: the last session's recording is there to replay or save */
 };
 

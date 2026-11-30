@@ -565,6 +565,8 @@ static int pick_garage(struct front *f, int dir)
     return FRONT_SAVE;
   }
   f->note = game_buy(&f->d, f->row, dir) ? NULL : dir > 0 ? "Not possible" : "Cannot sell that";
+  /* the last grid place or the sabotage bought (lines 5100 and 5110) */
+  f->again = f->note == NULL && (f->row == 6 || (f->row == 5 && f->d.grid == 0));
   return FRONT_MENU;
 }
 

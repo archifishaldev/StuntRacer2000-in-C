@@ -1564,8 +1564,9 @@ static int run(struct runimage *p)
         slide(p);   /* PROCDa's u% = 1 */
       else if (was_warn && !f->warn)
         reveal(p);  /* u% = 4 */
-      else if (f->screen != was_screen && front_garage(f))
+      else if ((f->screen != was_screen || f->again) && front_garage(f))
         fade(p);    /* PROCwa's PROCia (line 4980), from the menu or the gearbox */
+      f->again = 0;
       if (!was_main && front_main(f))  /* PROCha's first drawing, tb% (line 820) */
         click(p, "Finished", -15, 5376);
       if (act == FRONT_QUIT && confirm(p))    /* PROCta (line 1620): the menu wiped away */
