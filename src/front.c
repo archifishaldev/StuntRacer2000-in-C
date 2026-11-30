@@ -1793,32 +1793,39 @@ static void panel(uint8_t *px, int style, int cx, int cy, int w, int h)
     outline(px, x - 4 * (i + 1), y - 4 * (i + 1), w + 8 * (i + 1), h + 8 * (i + 1), (style == 2 ? ring2 : ring)[i]);
 }
 
-/* PROCK (line 14710): s in the race's small font by Qc% (&71A24, which
- * takes 32 from each character and word-aligns the address, then &71880:
- * 8 by 8 glyphs at &71A54 in their own colours, ORed over the screen) at
- * picture pixel x, y.
+/* &71880: glyph ch of the race's small font, 8 by 8 at &71A54 in its own
+ * colours, ORed over the screen at picture pixel x, y.
  */
-static void small(struct sr *g, uint8_t *px, int x, int y, const char *s)
+static void small_glyph(struct sr *g, uint8_t *px, int x, int y, int ch)
 {
   uint32_t glyph;
   uint32_t word;
-  int      ch;
   int      r;
   int      c;
+
+  glyph = 0x71A54u + (uint32_t)ch * 32;
+  for (r = 0; r < 8; r++)
+  {
+    word = (uint32_t)rd32(g, glyph + (uint32_t)r * 4);
+    for (c = 0; c < 8; c++)
+      px[(y + r) * FRONT_W + x + c] |= (uint8_t)(word >> c * 4 & 15);
+  }
+}
+
+/* PROCK (line 14710): s in the race's small font by Qc% (&71A24, which
+ * takes 32 from each character and word-aligns the address, then &71880)
+ * at picture pixel x, y.
+ */
+static void small(struct sr *g, uint8_t *px, int x, int y, const char *s)
+{
+  int ch;
 
   x &= ~7;
   for (; *s != '\0' && x <= FRONT_W - 8; s++, x += 8)
   {
     ch = (unsigned char)*s - 32;
-    if (ch < 0)
-      continue;
-    glyph = 0x71A54u + (uint32_t)ch * 32;
-    for (r = 0; r < 8; r++)
-    {
-      word = (uint32_t)rd32(g, glyph + (uint32_t)r * 4);
-      for (c = 0; c < 8; c++)
-        px[(y + r) * FRONT_W + x + c] |= (uint8_t)(word >> c * 4 & 15);
-    }
+    if (ch >= 0)
+      small_glyph(g, px, x, y, ch);
   }
 }
 
@@ -2633,10 +2640,10 @@ static void stats(struct sr           *g,
 void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
 {
   uint8_t  top[8 * FRONT_W];
-  char     text[64];
   uint32_t p;
   int32_t  y;
   int      n;
+  int      x;
   int      i;
 
   memcpy(top, px, sizeof top);  /* Zb% draws no glyph rows into the top 0x500 bytes */
@@ -2647,10 +2654,9 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
     y = rd8(g, p) * 8 - up;
     if (y < 0 || y >= 0xF6)
       continue;
-    for (i = 0; i < n && i < 63; i++)
-      text[i] = (char)(rd8(g, p + 3 + (uint32_t)i) + 32);
-    text[i] = '\0';
-    put(g, px, rd8(g, p + 1) * 2, y, WHITE, text);
+    x = rd8(g, p + 1) * 2;    /* &717D8: the bytes are glyphs, as hud.c's message */
+    for (i = 0; i < n && x <= FRONT_W - 8; i++, x += 8)
+      small_glyph(g, px, x, y, rd8(g, p + 3 + (uint32_t)i));
   }
   memcpy(px, top, sizeof top);
 }
