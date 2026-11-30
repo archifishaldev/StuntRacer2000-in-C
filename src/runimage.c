@@ -99,6 +99,7 @@ struct runimage
   uint32_t              was[W * H]; /* the screen before a reveal */
   uint32_t              reveal_at;  /* when the reveal started, or 0 */
   int                   typing;     /* the next screen shown has PROCa's typed titles */
+  uint32_t              fade_at;    /* when PROCia's fade started, or 0 */
   int                   playing;    /* the tune playing */
   struct intro          intro;
   uint8_t               intro_px[INTRO_W * INTRO_H];
@@ -379,6 +380,50 @@ static void reveal_frame(struct runimage *p)
     }
 }
 
+/* PROCia (line 8240), u% = 3: PROCdb fades the screen last shown to black,
+ * each palette entry's 4-bit components down 1 a vsync for 16, then PROCcb
+ * brings the next up from black over 15. Not with Fast Menu (ma%).
+ */
+static void fade(struct runimage *p)
+{
+  if (p->f.fast)
+    return;
+  memcpy(p->was, p->px, sizeof p->was);
+  p->fade_at = ticks(p) | 1;
+  p->reveal_at = 0;
+}
+
+static void fade_frame(struct runimage *p)
+{
+  const uint32_t *src;
+  int             k;
+  int             i;
+  int             c;
+  uint32_t        v;
+  uint32_t        out;
+  int             n;
+
+  k = (int)((ticks(p) - p->fade_at) / 20) + 1;
+  if (k > 31)
+  {
+    p->fade_at = 0;
+    return;
+  }
+  src = k <= 16 ? p->was : p->px;
+  for (i = 0; i < W * H; i++)
+  {
+    v = src[i];
+    out = 0xFF000000u;
+    for (c = 0; c < 24; c += 8)
+    {
+      n = (int)(v >> (c + 4) & 15);
+      n = k <= 16 ? (n > k ? n - k : 0) : (n < k - 16 ? n : k - 16);
+      out |= (uint32_t)(n * 17) << c;
+    }
+    p->px[i] = out;
+  }
+}
+
 /* The screen last shown in a border of colour red, 0 to 255. The port has
  * no border, so a frame round the screen stands for it.
  */
@@ -467,6 +512,8 @@ static void present(struct runimage *p,
     lb_frame(p);
   if (p->reveal_at)
     reveal_frame(p);
+  if (p->fade_at)
+    fade_frame(p);
   show(p, p->px, W, save);
 }
 
@@ -1085,6 +1132,7 @@ static int run(struct runimage *p)
   uint32_t              idle;
   struct front          quiet;
   int                   was_main;   /* the main menu showed before the key */
+  int                   was_faded;  /* a screen PROCia fades in showed before it */
   int                   zoom;       /* FNk's zoom, without the panel */
   int                   quit;
   uint32_t              next;
@@ -1119,6 +1167,7 @@ static int run(struct runimage *p)
     game_new(&f->other, "Player 2");
   load_options(p->options_path, f);
   front_series(f);
+  fade(p);  /* u% = 3 (line 300): the first menu */
   shot_at = h->shot_at;
   frame = 0;
   if (h->league == 0)
@@ -1253,9 +1302,12 @@ static int run(struct runimage *p)
       }
       k = ev.key;
       was_main = front_main(f);
+      was_faded = front_faded(f);
       act = k != 0 ? front_key(g, f, k) : FRONT_MENU;
       if (k == KEY_OK)  /* FNm's choice (line 1120) */
         click(p, "Start", -13, 16640);
+      if (!was_faded && front_faded(f))
+        fade(p);
       if (!was_main && front_main(f))  /* PROCha's first drawing, tb% (line 820) */
         click(p, "Finished", -15, 5376);
       if (act == FRONT_QUIT && confirm(p))    /* PROCta (line 1620): the menu wiped away */

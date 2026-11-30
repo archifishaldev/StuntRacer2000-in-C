@@ -120,6 +120,11 @@ int front_won(const struct front *f);
  */
 int front_story(const struct front *f);
 
+/* The screen fades in (PROCia, u% = 3): New Driver's name (line 2620) and
+ * the video and driver files (lines 7060, 7230 and 7380).
+ */
+int front_faded(const struct front *f);
+
 /* The screen's titles are typed (PROCa): the results over the view (PROCXa,
  * lines 6320-6590).
  */

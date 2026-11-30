@@ -514,6 +514,11 @@ int front_story(const struct front *f)
   return f->r.place == 0 ? 7 : 6;
 }
 
+int front_faded(const struct front *f)
+{
+  return f->screen == NAME || f->screen == VIDEO;
+}
+
 int front_typed(const struct front *f)
 {
   return f->screen == RESULTS;
