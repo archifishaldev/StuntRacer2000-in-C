@@ -1411,6 +1411,9 @@ static int run(struct runimage *p)
   int                   story;     /* PROCgb's Messages entry, or 0 */
   uint32_t              story_at;  /* its scroll started, or 0 before the zoom ends */
   uint32_t              idle;
+  int                   shown;    /* the screen, page and panel PROCg waits on */
+  uint32_t              shown_at; /* when they were first drawn */
+  int                   waited;   /* PROCg's time is up */
   struct front          quiet;
   int                   was_main;   /* the main menu showed before the key */
   int                   was_faded;  /* the menu fades in after the screen before the key */
@@ -1491,10 +1494,31 @@ static int run(struct runimage *p)
   quit = 0;
   next = ticks(p);
   idle = next;
+  shown = -1;
+  shown_at = next;
   while (!quit)
   {
-    while (h->event(h->opaque, &ev))
+    /* PROCg starts after the zoom and the reveal */
+    if (f->screen * 4 + f->page + (f->warn != NULL) * 1000 != shown || p->reveal_at || p->strips_at ||
+        (p->backdrop.on && p->backdrop.step >= 0))
     {
+      shown = f->screen * 4 + f->page + (f->warn != NULL) * 1000;
+      shown_at = ticks(p);
+    }
+    waited = !racing && !p->browse.on && !story && front_wait(f) &&
+             ticks(p) - shown_at > (uint32_t)front_wait(f) * 1000;
+    while (waited || h->event(h->opaque, &ev))
+    {
+      if (waited)   /* PROCg's time is up: as for Return */
+      {
+        ev.type = SR_PRESS;
+        ev.key = KEY_OK;
+        ev.repeat = 0;
+        ev.x = -1;
+        ev.y = -1;
+        waited = 0;
+        shown_at = ticks(p);
+      }
       if (ev.type == SR_QUIT)
         quit = 1;
       if (ev.type == SR_MOVE)

@@ -1097,6 +1097,13 @@ int front_faded(const struct front *f)
   return f->screen == NAME || f->screen == VIDEO;
 }
 
+int front_wait(const struct front *f)
+{
+  if (f->warn != NULL)
+    return 30;
+  return f->screen == SERIES ? 60 : f->screen == NOTICE ? 1 : 0;
+}
+
 int front_entry(const struct front *f)
 {
   if (f->screen == PRACTICE || f->screen == MAP || f->screen == GEARS || f->screen == OPTIONS)
