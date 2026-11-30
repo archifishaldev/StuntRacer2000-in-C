@@ -722,6 +722,28 @@ static void files(struct runimage *p,
   qsort(f->list, (size_t)f->listed, sizeof f->list[0], by_name);
 }
 
+/* Kb% (&74F80), which FNm (line 980) calls each 10 cs from 20 to 27.5 s
+ * idle: each pixel of the screen's first &28A4 bytes (65 rows and 8 pixels)
+ * through a table, `n` times, at most 75. Colours 0, 12, 15, 13, 8, 7 and 2
+ * cycle and the pattern's 9 and 10 stay.
+ */
+static void shimmer(uint8_t *menu, int n)
+{
+  static const uint8_t next[16] = { 12, 0, 0, 0, 0, 0, 6, 2, 7, 9, 10, 11, 15, 8, 14, 13 };
+  uint8_t              map[16];
+  int                  c;
+  int                  k;
+  int                  i;
+
+  if (n > 75)
+    n = 75;
+  for (c = 0; c < 16; c++)
+    for (map[c] = (uint8_t)c, k = 0; k < n; k++)
+      map[c] = next[map[c]];
+  for (i = 0; i < 0x28A4 * 2; i++)
+    menu[i] = map[menu[i] & 15];
+}
+
 /* PROCmb's loop, after each frame of the attract mode: the next camera
  * every 32 frames, the replay from the start again at its end. Returns 0
  * after 2000 frames.
@@ -1685,6 +1707,8 @@ static int run(struct runimage *p)
           story = 0;
         }
       }
+      if (front_main(f) && ticks(p) - idle > 20000)
+        shimmer(menu, (int)(ticks(p) - idle - 20000) / 100);
       if (scroll_at)
         front_scroll(g, menu, 0, (int32_t)((ticks(p) - scroll_at) / 20));
       present(p, frame == shot_at, menu, picture(p, front_picture(f)));
