@@ -1497,6 +1497,7 @@ static int run(struct runimage *p)
   int                   shot_at;
   int                   frame;
   int                   k;
+  int                   fnm;        /* FNm's xb% for the screen showing, or 0 */
   int                   act;
   uint32_t              now;
 
@@ -1920,12 +1921,57 @@ static int run(struct runimage *p)
       lock(p);
       browse_frame(p);  /* the flight's end types its screen */
       unlock(p);
+      idle = ticks(p);  /* FNm(7)'s TIME=0 (line 920) after the flight */
     }
     if (p->typing && !racing)
       type_start(p);
     p->typing = 0;
     g->letters = 0;
     g->shown = type_shown(p);
+    /* PROCja after 30 s in any of FNm's menus (line 990), the entrant
+     * browser's FNm(7) (line 13390) among them: RND(3) of PROClb (the
+     * wipe), PROCmb (the last session's replay, when there is one and the
+     * menu is the main one, qo% = 1) and PROCnb (the title scrolling up
+     * over the menu, 480 rows at 50 Hz).
+     */
+    fnm = p->browse.on ? (p->browse.step < 0 && !p->browse.info ? 7 : 0) : front_fnm(f);
+    if (!racing)
+    {
+      if (p->lb.at && ticks(p) - p->lb.at > (uint32_t)(128 * p->lb.times + 1) * 20)
+        p->lb.at = 0;
+      if (scroll_at && (!fnm || ticks(p) - scroll_at > 481 * 20))
+        scroll_at = 0;
+      if (fnm && !p->lb.at && !scroll_at && ticks(p) - idle > 30000)
+      {
+        idle = ticks(p);
+        act = rand() % 3;
+        if (act == 0)
+        {
+          p->lb.at = idle;
+          p->lb.times = 1;
+          p->lb.done = 0;
+        }
+        else if (act == 2)
+        {
+          scroll_at = idle;
+        }
+        else if (fnm == 1 && f->recorded && rd32(g, 0x7BDF0) >= 300)
+        {
+          game_attract(g);
+          p->attract_frames = 0;
+          quiet = *f;
+          quiet.drive_music = f->menu_music; /* the car sounds keep off the music */
+          wipe_away(p);  /* line 14560 */
+          if (start(p, &quiet))
+          {
+            racing = 1;
+            replaying = 1;
+            attract = 1;
+            continue;
+          }
+        }
+      }
+    }
     if (p->browse.on)
     {
       const struct driver *ed;  /* FNe's Mn%: the player looked at, and their slot */
@@ -1952,6 +1998,8 @@ static int run(struct runimage *p)
                      game_rating(g, ed, p->browse.league, p->browse.track, p->browse.slot, ep),
                      game_rating_name(game_rating(g, ed, p->browse.league, p->browse.track, p->browse.slot, ep)),
                      p->browse.button);
+      if (scroll_at)
+        front_scroll(g, menu, 0, (int32_t)((ticks(p) - scroll_at) / 20));
       present(p, frame == shot_at, menu, NULL);
     }
     else if (racing && panel && ticks(p) - panel_at < 5000)
@@ -2035,45 +2083,6 @@ static int run(struct runimage *p)
       front_settle(f);
       for (i = 0; i < BINDINGS; i++)
         bound[i] = h->bound(h->opaque, i);
-      /* PROCja after 30 s in any of FNm's menus (line 990): RND(3) of
-       * PROClb (the wipe), PROCmb (the last session's replay, when
-       * there is one and the menu is the main one, qo% = 1) and PROCnb
-       * (the title scrolling up over the menu, 480 rows at 50 Hz).
-       */
-      if (p->lb.at && ticks(p) - p->lb.at > (uint32_t)(128 * p->lb.times + 1) * 20)
-        p->lb.at = 0;
-      if (scroll_at && (!front_fnm(f) || ticks(p) - scroll_at > 481 * 20))
-        scroll_at = 0;
-      if (front_fnm(f) && !p->lb.at && !scroll_at && ticks(p) - idle > 30000)
-      {
-        idle = ticks(p);
-        act = rand() % 3;
-        if (act == 0)
-        {
-          p->lb.at = idle;
-          p->lb.times = 1;
-          p->lb.done = 0;
-        }
-        else if (act == 2)
-        {
-          scroll_at = idle;
-        }
-        else if (front_main(f) && f->recorded && rd32(g, 0x7BDF0) >= 300)
-        {
-          game_attract(g);
-          p->attract_frames = 0;
-          quiet = *f;
-          quiet.drive_music = f->menu_music; /* the car sounds keep off the music */
-          wipe_away(p);  /* line 14560 */
-          if (start(p, &quiet))
-          {
-            racing = 1;
-            replaying = 1;
-            attract = 1;
-            continue;
-          }
-        }
-      }
       if (front_main(f) && left == 1)
         slide(p);
       else if (front_main(f) && left == 3)
