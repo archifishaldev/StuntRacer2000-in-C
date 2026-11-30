@@ -809,7 +809,8 @@ void game_finish2(struct sr     *g,
     /* a%(player, 25): the slots !md% and !nd% */
     r->crashed = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0;
     stats(g, d1, 0, r->crashed);
-    stats(g, d2, 1, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0);
+    r->crashed2 = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0;
+    stats(g, d2, 1, r->crashed2);
     penalty(g, kind, 0, r);
     penalty(g, kind, 1, r);
     both[0] = d1;

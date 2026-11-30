@@ -36,6 +36,7 @@ struct front
   int others;   /* practice with the computer cars */
   int two;    /* a two-player session */
   int both;   /* ob% = 3: both players drive in practice and qualifying */
+  int teller;   /* PROCGa's driver for the story: 0, or 1 for player 2 */
   int title;    /* hb%: the main menu's title glyphs, 0 or 1 */
   int killer;   /* Killer's track, 1 or 2 (0: off) */
   int32_t lives;    /* Killer's lives, 1-99 */
@@ -152,6 +153,9 @@ int front_won(const struct front *f);
  */
 int front_story(const struct front *f);
 
+/* The story is showing: after a key, player 2's follows player 1's. */
+int front_telling(const struct front *f);
+
 /* Show Keys (PROCua, line 1890): the Messages entry that scrolls over the
  * view, 1 for one player or 2 for two, or 0 when not shown.
  */
@@ -187,7 +191,9 @@ int front_typed(const struct front *f);
 /* The driver's name for PROCgb's scroll; a key then shows the results. */
 void front_tell(struct front *f);
 
-/* PROCT: the picture (Pictures/Pic2-8) behind the current screen, or 0. */
+/* PROCT: the picture (Pictures/Pic2-8) behind the current screen, or 0;
+ * player 2's after a key when two drove and theirs differs.
+ */
 int front_picture(const struct front *f);
 
 /* PROCQ's panel (line 2920) over a loaded video's first frame: its type,

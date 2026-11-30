@@ -1409,6 +1409,19 @@ static int32_t story_up(const struct runimage *p, int story, uint32_t at)
   return up < 0 ? 0 : up > story_rows[story] ? story_rows[story] : up;
 }
 
+/* After a key on PROCgb's story: player 2's story, from FNk(TRUE)'s zoom,
+ * when PROCGa has one for them (line 4840), else 0.
+ */
+static int tell_next(struct runimage *p)
+{
+  if (!front_telling(&p->f))
+    return 0;
+  backdrop_begin(p);
+  if (!p->f.fast)
+    click(p, "Zoom", -15, ZOOM_PITCH);
+  return front_story(&p->f);
+}
+
 /* The original's main loop, from the intro to *QUIT. */
 static int run(struct runimage *p)
 {
@@ -1653,7 +1666,8 @@ static int run(struct runimage *p)
         if (ev.type == SR_PRESS && story_at && story_up(p, story, story_at) == story_rows[story])
         {
           front_key(g, f, KEY_OK);
-          story = 0;
+          story = tell_next(p);
+          story_at = 0;
         }
         continue;
       }
@@ -2079,7 +2093,8 @@ static int run(struct runimage *p)
         if (story == 5 && story_up(p, story, story_at) == story_rows[story])
         {
           front_key(g, f, KEY_OK);  /* no PROCh for this one */
-          story = 0;
+          story = tell_next(p);
+          story_at = 0;
         }
       }
       if (front_main(f) && ticks(p) - idle > 20000)

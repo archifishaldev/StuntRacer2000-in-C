@@ -900,6 +900,19 @@ static int chosen(const struct front *f)
   return f->row < f->listed ? f->row : 0;
 }
 
+/* PROCGa (line 15090) for driver k: PROCgb's Messages entry, or 0 */
+static int story(const struct front *f, int k)
+{
+  const struct driver *d;
+
+  d = k ? &f->other : &f->d;
+  if (f->kind != GAME_RACE || (k && !f->two) || !(k ? f->r.advance2 : f->r.advance) || d->league != 5)
+    return 0;
+  if (d->track == 1)
+    return 5;
+  return (k ? f->r.place2 : f->r.place) == 0 ? 7 : 6;
+}
+
 /* a file's name, letters and digits only as it is part of a file name; to
  * load, FNy's choice (lines 9400-9460): up and down move it, any key
  * abandons when there are none
@@ -947,6 +960,7 @@ static int video_key(struct front *f, int key)
 
 static int screen_key(struct sr *g, struct front *f, int key)
 {
+  int pic;
   const struct button *b;
   int n;
   int dir;
@@ -970,8 +984,13 @@ static int screen_key(struct sr *g, struct front *f, int key)
     go(f, MAIN);
     return FRONT_MENU;
   }
-  if (f->screen == STORY)   /* PROCh, line 12580 */
+  if (f->screen == STORY)   /* PROCh, line 12580, then PROCGa for player 2 (line 4840) */
   {
+    if (f->teller == 0 && story(f, 1))
+    {
+      f->teller = 1;
+      return FRONT_MENU;
+    }
     go(f, RESULTS);
     return FRONT_MENU;
   }
@@ -997,6 +1016,13 @@ static int screen_key(struct sr *g, struct front *f, int key)
   }
   if (f->screen == RESULTS)
   {
+    if ((key == KEY_OK || key == KEY_BACK) && f->two && f->page == 0)
+    {
+      pic = front_picture(f);
+      f->page = 1;    /* PROCh, then player 2's picture (line 6450) */
+      if (front_picture(f) != pic)
+        return FRONT_MENU;
+    }
     if (key == KEY_OK || key == KEY_BACK)
       go(f, MAIN);
     if (key == 's' || key == 'S')
@@ -1093,7 +1119,7 @@ int front_click(struct sr *g, struct front *f, int key, int x, int y)
 
 int front_won(const struct front *f)
 {
-  return front_story(f) == 7;
+  return story(f, 0) == 7 || story(f, 1) == 7;
 }
 
 int front_show_keys(const struct front *f)
@@ -1103,11 +1129,12 @@ int front_show_keys(const struct front *f)
 
 int front_story(const struct front *f)
 {
-  if (f->kind != GAME_RACE || !f->r.advance || f->d.league != 5)
-    return 0;
-  if (f->d.track == 1)
-    return 5;
-  return f->r.place == 0 ? 7 : 6;
+  return story(f, f->teller);
+}
+
+int front_telling(const struct front *f)
+{
+  return f->screen == STORY;
 }
 
 int front_faded(const struct front *f)
@@ -1168,6 +1195,7 @@ void front_tell(struct front *f)
 int front_picture(const struct front *f)
 {
   const struct result *r;
+  int                  place;
 
   r = &f->r;
   if (f->screen != RESULTS || !f->pictures || (f->kind != GAME_QUALIFY && f->kind != GAME_RACE))
@@ -1178,9 +1206,10 @@ int front_picture(const struct front *f)
     return 0; /* FNM ends the PROC before PROCT */
   if (r->suspended)
     return 4; /* line 6140 */
-  if (f->kind == GAME_QUALIFY ? r->place < 6 : r->place < 3)  /* lines 5980-6050 */
-    return f->kind == GAME_QUALIFY ? 2 : 5 + r->place;
-  return r->crashed ? 4 : 3;
+  place = f->page ? r->place2 : r->place;  /* og%, or ng% (lines 6070-6110) */
+  if (f->kind == GAME_QUALIFY ? place < 6 : place < 3)  /* lines 5980-6050 */
+    return f->kind == GAME_QUALIFY ? 2 : 5 + place;
+  return (f->page ? r->crashed2 : r->crashed) ? 4 : 3;
 }
 
 int front_backdrop(const struct front *f)
@@ -1214,6 +1243,7 @@ void front_adjusted(struct front *f)
 
 void front_results(struct front *f)
 {
+  f->teller = story(f, 0) == 0;
   go(f, f->r.penalty[0] || f->r.penalty[1] ? PENALTY : RESULTS);
 }
 
@@ -2901,6 +2931,8 @@ void front_draw(struct sr          *g,
     break;
   case STORY:   /* PROCgb (line 12510): the driver's name over the view, a \xEC mark either side */
     memset(px, BLACK, FRONT_W * FRONT_H);
+    if (f->teller)
+      d = &f->other;
     centre(g, px, 24, YELLOW, d->name);
     snprintf(line, sizeof line, "\xEC %*s \xEC", (int)strlen(d->name), "");
     centre(g, px, 24, WHITE, line);

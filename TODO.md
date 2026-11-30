@@ -12,7 +12,3 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 - Save Status.
 - Load and Save Player on the main menu. Options' Load driver and Save driver cover them.
 - The control method button.
-
-## Missing
-
-- Two players racing together: the final's pictures and story for player 2.
