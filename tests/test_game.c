@@ -53,7 +53,7 @@ int main(void)
     wr32(g, 0x7BCD8 + (uint32_t)i * 4, 400 + i * 10);
   wr32(g, 0x71094, 415);
   game_finish(g, &d, GAME_QUALIFY, 1, 1, &r);
-  assert(r.n == 7 && r.place == 2 && r.award == 0);
+  assert(r.n == 7 && r.place == 2 && r.award == 0 && r.lap[0] == 415);
   assert(d.qualified && d.grid == 2 && d.best == 415 && d.money == 2000);
   assert(d.grip == 79 && d.engine == 119 && d.nitro == 80); /* PROCSa */
   /* a slower lap later keeps the better grid */
@@ -189,7 +189,7 @@ int main(void)
   wr32(g, 0x708B8, 81731 * 50);
   wr32(g, 0x71094, 300);
   game_finish(g, &e, GAME_QUALIFY, 1, 1, &r);
-  assert(r.penalty[0] && r.miles[0] == 18 && r.laps[0] == 2 && r.time[r.place] == 35999);
+  assert(r.penalty[0] && r.miles[0] == 18 && r.laps[0] == 2 && r.time[r.place] == 35999 && r.lap[0] == 35999);
   wr32(g, 0x6FC30, 0);
   wr32(g, 0x71094, 300);
   game_finish(g, &e, GAME_QUALIFY, 1, 1, &r);

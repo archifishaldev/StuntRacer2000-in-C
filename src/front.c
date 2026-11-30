@@ -956,9 +956,35 @@ static int video_key(struct front *f, int key)
   return FRONT_MENU;
 }
 
+/* PROCT's picture for player k: PROCM's og% or ng% (lines 5980-6140) */
+static int shot(const struct front *f, int k)
+{
+  const struct result *r;
+  int                  place;
+
+  r = &f->r;
+  if (!f->pictures || (f->kind != GAME_QUALIFY && f->kind != GAME_RACE))
+    return 0;
+  if (front_won(f))
+    return 8; /* the championship won (line 12640) */
+  if (r->incomplete)
+    return 0; /* FNM ends the PROC before PROCT */
+  if (r->suspended)
+    return 4; /* line 6140 */
+  place = k ? r->place2 : r->place;
+  if (f->kind == GAME_QUALIFY ? place < 6 : place < 3)
+    return f->kind == GAME_QUALIFY ? 2 : 5 + place;
+  return (k ? r->crashed2 : r->crashed) ? 4 : 3;
+}
+
+/* A table follows PROCT's page in qualifying and a race (FNs) */
+static int tabled(const struct front *f)
+{
+  return !f->r.incomplete && (f->kind == GAME_QUALIFY || f->kind == GAME_RACE);
+}
+
 static int screen_key(struct sr *g, struct front *f, int key)
 {
-  int pic;
   const struct button *b;
   int n;
   int dir;
@@ -1016,10 +1042,14 @@ static int screen_key(struct sr *g, struct front *f, int key)
   {
     if ((key == KEY_OK || key == KEY_BACK) && f->two && f->page == 0)
     {
-      pic = front_picture(f);
       f->page = 1;    /* PROCh, then player 2's picture (line 6450) */
-      if (front_picture(f) != pic)
+      if (shot(f, 1) != shot(f, 0))
         return FRONT_MENU;
+    }
+    if ((key == KEY_OK || key == KEY_BACK) && f->page < 2 && tabled(f))
+    {
+      f->page = 2;    /* PROCh, then FNs's table */
+      return FRONT_MENU;
     }
     if (key == KEY_OK || key == KEY_BACK)
       go(f, MAIN);
@@ -1192,22 +1222,7 @@ void front_tell(struct front *f)
 
 int front_picture(const struct front *f)
 {
-  const struct result *r;
-  int                  place;
-
-  r = &f->r;
-  if (f->screen != RESULTS || !f->pictures || (f->kind != GAME_QUALIFY && f->kind != GAME_RACE))
-    return 0;
-  if (front_won(f))
-    return 8; /* the championship won (line 12640) */
-  if (r->incomplete)
-    return 0; /* FNM ends the PROC before PROCT */
-  if (r->suspended)
-    return 4; /* line 6140 */
-  place = f->page ? r->place2 : r->place;  /* og%, or ng% (lines 6070-6110) */
-  if (f->kind == GAME_QUALIFY ? place < 6 : place < 3)  /* lines 5980-6050 */
-    return f->kind == GAME_QUALIFY ? 2 : 5 + place;
-  return (f->page ? r->crashed2 : r->crashed) ? 4 : 3;
+  return f->screen != RESULTS || f->page == 2 ? 0 : shot(f, f->page);
 }
 
 int front_backdrop(const struct front *f)
@@ -1545,59 +1560,11 @@ static void row(struct sr          *g,
     put(g, px, 12, y, YELLOW, ">");
 }
 
+/* FNM (line 16680): no lap finished, so nothing counts */
 static void results(struct sr *g, uint8_t *px, const struct front *f)
 {
-  static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th" };
-  const struct result *r;
-  char line[48];
-  char t[16];
-  int i;
-  int y;
-  int ink;
-
-  r = &f->r;
-  if (f->screen != ADJUST)
-    centre(g, px, 24, YELLOW, kind_name[f->kind]);
-  if (r->incomplete)
-  {
-    centre(g, px, 100, RED, f->kind == GAME_QUALIFY ? "Qualify Incomplete" : "Race Incomplete");
-    return;
-  }
-  for (i = 0, y = f->screen == ADJUST ? 80 : 56; i < r->n; i++, y += 14)
-  {
-    if (f->kind == GAME_KILLER)
-      snprintf(t, sizeof t, "%ld lives", (long)r->time[i]);
-    else
-      game_time(t, r->time[i]);
-    ink = i == r->place || i == r->place2 ? YELLOW : WHITE;
-    put(g, px, 24, y, ink,
-        f->kind == GAME_KILLER ? (i == r->place ? "Winner" : "") : f->kind == GAME_PRACTICE ? "Best lap" : nth[i]);
-    put(g, px, 72, y, ink, r->name[i]);
-    put(g, px, 224, y, ink, t);
-  }
-  y += 14;
-  if (r->suspended)
-  {
-    centre(g, px, y, RED, "Race Marshalls have suspended");
-    centre(g, px, y + 10, RED, "this session for the casualties");
-    return;
-  }
-  if (r->award > 0)
-  {
-    snprintf(line, sizeof line, "%s %ld cr", f->kind == GAME_QUALIFY ? "Bonus" : "Prize", (long)r->award);
-    centre(g, px, y, GREEN, line);
-  }
-  if (r->award2 > 0)  /* v$ (lines 4060 and 4550) */
-  {
-    snprintf(line, sizeof line, "%s %s %ld cr", f->other.name, f->kind == GAME_QUALIFY ? "Bonus" : "Prize", (long)r->award2);
-    centre(g, px, y + 12, GREEN, line);
-  }
-  if (r->advance || r->advance2)  /* `$ and H$ (lines 4620-4690) */
-  {
-    snprintf(line, sizeof line, "%s Advance \x89 %s%s%s", (r->advance ? f->d.track : f->other.track) == 1 ? "League" : "Track",
-             r->advance ? f->d.name : "", r->advance && r->advance2 ? " & " : "", r->advance2 ? f->other.name : "");
-    centre(g, px, y + 24, GREEN, line);
-  }
+  centre(g, px, 24, YELLOW, kind_name[f->kind]);
+  centre(g, px, 100, RED, f->kind == GAME_QUALIFY ? "Qualify Incomplete" : "Race Incomplete");
 }
 
 /* A CR-terminated name of up to 15 characters in memory. */
@@ -2771,19 +2738,27 @@ void front_advice(struct sr *g, uint8_t *px)
   centre(g, px, 236, WHITE, "Return or Escape: back");
 }
 
+/* FNK: session type k's name at ap% (&715D8) + 16 * k, up to a character
+ * below '0'
+ */
+static void fnk(struct sr *g, char out[16], int32_t k)
+{
+  uint32_t at;
+  int      i;
+
+  at = 0x715D8u + (uint32_t)k * 16;
+  for (i = 0; i < 15 && rd8(g, at + (uint32_t)i) > 47; i++)
+    out[i] = (char)rd8(g, at + (uint32_t)i);
+  out[i] = '\0';
+}
+
 void front_video(struct sr *g, uint8_t *px, const char *date)
 {
   char     line[48];
   char     type[16];
-  uint32_t at;
-  int      i;
   int32_t  n;
 
-  /* FNK: the name at ap% (&715D8) + 16 * !pd%, up to a character below '0' */
-  at = 0x715D8u + (uint32_t)rd32(g, 0x7BCD4) * 16;
-  for (i = 0; i < 15 && rd8(g, at + (uint32_t)i) > 47; i++)
-    type[i] = (char)rd8(g, at + (uint32_t)i);
-  type[i] = '\0';
+  fnk(g, type, rd32(g, 0x7BCD4));
   box(px, 37, 80, 250, 125, 1);
   box(px, 34, 77, 250, 125, 3);
   box(px, 34, 77, 250, 1, BLACK);
@@ -3106,6 +3081,104 @@ static void ranking(struct sr *g, uint8_t *px, const struct front *f)
   }
 }
 
+/* PROCT (lines 5960-6620) for player k at OS units x: PROCZa's labels
+ * (line 6640) and the player's name, result, speed and distance and, but in
+ * Killer, the award, best lap and laps; at y[] PROCT's _% to wg%
+ */
+static void column(struct sr          *g,
+                   uint8_t            *px,
+                   const struct front *f,
+                   int                 k,
+                   int                 x,
+                   const int           y[9])
+{
+  const struct result *r;
+  char        a[16];
+  char        line[32];
+  const char *m;
+  int         n;
+  int32_t     award;
+
+  r = &f->r;
+  n = k ? r->place2 : r->place;
+  award = k ? r->award2 : r->award;
+  if (f->kind == GAME_PRACTICE)
+    m = "n/a";
+  else if (f->kind == GAME_KILLER)
+    m = r->place < 0 ? "DRAW" : r->place == k ? "WINNER" : "LOSER";
+  else if (f->kind == GAME_QUALIFY ? n >= 6 : n >= 3)
+    m = (k ? r->crashed2 : r->crashed) ? "CRASHED" : "FAILED";
+  else
+    m = n == 0 && f->kind == GAME_QUALIFY ? "\x90\x91\x92\x93\x94\x95" : place[n];
+  shadowed(g, px, x, y[0], RED, k ? f->other.name : f->d.name);
+  shadowed(g, px, x, y[1], WHITE, m);
+  decimal(a, sizeof a, r->speed[k]);
+  snprintf(line, sizeof line, "%s Mph", a);
+  shadowed(g, px, x, y[2], YELLOW, line);
+  decimal(a, sizeof a, r->miles[k]);
+  snprintf(line, sizeof line, "%s Miles", a);
+  shadowed(g, px, x, y[3], YELLOW, line);
+  if (f->kind == GAME_KILLER)
+    return;
+  if (f->kind == GAME_RACE && r->suspended)  /* u$ (lines 4040-4570) */
+    snprintf(line, sizeof line, "None");
+  else if (award > 0 && f->kind == GAME_QUALIFY)
+    snprintf(line, sizeof line, "Bonus \xA3 %ld", (long)award);
+  else if (award > 0)
+    snprintf(line, sizeof line, "\xA3 %ld", (long)award);
+  else
+    snprintf(line, sizeof line, "Nil");
+  shadowed(g, px, x, y[4], WHITE, line);
+  if (r->lap[k] >= 35999)
+    strcpy(a, "\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
+  else
+    game_time(a, r->lap[k]);
+  shadowed(g, px, x, y[5], 8, a);
+  if (r->laps[k] == 1)
+    snprintf(line, sizeof line, "1 Lap");
+  else if (r->laps[k] > 0)
+    snprintf(line, sizeof line, "%ld Laps", (long)r->laps[k]);
+  else
+    snprintf(line, sizeof line, "No laps");
+  shadowed(g, px, x, y[8], GREEN, line);
+}
+
+/* PROCT's page: PROCZa's heading and labels, then player 1's column or, on
+ * page 1, player 2's; both together when they share a picture (line 6430).
+ * Without a picture PROCXa's places (line 6630), with one PROCT's (6240).
+ */
+static void summary(struct sr *g, uint8_t *px, const struct front *f)
+{
+  static const int bare[9] = { 900, 820, 740, 660, 580, 500, 350, 300, 420 };
+  static const int shown[9] = { 900, 860, 820, 780, 740, 700, 600, 550, 660 };
+  static const char *const label[9] =
+  {
+    "Player", "Result", "Avg Speed", "Distance", "Cash Award", "Best Lap", "", "", "Completed"
+  };
+  static const int ink[9] = { 15, 15, 12, 12, 8, 8, 0, 0, 15 };
+  const int       *y;
+  char             type[16];
+  char             line[48];
+  int              apart;
+  int              i;
+
+  /* ponytail: mode 9's colours over the pictures too, not PROCYa(13)'s */
+  y = front_picture(f) ? shown : bare;
+  fnk(g, type, f->kind);
+  snprintf(line, sizeof line, "\xB8 %d Player %s \xB8", 1 + f->two, type);
+  centred(g, px, 640, 992, WHITE, line);
+  for (i = 0; i < (f->kind == GAME_KILLER ? 4 : 9); i++)
+    if (label[i][0] != '\0')
+      shadowed(g, px, 32, y[i], ink[i], label[i]);
+  apart = f->two && shot(f, 0) != shot(f, 1);
+  if (f->page == 0)
+    column(g, px, f, 0, shot(f, 0) >= 5 && shot(f, 0) <= 7 ? 840 : 400, y);
+  if (f->two && (f->page == 1 || !apart))
+    column(g, px, f, 1, apart && (shot(f, 1) < 5 || shot(f, 1) > 7) ? 400 : 840, y);
+  if (f->kind == GAME_RACE && f->r.suspended)
+    centred(g, px, 640, y[6], WHITE, "RACE SUSPENDED");
+}
+
 void front_draw(struct sr          *g,
                 const struct front *f,
                 uint8_t            *px,
@@ -3129,7 +3202,7 @@ void front_draw(struct sr          *g,
     return;
   }
   memset(px, BLACK, FRONT_W * FRONT_H);
-  if (f->screen != MAP && f->screen != NOTICE && f->screen != PENALTY)
+  if (f->screen != MAP && f->screen != NOTICE && f->screen != PENALTY && f->screen != RESULTS)
     centre(g, px, 8, RED, "STUNT RACER 2000");
   switch (f->screen)
   {
@@ -3162,10 +3235,12 @@ void front_draw(struct sr          *g,
     titled(g, px, 900, WHITE, line);
     break;
   case RESULTS:
-    if (!f->r.incomplete && (f->kind == GAME_QUALIFY || f->kind == GAME_RACE))
+    if (f->page == 2)
       ranking(g, px, f);
-    else
+    else if (f->r.incomplete)
       results(g, px, f);
+    else
+      summary(g, px, f);
     centre(g, px, 247, GREY, "Return: menu  R: replay  S: save");  /* under FNs's panel */
     break;
   case GARAGE:

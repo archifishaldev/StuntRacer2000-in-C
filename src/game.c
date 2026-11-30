@@ -487,9 +487,14 @@ void game_season(const struct driver *d, int32_t s, int32_t out[5])
 
 /* PROCS: the session's driving time ([&75058], !(!Jf%)), the distance the
  * player drove (!Lf% = &708B8, !Mf% = &708BC), its average speed and a
- * wrecked car. Distance units per frame times 130 / 81731 is mph.
+ * wrecked car, into the season and for PROCT into r. Distance units per
+ * frame times 130 / 81731 is mph.
  */
-static void stats(struct sr *g, struct driver *d, int player, int crashed)
+static void stats(struct sr     *g,
+                  struct driver *d,
+                  int            player,
+                  int            crashed,
+                  struct result *r)
 {
   int32_t frames;
   int32_t dist;
@@ -501,11 +506,15 @@ static void stats(struct sr *g, struct driver *d, int player, int crashed)
   d->time += frames;
   if (crashed)
     d->crashes++;
+  r->laps[player] = rd32(g, 0x6FC30 + (uint32_t)player * 4);
+  r->lap[player] = rd32(g, 0x71094 + (uint32_t)player * 4);
   if (frames <= 0)
     return; /* BASIC would stop with Division by zero */
   k = (int32_t)(130.0 * dist / 81731);
+  r->miles[player] = (int32_t)(100.0 * k / 36000);
   d->distance = (int32_t)(d->distance + 100.0 * k / 36000);
   y = 130.0 * ((double)dist / frames) / 81731;
+  r->speed[player] = (int32_t)(y * 100);
   if (y * 100 > d->speed)
     d->speed = (int32_t)(y * 100);
 }
@@ -754,6 +763,7 @@ static void penalty(struct sr *g, int kind, int player, struct result *r)
   if (r->miles[player] < need)
   {
     r->penalty[player] = 1;
+    r->lap[player] = 35999;
     wr32(g, 0x71094 + at, 35999);
     wr32(g, 0x6FC38 + at, 35999);
   }
@@ -808,9 +818,9 @@ void game_finish2(struct sr     *g,
         wr32(g, (i < 2 ? 0x71094 : 0x6FC38 - 8) + (uint32_t)i * 4, 35999);
     /* a%(player, 25): the slots !md% and !nd% */
     r->crashed = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0;
-    stats(g, d1, 0, r->crashed);
+    stats(g, d1, 0, r->crashed, r);
     r->crashed2 = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0;
-    stats(g, d2, 1, r->crashed2);
+    stats(g, d2, 1, r->crashed2, r);
     penalty(g, kind, 0, r);
     penalty(g, kind, 1, r);
     both[0] = d1;
@@ -852,8 +862,8 @@ void game_finish2(struct sr     *g,
     d2->practices++;
   }
   /* a%(player, 25): the slots !md% and !nd% */
-  stats(g, d1, 0, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0);
-  stats(g, d2, 1, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0);
+  stats(g, d1, 0, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0, r);
+  stats(g, d2, 1, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0, r);
 }
 
 void game_finish(struct sr     *g,
@@ -881,7 +891,7 @@ void game_finish(struct sr     *g,
    * qualifying (PROCE), its grid place in a race
    */
   r->crashed = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (kind == GAME_RACE ? (uint32_t)d->grid : 0) * 4) + 252) != 0;
-  stats(g, d, 0, r->crashed);
+  stats(g, d, 0, r->crashed, r);
   if (kind != GAME_PRACTICE)
     penalty(g, kind, 0, r);
   if (kind == GAME_PRACTICE)

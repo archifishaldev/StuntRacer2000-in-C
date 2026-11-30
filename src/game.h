@@ -70,6 +70,8 @@ struct result
   int penalty[2];   /* PROCRa, each player: too short a distance driven, the times lost */
   int laps[2];    /* !ze%, ze%!4: the laps each player finished */
   int32_t miles[2]; /* yl%, zl%: the distance each drove, 1/100 mile */
+  int32_t speed[2]; /* PROCS's y: each player's average speed, 1/100 mph */
+  int32_t lap[2];   /* ee%, ee%!4: each player's best lap after PROCRa, 1/10 s */
   double least;   /* f: 95% of the computer cars' shortest, 1/100 mile */
 };
 
