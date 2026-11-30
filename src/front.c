@@ -2550,9 +2550,11 @@ void front_draw(struct sr          *g,
     big(g, px, 384, 648, digits, fnl(digits, f->lives));   /* line 3360 */
     coded(g, px, -1, (1023 - 470) / 4, YELLOW, "Killer #15(Select Lives)");
     break;
-  case STORY:   /* PROCgb (line 12510): the driver's name over the view */
+  case STORY:   /* PROCgb (line 12510): the driver's name over the view, a \xEC mark either side */
     memset(px, BLACK, FRONT_W * FRONT_H);
     centre(g, px, 24, YELLOW, d->name);
+    snprintf(line, sizeof line, "\xEC %*s \xEC", (int)strlen(d->name), "");
+    centre(g, px, 24, WHITE, line);
     break;
   case RESULTS:
     results(g, px, f);

@@ -4,7 +4,6 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 ## Front end
 
-- **`\xEC` marks** round the name in PROCgb's title.
 
 ## Race
 
