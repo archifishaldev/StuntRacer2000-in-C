@@ -1,0 +1,76 @@
+# Stunt Racer 2000
+
+A reimplementation of the engine of *Stunt Racer 2000* (Fourth Dimension, 1993), the Acorn Archimedes racing game, in portable C99. A small SDL3 host runs it on modern machines.
+
+The race code is translated routine by routine from the original ARM code and keeps its fixed-point arithmetic, so races behave as they did on the Archimedes. The BASIC front end (the menus, garage, gear ratios, entrant browser, options, videos and the season) is rewritten in C to match the original's screens.
+
+**No game data is included.** You need your own copy of the game. The port loads the original's files at runtime.
+
+## The game files
+
+The port targets the 1998 release of the game (the one with `Tracks-S2`, `Drivers` and the recorder). Copy the game's application directory somewhere on disc. The port needs the directory that holds `Code`, `Intro`, `Pictures` and `Tracks-S1` (and `Tracks-S2` for the second series). RISC OS file type suffixes such as `,ffd`, `,154` and `,ff9` on the file names are fine.
+
+## Building
+
+You need a C99 compiler, `make`, `pkg-config` and SDL3.
+
+```sh
+make
+```
+
+This builds `build/sr2000` and runs the unit tests. `make test` runs the tests alone.
+
+## Running
+
+```sh
+./build/sr2000 path/to/SR2000
+```
+
+This starts with the intro, then the front end. Drivers, options and key bindings are kept in SDL's preference directory for `StuntRacer2000`.
+
+To jump straight into a practice on one track of series 1:
+
+```sh
+./build/sr2000 path/to/SR2000 LEAGUE TRACK
+```
+
+### Menus
+
+| Key | Action |
+|---|---|
+| Arrows | Move between buttons |
+| Return | Choose (the original's Select) |
+| Backspace | Adjust: the other way, for example selling in the garage |
+| Escape | Back |
+
+A game controller's D-pad, south and east buttons work too.
+
+### Driving
+
+| | Player 1 | Player 2 |
+|---|---|---|
+| Steer left | Z | N |
+| Steer right | X | M |
+| Accelerate | ' | A |
+| Brake | / | Q |
+| Nitro | Return | Tab |
+| Turbo boost | Space | Left Shift |
+
+Redefine them, keyboard or controller, from Controls on the main menu.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/` | The engine: race, cars, world, polygons, models, HUD, sound and music, the season (`game.c`) and the front end (`front.c`, `runimage.c`). `sr2000.h` is the interface to a host and `sdl.c` the SDL3 host. |
+| `tests/` | Unit tests and a replay test. |
+| `tools/` | Reverse-engineering tools: an ARM disassembler, a BBC BASIC detokeniser and the difference tester. |
+| `docs/` | `formats.md` covers the game's file formats, `code.md` the original code and how the port maps onto it. |
+
+## Testing against the original
+
+`make difftest` runs translated routines side by side with the original ARM code under emulation and compares their results. It needs the game files and a memory dump under `orig/`, and a Python virtual environment in `.venv` with `unicorn` and `capstone`.
+
+## Status
+
+The game is playable: practice, qualifying, races, the two series, Killer, two players, videos and the garage. `TODO.txt` lists what is left, and `docs/code.md` marks each deliberate simplification with `ponytail:`.
