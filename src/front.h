@@ -266,6 +266,12 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up);
 /* The palette number front_draw clears to: a picture shows through it. */
 #define FRONT_CLEAR 9
 
+/* Numbers from FRONT_MODE13 are mode 13's colours, for text over a picture:
+ * GCOL n & 63 with TINT 255 when FRONT_TINT is set, else TINT 0.
+ */
+#define FRONT_MODE13 128
+#define FRONT_TINT 64
+
 /* Draw the current screen. `bound` names each binding's key. */
 void front_draw(struct sr          *g,
                 const struct front *f,

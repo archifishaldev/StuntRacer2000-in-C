@@ -1875,7 +1875,7 @@ static void os_put(struct sr  *g,
   put(g, px, x >> 2, (1023 - y) >> 2, c, s);
 }
 
-/* PROCa's text (line 14170): a shadow in colour 9 Rm% OS units round it
+/* PROCa's text (line 14170): a shadow in colour 9 (mode 13's 0) Rm% OS units round it
  * (shadowed: Rm% = 4, a pixel), at OS units x, y
  */
 static void ringed(struct sr  *g,
@@ -1895,7 +1895,7 @@ static void ringed(struct sr  *g,
     for (i = -rm; i <= rm; i += 4)
     {
       g->letters = n;
-      os_put(g, px, x - i, y - j, 9, s);
+      os_put(g, px, x - i, y - j, c & FRONT_MODE13 ? FRONT_MODE13 : 9, s); /* ho% */
     }
   g->letters = n;
   os_put(g, px, x, y, c, s);
@@ -3083,14 +3083,16 @@ static void ranking(struct sr *g, uint8_t *px, const struct front *f)
 
 /* PROCT (lines 5960-6620) for player k at OS units x: PROCZa's labels
  * (line 6640) and the player's name, result, speed and distance and, but in
- * Killer, the award, best lap and laps; at y[] PROCT's _% to wg%
+ * Killer, the award, best lap and laps; at y[] PROCT's _% to wg%, in c[]
+ * PROCYa's yg%, zg%, Ag%, Z% and Bg%
  */
 static void column(struct sr          *g,
                    uint8_t            *px,
                    const struct front *f,
                    int                 k,
                    int                 x,
-                   const int           y[9])
+                   const int           y[9],
+                   const int           c[5])
 {
   const struct result *r;
   char        a[16];
@@ -3110,14 +3112,14 @@ static void column(struct sr          *g,
     m = (k ? r->crashed2 : r->crashed) ? "CRASHED" : "FAILED";
   else
     m = n == 0 && f->kind == GAME_QUALIFY ? "\x90\x91\x92\x93\x94\x95" : place[n];
-  shadowed(g, px, x, y[0], RED, k ? f->other.name : f->d.name);
-  shadowed(g, px, x, y[1], WHITE, m);
+  shadowed(g, px, x, y[0], c[0], k ? f->other.name : f->d.name);
+  shadowed(g, px, x, y[1], c[3], m);
   decimal(a, sizeof a, r->speed[k]);
   snprintf(line, sizeof line, "%s Mph", a);
-  shadowed(g, px, x, y[2], YELLOW, line);
+  shadowed(g, px, x, y[2], c[1], line);
   decimal(a, sizeof a, r->miles[k]);
   snprintf(line, sizeof line, "%s Miles", a);
-  shadowed(g, px, x, y[3], YELLOW, line);
+  shadowed(g, px, x, y[3], c[1], line);
   if (f->kind == GAME_KILLER)
     return;
   if (f->kind == GAME_RACE && r->suspended)  /* u$ (lines 4040-4570) */
@@ -3128,24 +3130,25 @@ static void column(struct sr          *g,
     snprintf(line, sizeof line, "\xA3 %ld", (long)award);
   else
     snprintf(line, sizeof line, "Nil");
-  shadowed(g, px, x, y[4], WHITE, line);
+  shadowed(g, px, x, y[4], c[3], line);
   if (r->lap[k] >= 35999)
     strcpy(a, "\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
   else
     game_time(a, r->lap[k]);
-  shadowed(g, px, x, y[5], 8, a);
+  shadowed(g, px, x, y[5], c[2], a);
   if (r->laps[k] == 1)
     snprintf(line, sizeof line, "1 Lap");
   else if (r->laps[k] > 0)
     snprintf(line, sizeof line, "%ld Laps", (long)r->laps[k]);
   else
     snprintf(line, sizeof line, "No laps");
-  shadowed(g, px, x, y[8], GREEN, line);
+  shadowed(g, px, x, y[8], c[4], line);
 }
 
 /* PROCT's page: PROCZa's heading and labels, then player 1's column or, on
  * page 1, player 2's; both together when they share a picture (line 6430).
- * Without a picture PROCXa's places (line 6630), with one PROCT's (6240).
+ * Without a picture PROCXa's places and PROCYa(9)'s colours (line 6630),
+ * with one PROCT's and PROCYa(13)'s (6240).
  */
 static void summary(struct sr *g, uint8_t *px, const struct front *f)
 {
@@ -3155,28 +3158,35 @@ static void summary(struct sr *g, uint8_t *px, const struct front *f)
   {
     "Player", "Result", "Avg Speed", "Distance", "Cash Award", "Best Lap", "", "", "Completed"
   };
-  static const int ink[9] = { 15, 15, 12, 12, 8, 8, 0, 0, 15 };
+  static const int ink[9] = { 3, 3, 1, 1, 2, 2, 0, 0, 3 };  /* PROCZa's: Z%, zg% or Ag% */
+  static const int mode9[5] = { RED, YELLOW, 8, WHITE, GREEN };  /* PROCYa (line 16720) */
+  static const int mode13[5] =
+  {
+    FRONT_MODE13 | FRONT_TINT | 3, FRONT_MODE13 | FRONT_TINT | 15, FRONT_MODE13 | FRONT_TINT | 56,
+    FRONT_MODE13 | FRONT_TINT | 63, FRONT_MODE13 | FRONT_TINT | 8
+  };
   const int       *y;
+  const int       *c;
   char             type[16];
   char             line[48];
-  int              apart;
   int              i;
+  int              apart;
 
-  /* ponytail: mode 9's colours over the pictures too, not PROCYa(13)'s */
   y = front_picture(f) ? shown : bare;
+  c = front_picture(f) ? mode13 : mode9;
   fnk(g, type, f->kind);
   snprintf(line, sizeof line, "\xB8 %d Player %s \xB8", 1 + f->two, type);
-  centred(g, px, 640, 992, WHITE, line);
+  centred(g, px, 640, 992, c[3], line);
   for (i = 0; i < (f->kind == GAME_KILLER ? 4 : 9); i++)
     if (label[i][0] != '\0')
-      shadowed(g, px, 32, y[i], ink[i], label[i]);
+      shadowed(g, px, 32, y[i], c[ink[i]], label[i]);
   apart = f->two && shot(f, 0) != shot(f, 1);
   if (f->page == 0)
-    column(g, px, f, 0, shot(f, 0) >= 5 && shot(f, 0) <= 7 ? 840 : 400, y);
+    column(g, px, f, 0, shot(f, 0) >= 5 && shot(f, 0) <= 7 ? 840 : 400, y, c);
   if (f->two && (f->page == 1 || !apart))
-    column(g, px, f, 1, apart && (shot(f, 1) < 5 || shot(f, 1) > 7) ? 400 : 840, y);
+    column(g, px, f, 1, apart && (shot(f, 1) < 5 || shot(f, 1) > 7) ? 400 : 840, y, c);
   if (f->kind == GAME_RACE && f->r.suspended)
-    centred(g, px, 640, y[6], WHITE, "RACE SUSPENDED");
+    centred(g, px, 640, y[6], c[3], "RACE SUSPENDED");
 }
 
 void front_draw(struct sr          *g,

@@ -223,6 +223,12 @@ static uint32_t mode13(int c)
   return 0xFF000000u | (uint32_t)red * 0x110000u | (uint32_t)green * 0x1100u | (uint32_t)blue * 0x11u;
 }
 
+/* Mode 13's byte for GCOL c (%BBGGRR) with tint t (0-3, TINT t << 6) */
+static int gcol13(int c, int t)
+{
+  return (c & 1) << 2 | (c & 14) << 3 | (c & 16) >> 1 | (c & 32) << 2 | t;
+}
+
 /* Pictures/Pic2-8 and Intro/Pic1 (picture 1), loaded when first shown;
  * NULL if missing.
  */
@@ -678,12 +684,14 @@ static void paint(struct runimage *p,
   src = screen_at(p->g, (uint32_t)rd32(p->g, SCREEN_BASE) + (uint32_t)rd32(p->g, BANK) * 0xA000);
   for (i = 0; i < W * H / 2; i++)
   {
-    p->px[2 * i] = p->pal[menu != NULL ? menu[2 * i] : src[i] & 15];
-    p->px[2 * i + 1] = p->pal[menu != NULL ? menu[2 * i + 1] : src[i] >> 4];
+    p->px[2 * i] = p->pal[menu != NULL ? menu[2 * i] & 15 : src[i] & 15];
+    p->px[2 * i + 1] = p->pal[menu != NULL ? menu[2 * i + 1] & 15 : src[i] >> 4];
   }
   for (i = 0; pic != NULL && i < W * H; i++)
     if (menu[i] == FRONT_CLEAR)
       p->px[i] = mode13(pic[i]);
+    else if (menu[i] & FRONT_MODE13)
+      p->px[i] = mode13(gcol13(menu[i] & 63, menu[i] & FRONT_TINT ? 3 : 0));
 }
 
 /* PROCi(TRUE) (line 11760): pointer shape 2 over the screen, its hot spot

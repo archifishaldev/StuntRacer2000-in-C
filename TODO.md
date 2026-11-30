@@ -2,6 +2,10 @@
 
 Features of the original game that the port lacks. Line numbers are those of `!RunImage` (`orig/re/runimage.bas`).
 
+## Results
+
+- FNs's table lacks the `\xB3` marker by each wrecked car in a race (line 11290). The port does not record which computer cars crashed.
+
 ## RISC OS only (probably not worth porting)
 
 - Make Players Disk (PROCya, line 12680).
