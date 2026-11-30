@@ -250,6 +250,15 @@ the bottom right to the middle, the odd rows the other way.
 `A%=10` (&74DD0) sets every other pixel of the hidden bank to colour 9 in a
 checker, darkening Show Keys' view of the track (PROCua, line 1890) before
 its scroll.
+
+The main menu (lines 830 to 900) shows by `u%`, which the screen before it
+sets: 1 (the other menus, the garage, Configure Game and Track information)
+slides it in with `A%=6` (&74C24), 8 strips of 32 rows over the old screen,
+the even ones from the left and the odd ones from the right, 16 pixels a
+vsync for 20; 2 copies it; 3 (New Driver and FNy's file panels, which show
+with `A%=1`) fades it with PROCia; 4 (after a session) reveals it with
+`A%=1`; 5 (Show Keys and PROCgb) calls `wb%` (&73DDC); 6 scrolls the screen
+away with `A%=8`.
 With Fast Menu on, `!rp%` (&749C8, `b%(7)!472`) = `ma%` = 1 and every
 `A%` but 2, 7 and 10 becomes 3, a plain copy (&74B3C), so the panel shows
 at once. The port's `reveal` does it for a video's panel, each screen over

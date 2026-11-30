@@ -108,6 +108,7 @@ struct runimage
   uint32_t              typed_at;   /* when PROCa's typing started, or 0 */
   int                   clicked;    /* the letters typed so far */
   uint32_t              fade_at;    /* when PROCia's fade started, or 0 */
+  uint32_t              slide_at;   /* when h% A%=6's slide started, or 0 */
   int                   playing;    /* the tune playing */
   struct intro          intro;
   uint8_t               intro_px[INTRO_W * INTRO_H];
@@ -401,6 +402,45 @@ static void fade(struct runimage *p)
   memcpy(p->was, p->px, sizeof p->was);
   p->fade_at = ticks(p) | 1;
   p->reveal_at = 0;
+  p->slide_at = 0;
+}
+
+/* h% A%=6 B%=1 (&74C24), u% = 1 (line 840): the main menu slides in over
+ * the screen last shown in 8 strips of 32 rows, the even ones from the left
+ * and the odd ones from the right, 16 pixels a vsync for 20. Not with Fast
+ * Menu (ma%).
+ */
+static void slide(struct runimage *p)
+{
+  if (p->f.fast)
+    return;
+  memcpy(p->was, p->px, sizeof p->was);
+  p->slide_at = ticks(p) | 1;
+  p->reveal_at = 0;
+  p->fade_at = 0;
+}
+
+static void slide_frame(struct runimage *p)
+{
+  int      k;
+  int      y;
+  uint32_t row[W];
+  int      shift;
+  int      x;
+
+  k = (int)((ticks(p) - p->slide_at) / 20) + 1;
+  if (k > 20)
+  {
+    p->slide_at = 0;
+    return;
+  }
+  for (y = 0; y < H; y++)
+  {
+    memcpy(row, p->px + y * W, sizeof row);
+    shift = (y / 32 & 1 ? 1 : -1) * 8 * (40 - 2 * k);
+    for (x = 0; x < W; x++)
+      p->px[y * W + x] = x - shift < 0 || x - shift >= W ? p->was[y * W + x] : row[x - shift];
+  }
 }
 
 static void fade_frame(struct runimage *p)
@@ -549,6 +589,8 @@ static void present(struct runimage *p,
     reveal_frame(p);
   if (p->fade_at)
     fade_frame(p);
+  if (p->slide_at)
+    slide_frame(p);
   if (menu == NULL || save || p->ptr_x < 0)
     show(p, p->px, W, save);
   else
@@ -1219,7 +1261,8 @@ static int run(struct runimage *p)
   uint32_t              idle;
   struct front          quiet;
   int                   was_main;   /* the main menu showed before the key */
-  int                   was_faded;  /* a screen PROCia fades in showed before it */
+  int                   was_faded;  /* the menu fades in after the screen before the key */
+  int                   was_slid;   /* the menu slides in over the screen before the key */
   int                   zoom;       /* FNk's zoom, without the panel */
   int                   quit;
   uint32_t              next;
@@ -1408,13 +1451,20 @@ static int run(struct runimage *p)
       k = ev.key;
       was_main = front_main(f);
       was_faded = front_faded(f);
+      was_slid = front_slides(f);
       act = k == 0 ? FRONT_MENU : ev.x >= 0 ? front_click(g, f, k, ev.x, ev.y) : front_key(g, f, k);
       if (k == KEY_OK)  /* FNm's choice (line 1120) */
         click(p, "Start", -13, 16640);
       if (!was_faded && front_faded(f))
-        fade(p);
+        reveal(p);  /* lines 2660 and 9210 */
       if (!was_main && front_main(f))  /* PROCha's first drawing, tb% (line 820) */
+      {
         click(p, "Finished", -15, 5376);
+        if (was_faded)
+          fade(p);  /* u% = 3 */
+        else if (was_slid)
+          slide(p);
+      }
       if (act == FRONT_QUIT && confirm(p))    /* PROCta (line 1620): the menu wiped away */
       {
         wipe_away(p);

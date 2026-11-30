@@ -1076,6 +1076,15 @@ int front_faded(const struct front *f)
   return f->screen == NAME || f->screen == VIDEO;
 }
 
+int front_slides(const struct front *f)
+{
+  /* u% = 1: the menus, the garage, Configure Game and Track information.
+   * After a session (u% = 4) and the scrolls (u% = 5) it does not slide.
+   */
+  return f->screen != MAIN && !front_faded(f) && f->screen != RESULTS && f->screen != STORY && f->screen != SHOW
+         && f->screen != NOTICE;
+}
+
 int front_typed(const struct front *f)
 {
   return f->screen == RESULTS;

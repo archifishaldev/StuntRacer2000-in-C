@@ -122,6 +122,7 @@ void front_session_info(struct front *f);
 
 /* The main menu is showing. */
 int front_main(const struct front *f);
+int front_slides(const struct front *f);
 
 /* After a session: the results (from game_finish). */
 void front_results(struct front *f);
