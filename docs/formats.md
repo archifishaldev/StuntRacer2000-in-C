@@ -151,3 +151,75 @@ channel and -1 leaves it alone. Otherwise:
 The sequencer runs at 100 Hz on TickerV. A sample file has four header words
 (loop length or 0 for none, end offset or 0 for the whole file, envelope with
 bit 31 meaning hold, pitch offset) and then VIDC log bytes (sign in bit 0).
+
+## The port's saved files
+
+The port keeps its own files in SDL's preference directory for
+`sr2000`/`StuntRacer2000` (on macOS
+`~/Library/Application Support/sr2000/StuntRacer2000/`). All are plain text
+except the original-format `Drivers.` and `Recorder.` files. A missing or
+unreadable file leaves the defaults.
+
+### `driver.txt` and `driver2.txt`: the saved game
+
+Drivers 1 and 2, each with its season in both series (`game_save` and
+`game_load` in `src/game.c`). Each line is a field name, a space and a
+value: `name` is followed by the rest of the line (up to 15 characters);
+the others are decimal integers. Lines may come in any order; unknown names
+are skipped and missing ones keep a new driver's value. A file with no
+name does not load. The season fields are always written for series 1,
+whichever series is chosen; series 2's are in `other[0]` to `other[4]`.
+
+| Field                 | `a%()` | Meaning                                                      |
+| --------------------- | ------ | ------------------------------------------------------------ |
+| `money`               | 7      | credits                                                      |
+| `grip`                | 8      | tyres, 40–200                                                |
+| `engine`              | 9      | 60–300                                                       |
+| `nitro`               | 10     | 0–100                                                        |
+| `turbo`               | 11     | turbo boost bought, 0 or 1                                   |
+| `scanner`             | 4      | radar bought, 0 or 1                                         |
+| `sabotage`            | 5      | 0 or 1                                                       |
+| `gear[0]`–`gear[3]`   | 19–22  | change speeds of gears 2 to 5                                |
+| `league`              | 31     | series 1: league 1–5 (5 is the final)                        |
+| `track`               | 41     | series 1: track 1–4                                          |
+| `grid`                | 51     | series 1: grid place 0–5 once qualified                      |
+| `qualified`           | 61     | series 1: qualified for the next race                        |
+| `best`                | 71     | series 1: qualifying lap, 1/10 s                             |
+| `practices`           | 14     | sessions of each kind driven                                 |
+| `qualifies`           | 15     |                                                              |
+| `races`               | 16     |                                                              |
+| `poles`               | 26     | pole positions                                               |
+| `places[0]`–`[2]`     | 27–29  | firsts, seconds and thirds                                   |
+| `other[0]`–`other[4]` | 32–72  | series 2's `league`, `track`, `grid`, `qualified` and `best` |
+| `time`                | 12     | driving time, 1/10 s                                         |
+| `crashes`             | 13     |                                                              |
+| `distance`            | 17     | 1/100 mile                                                   |
+| `speed`               | 18     | highest average speed, 1/100 mph                             |
+| `killers`             | 0      | Killer games played                                          |
+| `killer_wins`         | 3      | Killer games won                                             |
+
+`a%()` is the original's driver array (`a%(player, i)`), whose `Drivers`
+files the Options screen's Load driver and Save driver read and write (see
+`docs/code.md`). The port does not keep the other `a%()` entries.
+
+### `options.txt`
+
+One line of eleven integers (`save_options` in `src/runimage.c`): menu
+music, driving music, the menus' tune (0–2), pictures behind the results,
+track series (1 or 2), graphics detail (0 V.High to 3 Low), car models
+(1 High, 0 Amiga), volume (0 off to 4 full), sound effects, Fast Menu and
+Speaker. The flags are 0 or 1. Older files with fewer numbers load as far
+as they go.
+
+### `keys.txt`
+
+Twelve lines, one for each binding (player 1's six controls, then player
+2's: steer left, steer right, accelerate, brake, nitro, turbo boost), each
+an SDL scancode and an SDL gamepad button number (`save_keys` in
+`src/sdl.c`).
+
+### `Drivers.<name>` and `Recorder.<name>`
+
+Drivers and videos saved from the Options screen, in the original's formats
+so that the original loads them: see the driver files and videos in
+`docs/code.md`.
