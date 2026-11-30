@@ -17,8 +17,6 @@
 #define ARC_SCREEN 0x1FEC000u
 #define ARC_SCREEN_SIZE 0x14000u
 
-#define SR_GLYPHS 96
-
 struct sr
 {
   uint8_t      mem[ARC_MEM_SIZE];      /* the memory image (mem.h) */
@@ -28,7 +26,6 @@ struct sr
   int32_t      race_input[2];          /* the players' control bits */
   uint8_t      names[17 * 6 * 16];     /* the computer drivers' names */
   char         name[16];               /* game_ai_name's and name_at's result */
-  uint32_t     font[SR_GLYPHS][8];     /* the front end's font, from the memory image */
   uint8_t      text[256][8];           /* Code.SRText's characters (load_text) */
   int          letters;                /* glyphs the front end has drawn, for PROCa's typing */
   int          shown;                  /* 0, or 1 + the glyphs drawn so far of PROCa's typing */

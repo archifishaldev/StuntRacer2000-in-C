@@ -139,9 +139,6 @@ int front_u(const struct front *f);
 /* After a session: the results (from game_finish). */
 void front_results(struct front *f);
 
-/* Copy the font from memory loaded by load_race before front_draw. */
-void front_font(struct sr *g);
-
 /* After a session: the championship has just been won, first in the final
  * (PROCgb, the Finale and Pic8).
  */
