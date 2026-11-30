@@ -196,6 +196,7 @@ int load_race(struct sr  *g,
   char     file[64];
   size_t   i;
   uint32_t s;
+  int      renamed;
   char     driver[16];
   uint32_t j;
 
@@ -206,9 +207,16 @@ int load_race(struct sr  *g,
   snprintf(file, sizeof file, "Tracks-S%d/Track%d%d", series, league, track);
   if (load_file(g, dir, file, 0x5444C) != 0)
     return -1;
+  renamed = rd8(g, TRAILER + 16) != series || rd8(g, TRAILER + 17) != league || rd8(g, TRAILER + 18) != track;
   snprintf(file, sizeof file, "Tracks-S%d/Rec%d%d", series, league, track);
   if (league != 9 && load_file(g, dir, file, 0x75CCC) != 0)  /* Killer's have none */
     return -1;
+  /* FNj(FALSE) (line 6980): the Rec file's own, !ed%, !fd% and !gd%.
+   * ponytail: a video's track load checks it too, where the original
+   * loads no Rec file.
+   */
+  if (league != 9)
+    renamed |= rd32(g, 0x7BD10) != series || rd32(g, 0x7BD0C) != league || rd32(g, 0x7BD08) != track;
 
   /* FNi: the track's settings from its trailer */
   wr32(g, 0x249B0, rd32(g, TRAILER));   /* objects before the cars' */
@@ -232,5 +240,5 @@ int load_race(struct sr  *g,
     snprintf(driver, sizeof driver, s == 4 ? "PLAYER" : "DRIVER %u", (unsigned)s + 1);
     load_name(g, 0x70B88 + s * 16, driver);
   }
-  return 0;
+  return renamed ? -2 : 0;
 }

@@ -354,12 +354,12 @@ int game_load_video(struct sr *g, const char *dir, const char *path)
   league = (int32_t)(buf[0x7BD0C - VIDEO_AT] | buf[0x7BD0D - VIDEO_AT] << 8);
   track = (int32_t)(buf[0x7BD08 - VIDEO_AT] | buf[0x7BD09 - VIDEO_AT] << 8);
   /* FNi: the track (it loads the track's own recording first) */
-  bad = n != VIDEO_SIZE || load_race(g, dir, series, league, track) != 0;
+  bad = n != VIDEO_SIZE ? -1 : load_race(g, dir, series, league, track);
   for (s = 0; !bad && s < VIDEO_SIZE; s++)
     wr8(g, VIDEO_AT + s, buf[s]);
   free(buf);
   if (bad)
-    return -1;
+    return bad;
   players = rd32(g, 0x7BDE8);
   if (players < 1 || players > 2 || (uint32_t)rd32(g, 0x7BDE0) > 5 || (uint32_t)rd32(g, 0x7BDDC) > 6 ||
       (players == 2 && (uint32_t)rd32(g, 0x7BDE4) > 5))

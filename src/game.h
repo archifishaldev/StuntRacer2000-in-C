@@ -89,7 +89,8 @@ void game_attract(struct sr *g);
 int game_save_video(struct sr *g, const char *path);
 
 /* PROCQ(TRUE): load a video and its track from GAMEDIR and set up its
- * replay (state 4); call race_start next.
+ * replay (state 4); call race_start next. Returns 0, -1, or -2 for a
+ * renamed track file (load_race) with the track loaded and not the video.
  */
 int game_load_video(struct sr *g, const char *dir, const char *path);
 

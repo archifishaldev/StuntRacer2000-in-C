@@ -869,6 +869,17 @@ static void backdrop_begin(struct runimage *p)
   p->backdrop.on = 1;
 }
 
+/* The race marshals' notice over FNk(TRUE)'s view: line 7330's, or with
+ * `renamed` PROCab's
+ */
+static void suspend(struct runimage *p, int renamed)
+{
+  front_suspended(&p->f, renamed);
+  backdrop_begin(p);
+  if (!p->f.fast)
+    click(p, "Zoom", -15, ZOOM_PITCH);
+}
+
 static void backdrop_frame(struct runimage *p)
 {
   struct sr *g;
@@ -1066,17 +1077,20 @@ static int session(struct runimage *p)
   struct front *f;
   int           league;
   int           track;
+  int           k;
 
   g = p->g;
   f = &p->f;
   /* practice is of the league and track chosen (O% and `a%) */
   league = f->killer ? 9 : f->kind == GAME_PRACTICE ? f->practice_league : f->d.league;
   track = f->killer ? 6 + f->killer : f->kind == GAME_PRACTICE ? f->practice_track : f->d.track;
-  if (load_race(g, p->h->dir, f->d.series, league, track) != 0)
-  {
+  k = load_race(g, p->h->dir, f->d.series, league, track);
+  if (k == -2)    /* FNi: PROCab */
+    suspend(p, 1);
+  else if (k != 0)
     f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present"; /* FNl, line 12410 */
+  if (k != 0)
     return 0;
-  }
   if (f->two)
     game_setup2(g, &f->d, &f->other, f->kind, league, track, f->others, f->lives);
   else
@@ -1347,10 +1361,16 @@ static int run(struct runimage *p)
       else if (act == FRONT_INFO)     /* FNi and FNj: the track and its Rec file */
       {
         recorded = 0;
-        if (load_race(g, h->dir, f->d.series, f->practice_league, f->practice_track) != 0)
-        {
+        k = load_race(g, h->dir, f->d.series, f->practice_league, f->practice_track);
+        if (k != 0)
           front_key(g, f, KEY_BACK);
+        if (k == -1)
+        {
           f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
+        }
+        else if (k == -2)   /* FNi or FNj: PROCab */
+        {
+          suspend(p, 1);
         }
         else if (front_backdrop(f))      /* PROCMa(TRUE) */
         {
@@ -1381,12 +1401,7 @@ static int run(struct runimage *p)
         }
         f->note = k == 0 ? "Driver loaded" : "Cannot load the driver";
         if (k == -2)    /* line 7330: FNk(TRUE), then the notice */
-        {
-          front_suspended(f);
-          backdrop_begin(p);
-          if (!f->fast)
-            click(p, "Zoom", -15, ZOOM_PITCH);
-        }
+          suspend(p, 0);
       }
       else if (act == FRONT_SAVE_VIDEO)
       {
@@ -1404,18 +1419,24 @@ static int run(struct runimage *p)
         {
           game_replay(g);
         }
-        else if (act == FRONT_LOAD_VIDEO && game_load_video(g, h->dir, path) != 0)
+        else if (act == FRONT_LOAD_VIDEO && (k = game_load_video(g, h->dir, path)) != 0)
         {
-          f->note = "Cannot load the video";
+          if (k == -2)    /* FNi: PROCab */
+            suspend(p, 1);
+          else
+            f->note = "Cannot load the video";
           act = FRONT_MENU;
         }
-        else if (act == FRONT_DEMO && load_race(g, h->dir, f->d.series, f->practice_league, f->practice_track) == 0)
+        else if (act == FRONT_DEMO && (k = load_race(g, h->dir, f->d.series, f->practice_league, f->practice_track)) == 0)
         {
           game_demo(g);
         }
         else if (act == FRONT_DEMO)
         {
-          f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
+          if (k == -1)
+            f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
+          else
+            suspend(p, 1);
           act = FRONT_MENU;
         }
         if (act != FRONT_MENU && (k = start(p, f)) != 0)

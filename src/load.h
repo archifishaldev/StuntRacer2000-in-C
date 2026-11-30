@@ -12,8 +12,11 @@ struct sr;
  * arc_mem, then set what the BASIC front end sets before it calls the race:
  * a one-player race on track `track` of league `league` in series `series`
  * (Tracks-S<series>.Track<league><track> and Rec<league><track>), the player
- * in grid slot 4. Call race_start next. Returns 0, or -1 if a file is
- * missing or bad.
+ * in grid slot 4. Call race_start next. Returns 0, -1 if a file is
+ * missing or bad, or -2 (FNi, line 7180) when the track file's own series,
+ * league and track (bytes 16-18 of its trailer), or the Rec file's
+ * (FNj(FALSE), line 6980: &7BD10, &7BD0C and &7BD08), are not those asked
+ * for: a renamed file, loaded all the same.
  */
 int load_race(struct sr  *g,
               const char *dir,

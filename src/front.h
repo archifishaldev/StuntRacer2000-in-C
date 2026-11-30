@@ -68,6 +68,7 @@ struct front
   int starting;   /* Track information before the session loaded */
   int from;   /* the screen Gear Ratios returns to: the garage or the main menu */
   int back;   /* the screen the marshals' notice returns to */
+  int renamed;    /* the notice is PROCab's (else line 7330's) */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */
@@ -104,10 +105,12 @@ void front_swap(struct front *f);
  */
 int front_backdrop(const struct front *f);
 
-/* The race marshals' notice (line 7330) over FNk(TRUE)'s view of the
- * loaded track: a driver file failed its check. A key goes back.
+/* The race marshals' notice over FNk(TRUE)'s view of the loaded track: a
+ * driver file failed its check (line 7330), or with `renamed` a track or
+ * recording file is not the one its name says (PROCab, line 16750). A key
+ * goes back.
  */
-void front_suspended(struct front *f);
+void front_suspended(struct front *f, int renamed);
 
 /* Track information for the session loaded (line 3930, before qualifying),
  * until a key starts it.

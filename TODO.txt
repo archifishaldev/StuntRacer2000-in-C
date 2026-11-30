@@ -4,8 +4,7 @@ Stunt Racer 2000 port: pending jobs
 Line numbers are those of orig/re/runimage.bas.
 
 Front end
-- PROCua (Show Keys) and PROCab (renamed track or video) are left out, so
-  their FNk(TRUE) zooms are too; line 7330's notice has it.
+- PROCua (Show Keys) is left out, so its FNk(TRUE) zoom is too.
 
 Approximations to revisit
 - Gear optimiser: a fixed count of tries stands for the original's 7.5 s

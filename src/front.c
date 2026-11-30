@@ -1020,9 +1020,10 @@ int front_backdrop(const struct front *f)
   return f->screen == INFO || f->screen == STORY || f->screen == NOTICE || (f->screen == RESULTS && front_picture(f) == 0);
 }
 
-void front_suspended(struct front *f)
+void front_suspended(struct front *f, int renamed)
 {
   f->back = f->screen;
+  f->renamed = renamed;
   go(f, NOTICE);
 }
 
@@ -1095,7 +1096,9 @@ static void centre(struct sr *g, uint8_t *px, int y, int c, const char *s)
   put(g, px, (FRONT_W - 8 * (int)strlen(s)) / 2, y, c, s);
 }
 
-/* PROCd's text: "#nn" sets the colour; centred when x < 0. */
+/* PROCd's text: "#nn" sets the colour; centred when x < 0. A colour
+ * below 0 is -c throughout, the codes skipped (a shadow).
+ */
 static void coded(struct sr  *g,
                   uint8_t    *px,
                   int         x,
@@ -1117,12 +1120,13 @@ static void coded(struct sr  *g,
   {
     if (p[0] == '#' && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2]))
     {
-      c = (p[1] - '0') * 10 + p[2] - '0';
+      if (c >= 0)
+        c = (p[1] - '0') * 10 + p[2] - '0';
       p += 2;
       continue;
     }
     one[0] = *p;
-    put(g, px, x, y, c, one);
+    put(g, px, x, y, c < 0 ? -c : c, one);
     x += 8;
   }
 }
@@ -2235,24 +2239,33 @@ void front_video(struct sr *g, uint8_t *px, const char *date)
   centre(g, px, 185, 8, line);
 }
 
-/* Line 7330's PROCd: a$(1-3) in a panel of style 1 at 640, 654, each line
- * in 15 over its shadow in 9, from 8 left of half the longest (34 letters)
+/* Line 7330's PROCd, or PROCab's: a$(1-3) in a panel of style 1 at 640,
+ * 654, each line in 15 over its shadow in 9, from 8 left of half the
+ * longest, colour codes not counted (34 letters, PROCab's 29)
  */
-static void notice(struct sr *g, uint8_t *px)
+static void notice(struct sr *g, uint8_t *px, int renamed)
 {
-  static const char *const text[] =
+  static const char *const suspended[] =
   {
     "Race Marshalls have suspended this", "Driver for posession of a suspect", "        Track I.D Card"
   };
-  int i;
-  int y;
+  static const char *const misuse[] =
+  {
+    " Race Marshalls cannot allow", " Racing on this track due to", "Misuse of the #12*Rename #15Command"
+  };
+  const char *const *text;
+  int                x;
+  int                i;
+  int                y;
 
+  text = renamed ? misuse : suspended;
+  x = 640 - ((renamed ? 29 : 34) * 16 - 16);
   panel(px, 1, 640, 654, 1180, 156);
   for (i = 0; i < 3; i++)
   {
     y = 654 + 20 + 78 - 36 * (i + 1);
-    os_put(g, px, 640 - (34 * 16 - 16), y, 9, text[i]);
-    os_put(g, px, 640 - (34 * 16 - 16) - 8, y + 8, WHITE, text[i]);
+    coded(g, px, x >> 2, (1023 - y) >> 2, -9, text[i]);
+    coded(g, px, (x - 8) >> 2, (1023 - y - 8) >> 2, WHITE, text[i]);
   }
 }
 
@@ -2334,7 +2347,7 @@ void front_draw(struct sr          *g,
     info(g, px);
     break;
   case NOTICE:
-    notice(g, px);
+    notice(g, px, f->renamed);
     break;
   case MAP:
     map(g, px, f);
