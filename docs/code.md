@@ -217,8 +217,9 @@ words each from the Rec file. The prize money for places 1–3 is 3 words at
 
 `race_start` then puts the cars on the grid: the X and Z of slot s come from
 the tables at [&6ED24 + 4g] and [&6ED14 + 4g], where g is the trailer byte
-+15. The heading comes from [&6ECE0 + 4g]. The 1.5 s pause on the grid is left to
-the platform. Before a qualify, a race or Killer (`[&6FCC8]`, states 1, 2 and
++15. The heading comes from [&6ECE0 + 4g]. Below state 10 the first frame then
+stands 1.5 s on the grid (&6FE30, 75 vsyncs): the port's runimage holds it
+15 frames before the race loop, after a video's panel. Before a qualify, a race or Killer (`[&6FCC8]`, states 1, 2 and
 6-9) the grid stands under a start sign (&6FF14-&6FFB0): `[&70410]` counts
 3, 2, 1 and 0, each for 11 frames (`[&70414]` = 10 down) with the `Start`
 voice at pitch `[&6FCC4]` (&1C00) on its first. Each frame puts the cars back

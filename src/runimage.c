@@ -1124,6 +1124,7 @@ static int run(struct runimage *p)
   struct driver         loaded; /* a driver from a Drivers file */
   const char           *bound[BINDINGS];
   int                   racing;
+  int                   grid;     /* frames left on the grid before the race loop, -1 unset */
   int                   panel;    /* a loaded video's panel is showing */
   uint32_t              panel_at;
   char                  date[40];
@@ -1186,6 +1187,7 @@ static int run(struct runimage *p)
   }
   /* LEAGUE TRACK: a practice there, without the front end */
   racing = 0;
+  grid = -1;
   replaying = 0;
   panel = 0;
   panel_at = 0;
@@ -1470,6 +1472,8 @@ static int run(struct runimage *p)
     }
     if (!racing)
       menu_sound(p);
+    if (!racing)
+      grid = -1;
     g->letters = 0;
     if (p->browse.on)
     {
@@ -1510,7 +1514,7 @@ static int run(struct runimage *p)
       front_video(g, menu, date);
       present(p, frame == shot_at, menu, NULL);
     }
-    else if (racing)
+    else if (racing && grid != 0)
     {
       if (panel)
       {
@@ -1520,6 +1524,15 @@ static int run(struct runimage *p)
         unlock(p);
         panel = 0;
       }
+      /* &6FE30: below state 10 the first frame stands 1.5 s on the grid */
+      if (grid < 0)
+        grid = rd32(g, 0x6FC8C) < 10 ? 15 : 0;
+      else
+        grid--;
+      present(p, frame == shot_at, NULL, NULL);
+    }
+    else if (racing)
+    {
       h->controls(h->opaque, g->key_state, g->race_input);
       lock(p);
       k = race_loop(g);

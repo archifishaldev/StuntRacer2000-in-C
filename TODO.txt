@@ -11,10 +11,10 @@ Approximations to revisit
 - Gear optimiser: a fixed count of tries stands for the original's 7.5 s
   search (src/game.c).
 - race.c: attract-mode exit on any key ([&6FB4C], &70174) is the front
-  end's; the 1.5 s pause on the grid before the start sign is left out.
+  end's.
 
+Mouse interaction
 
 Tell folk how to use it - CRCs?
-Mouse interaction
 
 Upload to github
