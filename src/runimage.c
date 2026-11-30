@@ -28,6 +28,7 @@
 #define H SR_H
 
 #define FRAME_MS 100    /* the race loop waits for 5 vsyncs at 50 Hz */
+#define ZOOM_PITCH 3328 /* FNk (line 13230): qb% = 3, FNH's fast machine (else 2560) */
 #define SCREEN_BASE 0x5ACBCu
 #define BANK 0x5AD78u
 #define NO_TUNE -2
@@ -1342,7 +1343,7 @@ static int run(struct runimage *p)
         {
           backdrop_begin(p);
           if (!f->fast)
-            click(p, "Zoom", -15, 2560);
+            click(p, "Zoom", -15, ZOOM_PITCH);
         }
       }
       else if (act == FRONT_LIST)
@@ -1435,7 +1436,7 @@ static int run(struct runimage *p)
           front_session_info(f);
           backdrop_begin(p);
           if (!f->fast)
-            click(p, "Zoom", -15, 2560);
+            click(p, "Zoom", -15, ZOOM_PITCH);
           continue;
         }
         if (k == 4)   /* line 3940 */
@@ -1536,7 +1537,7 @@ static int run(struct runimage *p)
         {
           backdrop_begin(p);
           if (!f->fast)
-            click(p, "Zoom", -15, 2560);
+            click(p, "Zoom", -15, ZOOM_PITCH);
         }
         save_drivers(f, p->driver_path, p->driver2_path);
         /* PROCp, or the Finale for the final (lines 12540 and 12610) */
