@@ -1822,6 +1822,71 @@ static void bar(struct sr *g,
   while (k != -1);
 }
 
+/* PROCPa (line 12870) with Rm% TRUE: the big font's glyphs s[0] to
+ * s[n - 1] (&73B78, its table at &73AB4: 16 rows of an AND and an OR word
+ * pair) from OS units x, y, 32 pixels apart, each doubled by CALL ia% from
+ * its bottom left at y - 64.
+ */
+static void big(struct sr     *g,
+                uint8_t       *px,
+                int            x,
+                int            y,
+                const uint8_t *s,
+                int            n)
+{
+  uint32_t glyph;
+  uint32_t a;
+  uint32_t o;
+  int      t;
+  int      left;
+  int      top;
+  int      r;
+  int      c;
+  int      j;
+  int      i;
+  int      sx;
+  int      sy;
+  uint8_t *p;
+
+  for (t = 0; t < n; t++)
+  {
+    glyph = (uint32_t)rd32(g, 0x73AB4u + (uint32_t)s[t] * 8);
+    left = (x / 8 + 16 * t) * 2;
+    top = ((1023 - (y - 64)) >> 2) - 31;
+    for (r = 0; r < 16; r++)
+      for (c = 0; c < 16; c++)
+      {
+        a = (uint32_t)rd32(g, glyph + (uint32_t)(r * 16 + c / 8 * 8)) >> (c & 7) * 4 & 15;
+        o = (uint32_t)rd32(g, glyph + (uint32_t)(r * 16 + c / 8 * 8 + 4)) >> (c & 7) * 4 & 15;
+        for (j = 0; j < 2; j++)
+          for (i = 0; i < 2; i++)
+          {
+            sx = left + c * 2 + i;
+            sy = top + r * 2 + j;
+            if (sx < 0 || sx >= FRONT_W || sy < 0 || sy >= FRONT_H)
+              continue;
+            p = &px[sy * FRONT_W + sx];
+            *p = (uint8_t)((*p & a) | o);
+          }
+      }
+  }
+}
+
+/* FNL (line 12790): v's last 5 digits into s, no leading zeros, at least
+ * one. Returns how many.
+ */
+static int fnl(uint8_t s[5], int32_t v)
+{
+  int n;
+  int i;
+
+  for (i = 4; i >= 0; i--, v /= 10)
+    s[i] = (uint8_t)(v % 10);
+  for (n = 5; n > 1 && s[0] == 0; n--)
+    memmove(s, s + 1, 4);
+  return n;
+}
+
 /* PROCwa's player sprite, money (PROCPa) and bars (lines 4950-4980) */
 static void garage(struct sr *g, uint8_t *px, const struct front *f)
 {
@@ -1829,12 +1894,13 @@ static void garage(struct sr *g, uint8_t *px, const struct front *f)
   {
     { 7, 8, 0, 1, 1, 2 }, { 7, 8, 3, 4, 4, 5 }, { 0, 2, 6, 7, 7, 8 }, { 0, 2, 0, 2, 0, 2 }, { 7, 8, 7, 8, 7, 8 }
   };
-  char line[24];
+  static const uint8_t cr = 18;   /* ua%?0 = 18 */
+  uint8_t s[5];
 
   sprite(g, px, f->who ? "newplayer2" : "newplayer1", 64, 584, 2);
   box(px, 280 >> 2, (1023 - 734) >> 2, 916 >> 2, 154 >> 2, 3);
-  snprintf(line, sizeof line, "%ld cr", (long)f->d.money);
-  put(g, px, 576 >> 2, (1023 - 680) >> 2, WHITE, line);
+  big(g, px, 704 - 256, 648, &cr, 1);
+  big(g, px, 704 - 128, 648, s, fnl(s, f->d.money));
   bar(g, px, 72, 272, (int)f->d.grip, 0, 0, c[0], 1);
   bar(g, px, 272, 272, (int)f->d.engine * 200 / 300, 0, 3, c[1], 1);
   bar(g, px, 472, 272, (int)f->d.nitro * 2, 0, 7, c[2], 1);
@@ -2434,9 +2500,10 @@ void front_draw(struct sr          *g,
                 const char *const   bound[BINDINGS])
 {
   const struct driver *d;
-  char line[48];
-  int  i;
-  int  y;
+  char    line[48];
+  int     i;
+  int     y;
+  uint8_t digits[5];
 
   d = &f->d;
   memset(px, BLACK, FRONT_W * FRONT_H);
@@ -2461,8 +2528,7 @@ void front_draw(struct sr          *g,
     break;
   case KILLER:    /* PROCva's lives (PROCPa) and text (line 3300) */
     grid(g, px, f);
-    snprintf(line, sizeof line, "Lives %ld", (long)f->lives);
-    put(g, px, 384 / 4, (1023 - 680) / 4, YELLOW, line);
+    big(g, px, 384, 648, digits, fnl(digits, f->lives));   /* line 3360 */
     coded(g, px, -1, (1023 - 470) / 4, YELLOW, "Killer #15(Select Lives)");
     break;
   case STORY:   /* PROCgb (line 12510): the driver's name over the view */
