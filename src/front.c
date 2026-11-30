@@ -16,7 +16,7 @@
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY, KILLER };
 
 const char *const front_control[CONTROLS] =
 {
@@ -50,20 +50,38 @@ static const struct button main_button[] =
   { "newplayer1", "New Player", 0, -48, 6, 6, 1 },
   { "loadrecord", "Play Recording", 20, 16, 0, 11, 2 },
   { "config", "Configure Game", 8, -48, 0, 8, 1 },
-  { "desktop", "Quit Game", 20, 16, 10, 11, 2 }
+  { "desktop", "Quit Game", 20, 16, 10, 11, 2 },
+  { "killer", "Killer", 20, 8, 0, 4, 2 }
 };
 
-#define MAIN_BUTTONS (int)(sizeof main_button / sizeof main_button[0])
-static const char *const practice_row[] =
+/* PROCna's (lines 3030-3060), in pick_practice's order: the labels of the
+ * solo toggle, League and Track come from face. Instant Replay is left out.
+ */
+static const struct button practice_button[] =
 {
-  "Practice alone", "With the other cars", "Demonstration", "League", "Track", "Track information", "View track",
-  "Back"
+  { "go", "Start", 20, 16, 8, 11, 2 },
+  { "solo0", NULL, 20, 16, 2, 11, 2 },
+  { "league1", NULL, 16, 8, 0, 8, 2 },
+  { "track", NULL, 16, 8, 2, 8, 2 },
+  { "advice", "Track Information", 20, 16, 0, 11, 2 },
+  { "map", "View Track", 20, 16, 4, 11, 2 },
+  { "demo", "Demonstration", 20, 16, 10, 8, 2 },
+  { "return", "Return to Menu", 20, 16, 10, 11, 2 }
 };
-static const char *const two_row[] =
+
+/* PROCva's (lines 3330-3350), in pick_killer's order. ponytail: the lives
+ * buttons stay when at 99 or 1, where the original hides them.
+ */
+static const struct button killer_button[] =
 {
-  "Head to head", "With the other cars", "Killer track 1", "Killer track 2", "Killer lives", "League", "Track",
-  "Track information", "View track", "Back"
+  { "go", "Start", 20, 16, 8, 11, 2 },
+  { "track", NULL, 16, 8, 0, 4, 2 },
+  { "next", "Increase Lives", 16, 8, 2, 3, 1 },
+  { "previous", "Decrease Lives", 16, 0, 2, 4, 1 },
+  { "return", "Return to Menu", 20, 16, 10, 11, 2 }
 };
+
+#define N(a) (int)(sizeof a / sizeof a[0])
 static const char *const garage_row[GARAGE_ITEMS] =
 {
   "Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
@@ -78,14 +96,10 @@ static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", 
 
 
 /* rows on each screen, with Back */
-static int rows(const struct front *f, int screen)
+static int rows(int screen)
 {
   switch (screen)
   {
-  case MAIN:
-    return MAIN_BUTTONS;
-  case PRACTICE:
-    return f->two ? 10 : 8;
   case GARAGE:
     return GARAGE_ITEMS + 1;
   case GEARS:
@@ -110,6 +124,7 @@ void front_init(struct front *f, int have_driver)
 {
   f->bind = -1;
   f->lives = 3;
+  f->others = 1;    /* ab% = 0: "Other Players" */
   f->practice_league = 1;
   f->practice_track = 1;
   f->have = have_driver;
@@ -259,6 +274,136 @@ static int nearest(const struct button *b, int n, int from, int key)
   return best;
 }
 
+/* the screen's buttons, or NULL for a text menu */
+static const struct button *buttons(const struct front *f, int *n)
+{
+  switch (f->screen)
+  {
+  case MAIN:
+    *n = N(main_button);
+    return main_button;
+  case PRACTICE:
+    *n = N(practice_button);
+    return practice_button;
+  case KILLER:
+    *n = N(killer_button);
+    return killer_button;
+  default:
+    *n = 0;
+    return NULL;
+  }
+}
+
+/* Button i's sprite and label (into buf when they change with a setting)
+ * and PROCb's tc%: -1, or a digit PROCf prints over the sprite, 10 more
+ * to print it lower.
+ */
+static const char *face(const struct front *f,
+                        int                 i,
+                        const char        **name,
+                        int                *tc,
+                        char               *buf,
+                        size_t              size)
+{
+  const struct button *b;
+  int                  n;
+
+  b = &buttons(f, &n)[i];
+  *name = b->sprite;
+  *tc = -1;
+  if (f->screen == PRACTICE && i == 1)
+  {
+    *name = f->others ? "solo0" : "solo1";
+    return f->others ? "Other Players" : "Solo Game";
+  }
+  if (f->screen == PRACTICE && i == 2)
+  {
+    *tc = (int)f->practice_league + 10;
+    snprintf(buf, size, "League %ld", (long)f->practice_league);
+    return buf;
+  }
+  if (f->screen == PRACTICE && i == 3)
+  {
+    *tc = (int)f->practice_track;
+    snprintf(buf, size, "Track %ld", (long)f->practice_track);
+    return buf;
+  }
+  if (f->screen == KILLER && i == 1)
+  {
+    *tc = f->killer;
+    snprintf(buf, size, "Killer Track %d", f->killer);
+    return buf;
+  }
+  return b->label;
+}
+
+/* PROCna's choices (lines 3080-3180) */
+static int pick_practice(struct front *f)
+{
+  int32_t top;
+
+  switch (f->row)
+  {
+  case 0:
+    f->kind = GAME_PRACTICE;
+    f->killer = 0;
+    go(f, MAIN);
+    return FRONT_RACE;
+  case 1:
+    f->others = !f->others;
+    return FRONT_MENU;
+  case 2:   /* PROCKa: 1 to the driver's league (in two, both's), at most 4 */
+    top = f->d.league;
+    if (f->two && f->other.league < top)
+      top = f->other.league;
+    f->practice_league = f->practice_league >= top || f->practice_league >= 4 ? 1 : f->practice_league + 1;
+    return FRONT_MENU;
+  case 3:   /* PROCJa: 1 to 4 */
+    f->practice_track = f->practice_track % 4 + 1;
+    return FRONT_MENU;
+  case 4:   /* PROCMa, once the track is loaded */
+    go(f, INFO);
+    return FRONT_INFO;
+  case 5:   /* PROCLa (line 10670), likewise */
+    go(f, MAP);
+    f->map_x = 0;
+    f->map_y = 0;
+    f->map_zoom = 8;
+    return FRONT_INFO;
+  case 6:
+    go(f, MAIN);
+    return FRONT_DEMO;
+  default:
+    go(f, MAIN);
+    return FRONT_MENU;
+  }
+}
+
+/* PROCva's choices (lines 3380-3430) */
+static int pick_killer(struct front *f)
+{
+  switch (f->row)
+  {
+  case 0:
+    f->kind = GAME_KILLER;
+    f->two = 1;
+    go(f, MAIN);
+    return FRONT_RACE;
+  case 1:
+    f->killer = 3 - f->killer;
+    return FRONT_MENU;
+  case 2:
+    f->lives += f->lives < 99;
+    return FRONT_MENU;
+  case 3:
+    f->lives -= f->lives > 1;
+    return FRONT_MENU;
+  default:
+    go(f, MAIN);
+    return FRONT_MENU;
+  }
+}
+
 static int pick_main(struct front *f)
 {
   int32_t top;
@@ -311,6 +456,11 @@ static int pick_main(struct front *f)
     return file_screen(f, 0, 0);
   case 11:
     go(f, OPTIONS);
+    return FRONT_MENU;
+  case 13:
+    go(f, KILLER);
+    if (f->killer == 0)
+      f->killer = 1;
     return FRONT_MENU;
   default:
     return FRONT_QUIT;
@@ -375,9 +525,9 @@ static int video_key(struct front *f, int key)
 
 int front_key(struct sr *g, struct front *f, int key)
 {
+  const struct button *b;
   int n;
   int dir;
-  int32_t top;
 
   if (f->screen == NAME)
     return name_key(f, key);
@@ -416,85 +566,38 @@ int front_key(struct sr *g, struct front *f, int key)
       return file_screen(f, 1, 0);
     return key == 'r' || key == 'R' ? FRONT_REPLAY : FRONT_MENU;
   }
-  if (f->screen == MAIN)
+  b = buttons(f, &n);
+  if (b != NULL)
   {
     if (key == KEY_OK)
-      return pick_main(f);
-    if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT)
+      return f->screen == MAIN ? pick_main(f) : f->screen == PRACTICE ? pick_practice(f) : pick_killer(f);
+    if (key == KEY_BACK && f->screen != MAIN)
     {
-      f->row = nearest(main_button, MAIN_BUTTONS, f->row, key);
+      go(f, MAIN);
+    }
+    else if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT)
+    {
+      f->row = nearest(b, n, f->row, key);
       f->note = NULL;
     }
     return FRONT_MENU;
   }
-  n = rows(f, f->screen);
+  n = rows(f->screen);
   if (key == KEY_UP || key == KEY_DOWN)
   {
     f->row = (f->row + (key == KEY_UP ? n - 1 : 1)) % n;
     f->note = NULL;
     return FRONT_MENU;
   }
-  if (key == KEY_BACK || (key == KEY_OK && f->row == n - 1 && f->screen != MAIN))
+  if (key == KEY_BACK || (key == KEY_OK && f->row == n - 1))
   {
     dir = f->screen == GARAGE || f->screen == GEARS;
-    if (f->screen == MAIN)
-      return FRONT_MENU;
     go(f, MAIN);
     return dir ? FRONT_SAVE : FRONT_MENU;
   }
   dir = key == KEY_LEFT ? -1 : key == KEY_RIGHT || key == KEY_OK ? 1 : 0;
   switch (f->screen)
   {
-  case PRACTICE:
-    if (f->two && f->row == 4)    /* PROCva: 1 to 99 lives */
-    {
-      f->lives += key == KEY_LEFT ? -1 : key == KEY_RIGHT ? 1 : 0;
-      f->lives = f->lives < 1 ? 1 : f->lives > 99 ? 99 : f->lives;
-      return FRONT_MENU;
-    }
-    n -= 5;   /* the League row */
-    if (f->row == n)    /* PROCKa: 1 to the driver's league, at most 4 */
-    {
-      top = f->d.league;
-      if (f->two && f->other.league < top)
-        top = f->other.league;
-      f->practice_league += dir;
-      if (f->practice_league < 1)
-        f->practice_league = top < 4 ? top : 4;
-      if (f->practice_league > top || f->practice_league > 4)
-        f->practice_league = 1;
-      return FRONT_MENU;
-    }
-    if (f->row == n + 1)    /* PROCJa: 1 to 4 */
-    {
-      f->practice_track = (f->practice_track + dir + 3) % 4 + 1;
-      return FRONT_MENU;
-    }
-    if (f->row == n + 2 && key == KEY_OK)   /* PROCMa, once the track is loaded */
-    {
-      go(f, INFO);
-      return FRONT_INFO;
-    }
-    if (f->row == n + 3 && key == KEY_OK)   /* PROCLa (line 10670), likewise */
-    {
-      go(f, MAP);
-      f->map_x = 0;
-      f->map_y = 0;
-      f->map_zoom = 8;
-      return FRONT_INFO;
-    }
-    if (key != KEY_OK)
-      return FRONT_MENU;
-    if (!f->two && f->row == 2)
-    {
-      go(f, MAIN);
-      return FRONT_DEMO;
-    }
-    f->killer = f->two && (f->row == 2 || f->row == 3) ? f->row - 1 : 0;
-    f->kind = f->killer ? GAME_KILLER : GAME_PRACTICE;
-    f->others = f->row == 1;
-    go(f, MAIN);
-    return FRONT_RACE;
   case GARAGE:
     if (dir != 0 && !game_buy(&f->d, f->row, dir))
       f->note = dir > 0 ? "Not possible" : "Cannot sell that";
@@ -1094,34 +1197,62 @@ static void panel(uint8_t *px, int style, int cx, int cy, int w, int h)
 }
 
 /* PROCv and PROCw (lines 15080 and 9160): GCOL 16,1's pattern (VDU 23,2,
- * 169,154...: 9 and 10 in a check) and the SR1 sprite at the top; PROCha's
- * panels (line 550), its buttons (PROCo, line 2220) framed in 9, the
- * chosen one in 15 with its label (PROCX) at PROCu's 640, 238, and the
- * driver's name (line 590).
+ * 169,154...: 9 and 10 in a check) and the SR1 sprite at the top; PROCd's
+ * two panels, the top one style 1 on the main menu (line 550) and 3 on the
+ * others; the buttons (PROCo, line 2220) with PROCf's digits, framed in 9,
+ * the chosen one in 15 with its label (PROCX) at PROCu's 640, 238.
  */
-static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
+static void grid(struct sr *g, uint8_t *px, const struct front *f)
 {
   const struct button *b;
+  const char          *name;
+  const char          *label;
+  const char          *chosen;
+  char                 buf[24];
+  char                 chosen_buf[24];
+  char                 digit[2];
+  int                  n;
+  int                  tc;
+  int                  s;
   int                  x;
   int                  y;
   int                  i;
   int                  j;
 
+  b = buttons(f, &n);
   for (j = 0; j < FRONT_H; j++)
     for (i = 0; i < FRONT_W; i++)
       px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
   sprite(g, px, "sr1", 36, 764, 1);
-  panel(px, 1, 640, 654, 1180, 156);
+  panel(px, f->screen == MAIN ? 1 : 3, 640, 654, f->screen == MAIN ? 1180 : 1200, 156);
   panel(px, 3, 640, 256, 1200, 470);
-  sprite(g, px, "clock", 20 + 9 * 100 - 50, 16 + 896 - 11 * 80, 1);
-  for (i = 0; i < MAIN_BUTTONS; i++)
+  chosen = "";
+  for (i = 0; i < n; i++)
   {
-    b = &main_button[i];
-    button_at(b, &x, &y);
-    sprite(g, px, b->sprite, x, y, b->type == 2 ? 2 : 1);
-    outline(px, x - 4, y - 4, button_size(b->type), button_size(b->type), f->row == i ? WHITE : 9);
+    label = face(f, i, &name, &tc, buf, sizeof buf);
+    if (i == f->row)
+      chosen = strcpy(chosen_buf, label);
+    button_at(&b[i], &x, &y);
+    s = b[i].type == 2 ? 2 : 1;
+    sprite(g, px, name, x, y, s);
+    if (tc >= 0)
+    {
+      digit[0] = (char)('0' + tc % 10);
+      digit[1] = '\0';
+      put(g, px, (x + 48 * s) >> 2, (1023 - y - (tc >= 10 ? 28 : 64) * s) >> 2, WHITE, digit);
+    }
+    outline(px, x - 4, y - 4, button_size(b[i].type), button_size(b[i].type), f->row == i ? WHITE : 9);
   }
-  put(g, px, 164 - 4 * (int)strlen(main_button[f->row].label), (1024 - 242) / 4, WHITE, main_button[f->row].label);
+  put(g, px, 164 - 4 * (int)strlen(chosen), (1024 - 242) / 4, WHITE, chosen);
+}
+
+/* PROCha's clock (line 770) and driver's name (line 590) */
+static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
+{
+  int i;
+  int j;
+
+  sprite(g, px, "clock", 20 + 9 * 100 - 50, 16 + 896 - 11 * 80, 1);
   for (j = -2; j <= 2; j++)
     for (i = -2; i <= 2; i++)
       put(g, px, 150 / 4 + i, (1023 - 430) / 4 + j, 9, f->d.name);
@@ -1431,22 +1562,25 @@ void front_draw(struct sr          *g,
   switch (f->screen)
   {
   case MAIN:
+    grid(g, px, f);
     main_menu(g, px, f);
     break;
-  case PRACTICE:
-    status(g, px, d);
-    for (i = 0; i < rows(f, PRACTICE); i++)
-      row(g, px, f, i, 80 + i * 14, f->two ? two_row[i] : practice_row[i]);
+  case PRACTICE:    /* PROCna's title and text (lines 3000-3030) */
+    grid(g, px, f);
     if (f->two)
-    {
-      snprintf(line, sizeof line, "%2ld", (long)f->lives);
-      put(g, px, 232, 80 + 4 * 14, GREEN, line);
-    }
-    i = rows(f, PRACTICE) - 5;
-    snprintf(line, sizeof line, "%ld", (long)f->practice_league);
-    put(g, px, 232, 80 + i * 14, GREEN, line);
-    snprintf(line, sizeof line, "%ld", (long)f->practice_track);
-    put(g, px, 232, 80 + (i + 1) * 14, GREEN, line);
+      snprintf(line, sizeof line, "2 PLAYER PRACTICE");
+    else
+      snprintf(line, sizeof line, "PLAYER %d PRACTICE", f->who + 1);
+    centre(g, px, (1023 - 680) / 4, WHITE, line);
+    snprintf(line, sizeof line, "Practice - #12League %ld Track %ld#15 Series %ld", (long)f->practice_league,
+             (long)f->practice_track, (long)d->series);
+    coded(g, px, -1, (1023 - 470) / 4, WHITE, line);
+    break;
+  case KILLER:    /* PROCva's lives (PROCPa) and text (line 3300) */
+    grid(g, px, f);
+    snprintf(line, sizeof line, "Lives %ld", (long)f->lives);
+    put(g, px, 384 / 4, (1023 - 680) / 4, YELLOW, line);
+    coded(g, px, -1, (1023 - 470) / 4, YELLOW, "Killer #15(Select Lives)");
     break;
   case STORY:   /* PROCgb (line 12510): the driver's name over the view */
     memset(px, BLACK, FRONT_W * FRONT_H);
