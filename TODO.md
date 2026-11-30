@@ -22,4 +22,3 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 - Save Driver's "Save >" starts with the driver's last file name (`b$(1,n)`, line 7400); the port's starts empty.
 - FNC greets the developers (PROCeb, line 9630) for any name typed, video and driver file names too; the port does so only for a new driver's name.
 - The port's notes "Driver saved", "Driver loaded" and "Video saved" have no counterpart: the original says nothing when a file is loaded or saved. Its failures ("Cannot load the driver" and the like) are FNh's error panels in the original (line 12140).
-- The port draws a red "STUNT RACER 2000" heading at the top of the screens without the button grid: Track Information (PROCMa), Adjusted racing positions (PROCAa) and the keys screen. The original has none.

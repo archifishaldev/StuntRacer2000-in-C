@@ -3417,8 +3417,6 @@ void front_draw(struct sr          *g,
     return;
   }
   memset(px, BLACK, FRONT_W * FRONT_H);
-  if (f->screen != MAP && f->screen != NOTICE && f->screen != PENALTY && f->screen != RESULTS)
-    centre(g, px, 8, RED, "STUNT RACER 2000");
   switch (f->screen)
   {
   case MAIN:
