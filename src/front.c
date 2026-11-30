@@ -2069,7 +2069,6 @@ static void map(struct sr *g, uint8_t *px, const struct front *f)
   small(g, px, 280, 151, "E");
   procf(g, px, 0, 264, 104, fabs(f->map_x / 81731.0), 14);   /* GCOL 14 from line 10730 */
   procf(g, px, 0, 332, 104, fabs(f->map_y / 81731.0), 14);
-  centre(g, px, 244, GREY, "Arrows move  +/- zoom  Escape back");
 }
 
 /* PLOT 117 (VDU 25,117) in colour c: the parallelogram with corners a, b,
@@ -2849,7 +2848,6 @@ void front_advice(struct sr *g, uint8_t *px)
 {
   memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
   info(g, px);
-  centre(g, px, 236, WHITE, "Return or Escape: back");
 }
 
 /* FNK: session type k's name at ap% (&715D8) + 16 * k, up to a character
@@ -3366,7 +3364,6 @@ void front_draw(struct sr          *g,
       results(g, px, f);
     else
       summary(g, px, f);
-    centre(g, px, 247, GREY, "Return: menu  R: replay  S: save");  /* under FNs's panel */
     break;
   case GARAGE:
     grid(g, px, f);

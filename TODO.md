@@ -6,7 +6,6 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 - Track Information (PROCMa, lines 10920-10950): build it from FNd's lines through PROCd as the original does, with the `\x89` separators, the awards' SRText place glyphs (`\xA8\x8D` etc.) and `£` amounts, and the original's colours.
 - Gear Ratios: FNq's times and top speeds beside the graph when `bi%` is TRUE (lines 8010-8050).
-- Remove the port's own help lines, such as View Track's "Arrows move  +/- zoom  Escape back" and the results' "Return: menu  R: replay  S: save".
 - View Track's map offsets (PROCf at 264, 104 and 332, 104) are drawn in colour 14, the map's background, following line 10730's GCOL 14: confirm against the original.
 
 ## RISC OS only (probably not worth porting)
