@@ -1447,6 +1447,8 @@ static int run(struct runimage *p)
         {
           if (p->browse.info == 3 && (k == KEY_OK || k == KEY_BACK))
             reveal(p);  /* line 14070 */
+          if (p->browse.info == 2 && (k == KEY_OK || k == KEY_BACK))
+            slide(p);   /* line 13460 */
           p->browse.info = k != KEY_OK && k != KEY_BACK ? p->browse.info : 0;
           continue;
         }
@@ -1461,6 +1463,7 @@ static int run(struct runimage *p)
         else if (k == 'a' || k == 'A')  /* Advice for Racers: PROCMa */
         {
           p->browse.info = 2;
+          slide(p);   /* line 13460 */
         }
         else if (k == 'p' || k == 'P')  /* Performance: PROCjb */
         {
