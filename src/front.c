@@ -985,6 +985,14 @@ static const char *const developers[] =
   "PEAL", "STEVEF", "SAMH", "NATD", "MATP", "EDDIEP", "SMARTDTP", "TP", "AH", "DOOOON"
 };
 
+/* FNC (lines 9570-9610): codes 48-122, | and ~ are typed, and a space
+ * only when Aj% is FALSE (a driver's name).
+ */
+static int typable(int key, int space)
+{
+  return (key >= '0' && key <= 'z') || key == '|' || key == '~' || (space && key == ' ');
+}
+
 static int name_key(struct front *f, int key)
 {
   size_t n;
@@ -1024,7 +1032,7 @@ static int name_key(struct front *f, int key)
       }
     return FRONT_SAVE;
   }
-  else if (key >= ' ' && key < 127 && n < 15)
+  else if (typable(key, 1) && n < 9)    /* vj% = 9 (line 2660) */
   {
     f->name[n] = (char)key, f->name[n + 1] = '\0';
   }
@@ -1090,7 +1098,7 @@ static int video_key(struct front *f, int key)
       return f->saving ? FRONT_SAVE_DRIVER : FRONT_LOAD_DRIVER;
     return f->saving ? FRONT_SAVE_VIDEO : FRONT_LOAD_VIDEO;
   }
-  else if (key < 127 && isalnum(key) && n < 10)
+  else if (typable(key, 0) && n < 8)    /* vj% = 8 (lines 7070 and 7400) */
   {
     f->file[n] = (char)key, f->file[n + 1] = '\0';
   }
@@ -3010,6 +3018,23 @@ static void shadowed_at(struct sr  *g,
   put(g, px, (x - 8) >> 2, (1023 - y - 8) >> 2, WHITE, s);
 }
 
+/* FNC (lines 9530-9560): CHR$ 255 after the text at x, in white for the
+ * second half of each second, while fewer than max characters are typed
+ */
+static void cursor(struct sr          *g,
+                   uint8_t            *px,
+                   const struct front *f,
+                   int                 x,
+                   const char         *text,
+                   int                 max)
+{
+  size_t n;
+
+  n = strlen(text);
+  if (n - 6 < (size_t)max && f->time % 1000 > 500)
+    put(g, px, (x + (int)n * 32) >> 2, (1023 - 650) >> 2, WHITE, "\xFF");
+}
+
 /* FNy's panels over the screen the file was chosen from (lines 9170-9460):
  * to save, the files there are four a row and PROCma's or PROCP's "Save >"
  * (PROCFa, line 9470); to load, five of them with the chosen one in the
@@ -3084,9 +3109,10 @@ static void file_panels(struct sr *g, uint8_t *px, const struct front *f)
   lines(g, px, 640, 654, 156, a, 1, 0);
   box(px, 416 >> 2, (1023 - 650) >> 2, 448 >> 2, 40 >> 2, 9);
   box(px, 408 >> 2, (1023 - 658) >> 2, 448 >> 2, 40 >> 2, 1);
-  snprintf(text[0], sizeof text[0], "Save >%s_", f->file);
+  snprintf(text[0], sizeof text[0], "Save >%s", f->file);
   put(g, px, 416 >> 2, (1023 - 642) >> 2, 9, text[0]);
   put(g, px, 408 >> 2, (1023 - 650) >> 2, WHITE, text[0]);
+  cursor(g, px, f, 408, text[0], 8);
 }
 
 /* PROCka (lines 2620-2660) over the main menu: "New Driver n" in a panel
@@ -3111,9 +3137,10 @@ static void new_driver(struct sr *g, uint8_t *px, const struct front *f)
   field = f->who ? 6 : 10;
   box(px, 428 >> 2, (1023 - 650) >> 2, 480 >> 2, 40 >> 2, 9);
   box(px, 420 >> 2, (1023 - 658) >> 2, 480 >> 2, 40 >> 2, field);
-  snprintf(text, sizeof text, "Name >%s_", f->name);
+  snprintf(text, sizeof text, "Name >%s", f->name);
   put(g, px, 428 >> 2, (1023 - 642) >> 2, 9, text);
   put(g, px, 420 >> 2, (1023 - 650) >> 2, WHITE, text);
+  cursor(g, px, f, 420, text, 9);
 }
 
 /* Line 7330's PROCd, or PROCab's: a$(1-3) in a panel of style 1 at 640,

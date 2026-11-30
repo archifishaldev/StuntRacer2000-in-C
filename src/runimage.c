@@ -2102,6 +2102,7 @@ static int run(struct runimage *p)
     else
     {
       front_settle(f);
+      f->time = ticks(p);
       for (i = 0; i < BINDINGS; i++)
         bound[i] = h->bound(h->opaque, i);
       if (front_main(f) && left == 1)
