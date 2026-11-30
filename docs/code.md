@@ -217,8 +217,18 @@ words each from the Rec file. The prize money for places 1–3 is 3 words at
 
 `race_start` then puts the cars on the grid: the X and Z of slot s come from
 the tables at [&6ED24 + 4g] and [&6ED14 + 4g], where g is the trailer byte
-+15. The heading comes from [&6ECE0 + 4g]. The "get ready" VDU text (&71388)
-and the 1.5 s pause on the grid are left to the platform. The screen wipe
++15. The heading comes from [&6ECE0 + 4g]. The 1.5 s pause on the grid is left to
+the platform. Before a qualify, a race or Killer (`[&6FCC8]`, states 1, 2 and
+6-9) the grid stands under a start sign (&6FF14-&6FFB0): `[&70410]` counts
+3, 2, 1 and 0, each for 11 frames (`[&70414]` = 10 down) with the `Start`
+voice at pitch `[&6FCC4]` (&1C00) on its first. Each frame puts the cars back
+(&6EA40), draws the view (&6F758) into the bank at &1FF6000 and the sign over
+it by VDU (&71388), which h% A%=3 B%=1 copies onto the bank shown. The sign
+is a diamond, grey halves 11 and 10 from (404, 812) to (876, 812) and
+(640, 654) to (640, 970), its face 0, 7 or 3 (GO); SRText's digit or `&B2`
+(GO) at 50 by 40 pixels (VDU 23,17,7) in 9 then 15 (12 for GO), 8 left and
+10 up. Two players (not the tag game) move it down 226. The port runs it in
+`race_loop`, a frame a call. The screen wipe
 away before a session (`Vb%`, &7460C, line 3940), after a video's panel
 (line 2940) and before the attract mode's replay (line 14560) is in the
 port's `wipe_away`.

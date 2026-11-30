@@ -2,6 +2,7 @@
 
 #include "race.h"
 #include <stddef.h>
+#include <string.h>
 #include "car.h"
 #include "fixmath.h"
 #include "hud.h"
@@ -766,6 +767,37 @@ static void ai_progress(struct sr *g)
   }
 }
 
+/* &6FF14-&6FFB0: before a qualify, a race or Killer ([&6FCC8]) the grid
+ * stands under the start sign, [&70410] = 3, 2, 1 then 0 (GO), 11 frames
+ * ([&70414] = 10 down) each with the Start voice at the first. Then the cars
+ * go back to their places.
+ */
+static void countdown(struct sr *g)
+{
+  int32_t ch;
+
+  if (rd32(g, 0x70414) < 0)
+  {
+    wr32(g, 0x70414, 10);
+    ch = rd32(g, 0x70D8C) + 4;
+    snd_attach(g, ch, "Start");
+    snd_control(g, ch, -15, rd32(g, 0x6FCC4), -1);
+  }
+  wr32(g, 0x5AD78, 0);
+  car_reset(g, 0, 0xFF);
+  race_step(g, 0, 0);
+  wr32(g, 0x5AD78, 0);
+  hud_start(g, rd32(g, 0x70410));
+  /* h% A%=3 B%=1: shown by a copy onto the bank at &1FEC000 */
+  memcpy(screen_at(g, ARC_SCREEN), screen_at(g, ARC_SCREEN + 0xA000), 0xA000);
+  wr32(g, 0x70414, rd32(g, 0x70414) - 1);
+  if (rd32(g, 0x70414) >= 0)
+    return;
+  wr32(g, 0x70410, rd32(g, 0x70410) - 1);
+  if (rd32(g, 0x70410) < 0)
+    car_reset(g, 0, 0xFF);
+}
+
 int race_loop(struct sr *g)
 {
   int     s;
@@ -775,6 +807,11 @@ int race_loop(struct sr *g)
   /* ponytail: the attract mode exit on any key ([&6FB4C] = 1, &70174) is
    * the front end's.
    */
+  if (rd32(g, 0x6FCC8) != 0 && rd32(g, 0x70410) >= 0)
+  {
+    countdown(g);
+    return 1;
+  }
   if (rd32(g, 0x70BE8) != 0)
     ai_progress(g);
   race_run(g, 1, 0, 1 - rd32(g, R_FROZEN));
@@ -1092,9 +1129,11 @@ int race_resume(struct sr *g)
   /* &6FE30-&6FEE4: the engine sounds (M4) and the 1.5 s pause on the grid */
   wr32(g, 0x5AD78, 0);
   stream_reset(g);
-  /* ponytail: the attract-mode countdown with its restarts ([&6FCC8] != 0,
-   * &6FF14-&6FFB0) is the front end's.
+  /* The start sign's countdown ([&6FCC8], &6FF14-&6FFB0) runs in race_loop,
+   * a frame a call.
    */
+  if (rd32(g, 0x6FCC8) != 0)
+    wr32(g, 0x70414, -1);
   car_reset(g, 0, 0xFF);
   return 1;
 }

@@ -474,8 +474,13 @@ def test_start(game):
         return False
     arm = Machine(bytes(c.mem))
     c.fn("race_start", 0)()
-    # the screen wipes between banks (&7460C, &749F8) are the platform's
-    for a in (0x7460C, 0x749F8):
+    # the start sign's countdown, which the C runs in race_loop
+    loop = c.fn("race_loop", 0)
+    while c.word(0x6FCC8) != 0 and s32(c.word(0x70410)) >= 0:
+        loop()
+    # the screen wipes between banks (&7460C, &749F8) and the start sign's
+    # VDU text (&71388) are the platform's
+    for a in (0x7460C, 0x749F8, 0x71388):
         arm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, u: uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR)),
                         begin=a, end=a)
     arm.uc.reg_write(UC_ARM_REG_SP, 0x3F0000)

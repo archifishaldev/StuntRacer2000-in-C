@@ -29,7 +29,7 @@ struct sr
   uint8_t      names[17 * 6 * 16];     /* the computer drivers' names */
   char         name[16];               /* game_ai_name's and name_at's result */
   uint32_t     font[SR_GLYPHS][8];     /* the front end's font, from the memory image */
-  uint8_t      text[128][8];           /* Code.SRText's characters 128-255 (load_text) */
+  uint8_t      text[256][8];           /* Code.SRText's characters (load_text) */
   int          letters;                /* glyphs the front end has drawn, for PROCa's typing */
   uint8_t      icons[0x8000];          /* Code.Icons, a sprite file without its size word */
   struct snd   snd;

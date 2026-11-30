@@ -132,17 +132,16 @@ int load_icons(const char *dir, uint8_t *out, uint32_t size)
   return load_plain(dir, "Icons", "ff9", out, size) >= 12 ? 0 : -1;
 }
 
-int load_text(const char *dir, uint8_t glyph[128][8])
+int load_text(const char *dir, uint8_t glyph[256][8])
 {
   uint8_t buf[2560];
   size_t  n;
   size_t  i;
 
-  memset(glyph, 0, 128 * 8);
+  memset(glyph, 0, 256 * 8);
   n = load_plain(dir, "SRText", "ff7", buf, sizeof buf);
   for (i = 0; i + 10 <= n && buf[i] == 23; i += 10)
-    if (buf[i + 1] >= 128)
-      memcpy(glyph[buf[i + 1] - 128], buf + i + 2, 8);
+    memcpy(glyph[buf[i + 1]], buf + i + 2, 8);
   return n > 0 ? 0 : -1;
 }
 

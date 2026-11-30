@@ -337,3 +337,109 @@ static void first(struct sr *g, uint32_t scr, uint32_t car, uint32_t base)
   }
   flash(g, 0x70404, base + 0x50, 0x70B68, 2);
 }
+
+/* ----- the start sign (&71388) ----- */
+
+/* Pixel x, y of the screen at scr in colour c (mode 9: two a byte, the even
+ * one in the low nibble).
+ */
+static void dot(struct sr *g, uint32_t scr, int x, int y, int c)
+{
+  uint8_t *p;
+
+  if (x < 0 || x >= 320 || y < 0 || y >= 256)
+    return;
+  p = screen_at(g, scr + (uint32_t)(y * 160 + x / 2));
+  *p = (uint8_t)(x & 1 ? (*p & 0x0F) | c << 4 : (*p & 0xF0) | c);
+}
+
+/* PLOT 85: the triangle with corners in OS units (y up), origin oy. */
+static void triangle(struct sr *g, uint32_t scr, const int *v, int oy, int c)
+{
+  int pt[6];
+  int i;
+  int top;
+  int bottom;
+  int y;
+  int lo;
+  int hi;
+  int a;
+  int b;
+  int x;
+
+  for (i = 0; i < 3; i++)
+  {
+    pt[2 * i] = v[2 * i] >> 2;
+    pt[2 * i + 1] = (1023 - v[2 * i + 1] - oy) >> 2;
+  }
+  top = pt[1] < pt[3] ? pt[1] : pt[3];
+  top = top < pt[5] ? top : pt[5];
+  bottom = pt[1] > pt[3] ? pt[1] : pt[3];
+  bottom = bottom > pt[5] ? bottom : pt[5];
+  for (y = top; y <= bottom; y++)
+  {
+    lo = 320;
+    hi = -1;
+    for (i = 0; i < 3; i++)
+    {
+      a = 2 * i;
+      b = 2 * ((i + 1) % 3);
+      if ((y < pt[a + 1] && y < pt[b + 1]) || (y > pt[a + 1] && y > pt[b + 1]))
+        continue;
+      x = pt[a + 1] == pt[b + 1] ? pt[b] : pt[a] + (y - pt[a + 1]) * (pt[b] - pt[a]) / (pt[b + 1] - pt[a + 1]);
+      lo = x < lo ? x : lo;
+      hi = x > hi ? x : hi;
+    }
+    for (x = lo; x <= hi; x++)
+      dot(g, scr, x, y, c);
+  }
+}
+
+/* VDU 5 with VDU 23,17,7 (50 by 40 pixels): SRText's character ch with its
+ * top left at x, y (OS units), origin oy.
+ */
+static void big(struct sr *g,
+                uint32_t   scr,
+                int        x,
+                int        y,
+                int        oy,
+                int        ch,
+                int        c)
+{
+  int i;
+  int j;
+
+  x >>= 2;
+  y = (1023 - y - oy) >> 2;
+  for (j = 0; j < 40; j++)
+    for (i = 0; i < 50; i++)
+      if (g->text[ch][j / 5] << (i * 8 / 50) & 0x80)
+        dot(g, scr, x + i, y + j, c);
+}
+
+void hud_start(struct sr *g, int n)
+{
+  static const int half[4][6] =
+  {
+    { 640, 970, 404, 812, 640, 654 }, { 640, 970, 876, 812, 640, 654 },
+    { 640, 940, 434, 812, 640, 684 }, { 640, 940, 846, 812, 640, 684 }
+  };
+  static const int colour[4] = { 11, 10, 0, 0 };
+  static const int shadow[4][2] = { { 554, 848 }, { 566, 880 }, { 548, 880 }, { 548, 880 } };
+  static const int face[4][2] = { { 546, 858 }, { 558, 890 }, { 540, 890 }, { 540, 890 } };
+  uint32_t scr;
+  int      oy;
+  int      inner;
+  int      i;
+  int      ch;
+
+  scr = ARC_SCREEN + 0xA000;  /* the VDU's bank, where race_step drew */
+  /* VDU 29: two players (not the tag game) take the sign down 226 */
+  oy = rd32(g, 0x701A4) == 2 && rd32(g, 0x7046C) == 0 ? -226 : 0;
+  inner = n == 3 ? 0 : n == 0 ? 3 : 7;
+  for (i = 0; i < 4; i++)
+    triangle(g, scr, half[i], oy, i < 2 ? colour[i] : inner);
+  ch = n == 0 ? 0xB2 : '0' + n;
+  big(g, scr, shadow[n][0], shadow[n][1], oy, ch, 9);
+  big(g, scr, face[n][0], face[n][1], oy, ch, n == 0 ? 12 : 15);
+}

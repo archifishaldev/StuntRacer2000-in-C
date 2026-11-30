@@ -1027,7 +1027,7 @@ static void put(struct sr  *g,
       g->letters++;
       for (r = 0; r < 8; r++)
         for (b = 0; b < 8; b++)
-          if (g->text[ch - 96][r] << b & 0x80)
+          if (g->text[ch + 32][r] << b & 0x80)
             px[(y + r) * FRONT_W + x + b] = (uint8_t)c;
       continue;
     }
