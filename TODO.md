@@ -10,7 +10,6 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 ## Front end
 
-- **New Driver cheats** (PROCka, lines 2620-2800). The typed name is compared with four names held in `k%()` (offsets 0, 8, 17 and 25). The matches give $50,000 (`a%(,7)` = 49997 + 3), the next track (PROCGa: league up after track 4), qualification with a random grid place and no best lap (`a%(,60 + d%)`, `50 + d%`, `70 + d%`) and one more `a%(,24)` (meaning unknown). Any match marks the driver (`a%(,23)` = TRUE) and flashes colour 0 at random for half a second instead of creating the driver (PROCN).
 - **Idle routine at 20 seconds** (FNm, line 980). Between 20 and 27.5 seconds of each 20-second cycle in a menu, `Kb%` (Control code, `b%(7)!488`) is called every 10 centiseconds. Unknown: find out what it does.
 - **Letter-by-letter titles** (PROCa). The port draws the title whole, then plays the clicks.
 - **Garage bar arrowheads** (PROCG).

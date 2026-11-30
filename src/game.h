@@ -44,6 +44,8 @@ struct driver
   int32_t speed;    /* 18, the highest average speed in 1/100 mph */
   int32_t killers;  /* 0, Killer games played */
   int32_t killer_wins;  /* 3 */
+  int32_t cheat;    /* 23, a cheat's name was entered */
+  int32_t factor;   /* 24, multiplies the car's grip, engine and gears: 1 to start */
 };
 
 /* Make d's season fields those of series s (1 or 2). */
@@ -96,6 +98,12 @@ int game_load_video(struct sr *g, const char *dir, const char *path);
 
 /* PROCN: a new driver with 2000 credits in league 1, track 1. */
 void game_new(struct driver *d, const char *name);
+
+/* PROCka (lines 2670-2780): when a new driver's name begins with one of
+ * the cheats, apply it to d (the original's other driver) and return 1;
+ * the new driver is then not made. Else 0.
+ */
+int game_cheat(struct driver *d, const char *name);
 
 /* FNR: the name of computer driver slot (0-5) on a track. */
 const char *game_ai_name(struct sr *g, int league, int track, int slot);

@@ -106,6 +106,15 @@ int main(void)
   game_finish(g, &d, GAME_RACE, 1, 4, &r);
   assert(r.place == 0 && d.league == 2 && d.track == 1 && d.money == 3600);
 
+  /* PROCka's cheats: a name beginning with one, from k%() */
+  game_new(&d, "ACE");
+  assert(game_cheat(&d, "ACE") == 0 && !d.cheat && d.factor == 1);
+  assert(game_cheat(&d, "SkiptraX") == 0);
+  assert(game_cheat(&d, "XtraWongas") && d.money == 50000 && d.cheat);
+  assert(game_cheat(&d, "SkiptraXB") && d.track == 2);
+  assert(game_cheat(&d, "AardvarK") && d.qualified && d.best == 0 && d.grid < 6);
+  assert(game_cheat(&d, "BettaCar") && d.factor == 2);
+
   /* the garage */
   game_new(&d, "ACE");
   assert(game_buy(&d, 0, 1) && d.grip == 82 && d.money == 1975);

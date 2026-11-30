@@ -54,6 +54,7 @@ void game_new(struct driver *d, const char *name)
   d->track = 1;
   d->other[0] = 1;
   d->other[1] = 1;
+  d->factor = 1;
 }
 
 void game_series(struct driver *d, int32_t s)
@@ -170,19 +171,69 @@ const char *game_refuse(const struct driver *d, int kind)
   return NULL;
 }
 
-/* PROC_a: the player's car from the driver (m = a%(24) = 1). */
+/* PROC_a (line 6720): the player's car from the driver, m = a%(24). */
 static void car_params(struct sr *g, const struct driver *d, uint32_t slot)
 {
   uint32_t at;
   int gi;
 
   at = slot * 4;
-  wr32(g, 0x6FB54 + at, (int32_t)((d->grip / 100.0) * 16384));
-  wr32(g, 0x6FB6C + at, (int32_t)((d->engine / 100.0) * 65536));
+  wr32(g, 0x6FB54 + at, (int32_t)((d->grip / 100.0) * 16384 * d->factor));
+  wr32(g, 0x6FB6C + at, (int32_t)((d->engine / 100.0) * 65536 * d->factor));
   wr32(g, 0x6FB84 + at, d->turbo * 64);
   wr32(g, 0x6FB9C + at, (int32_t)(((100 - d->nitro) / 100.0) * 5120));
   for (gi = 0; gi < 4; gi++)
-    wr32(g, 0x6FBB4 + (uint32_t)gi * 24 + at, (int32_t)(d->gear[gi] * 628.7));
+    wr32(g, 0x6FBB4 + (uint32_t)gi * 24 + at, (int32_t)(d->gear[gi] * 628.7 * d->factor));
+}
+
+/* PROCGa (line 15090): the next track, after the fourth the next league
+ * (and PROCgb, the final's picture, is M8)
+ */
+static void advance(struct driver *d)
+{
+  if (++d->track == 5)
+  {
+    d->track = 1;
+    d->league++;
+    if (d->league == 5)
+      d->money += 10000;  /* PROCgb (line 12560): the final reached */
+  }
+}
+
+/* k%() (line 14420): each letter less 65. The loop at line 2670 checks 8
+ * letters of the first and last and 9 of the others, so SkiptraX's ninth is
+ * BettaCar's first.
+ */
+int game_cheat(struct driver *d, const char *name)
+{
+  int hit;
+
+  hit = 0;
+  if (strncmp(name, "XtraWonga", 9) == 0)   /* _c% */
+  {
+    d->money = 49997 + 3;
+    hit = 1;
+  }
+  if (strncmp(name, "SkiptraXB", 9) == 0)   /* `c% */
+  {
+    advance(d);
+    hit = 1;
+  }
+  if (strncmp(name, "AardvarK", 8) == 0)    /* Zc% */
+  {
+    d->best = 0;
+    d->qualified = 1;
+    d->grid = rand() % 6;
+    hit = 1;
+  }
+  if (strncmp(name, "BettaCar", 8) == 0)    /* ad% */
+  {
+    d->factor++;
+    hit = 1;
+  }
+  if (hit)
+    d->cheat = 1;
+  return hit;
 }
 
 int game_setup(struct sr           *g,
@@ -637,15 +688,8 @@ static void race(struct sr     *g,
   r->award = rd32(g, PRIZE + (uint32_t)place * 4);
   d->money += r->award;
   d->qualified = 0;
-  /* PROCGa (and PROCgb, the final's picture, is M8) */
   r->advance = 1;
-  if (++d->track == 5)
-  {
-    d->track = 1;
-    d->league++;
-    if (d->league == 5)
-      d->money += 10000;  /* PROCgb (line 12560): the final reached */
-  }
+  advance(d);
 }
 
 void game_finish(struct sr     *g,
@@ -1001,7 +1045,7 @@ int game_optimise(struct driver *d, int mode, int full)
   F(qualified) F(best) F(practices) F(qualifies) F(races) F(poles)          \
   F(places[0]) F(places[1]) F(places[2]) F(other[0]) F(other[1])          \
   F(other[2]) F(other[3]) F(other[4]) F(time) F(crashes) F(distance)      \
-  F(speed) F(killers) F(killer_wins)
+  F(speed) F(killers) F(killer_wins) F(cheat) F(factor)
 
 /* The file holds series 1 in league... and series 2 in other[]. */
 int game_save(const struct driver *driver, const char *path)
@@ -1097,6 +1141,10 @@ static int32_t *field(struct driver *d, int i)
   case 21:
   case 22:
     return &d->gear[i - 19];
+  case 23:
+    return &d->cheat;
+  case 24:
+    return &d->factor;
   case 26:
     return &d->poles;
   case 27:
@@ -1125,7 +1173,7 @@ static int32_t *field(struct driver *d, int i)
 }
 
 /* a%(player, i) as the original keeps it, from field() or the defaults
- * of a new driver (Drivers.Default): 2 is TRUE, 6 and 24 are 1 and the
+ * of a new driver (Drivers.Default): 2 is TRUE, 6 is 1 and the
  * seasons of the series the port lacks are in league 1 at track 1.
  */
 static int32_t original(struct driver *d, int i)
@@ -1133,13 +1181,13 @@ static int32_t original(struct driver *d, int i)
   int32_t *v;
 
   v = field(d, i);
-  if (i == 61 || i == 62)
+  if (i == 23 || i == 61 || i == 62)
     return *v ? -1 : 0; /* TRUE */
   if (v != NULL)
     return *v;
   if (i == 2)
     return -1;
-  return i == 6 || i == 24 || (i >= 30 && i < 50);
+  return i == 6 || (i >= 30 && i < 50);
 }
 
 static int put_word(FILE *f, int32_t v)
@@ -1229,7 +1277,7 @@ int game_load_original(struct driver *d, const char *path)
     sum += (uint32_t)v;
     p = field(d, i);
     if (p != NULL)
-      *p = i == 61 || i == 62 ? v != 0 : v;
+      *p = i == 23 || i == 61 || i == 62 ? v != 0 : v;
   }
   n = i == 80 && get_word(f, &v) == 0 ? 0 : -1;
   fclose(f);

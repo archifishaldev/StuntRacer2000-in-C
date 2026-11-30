@@ -197,6 +197,8 @@ whichever series is chosen; series 2's are in `other[0]` to `other[4]`.
 | `speed`               | 18     | highest average speed, 1/100 mph                             |
 | `killers`             | 0      | Killer games played                                          |
 | `killer_wins`         | 3      | Killer games won                                             |
+| `cheat`               | 23     | a cheat's name was entered, 0 or 1                           |
+| `factor`              | 24     | multiplies the car's grip, engine and gears, 1 to start      |
 
 `a%()` is the original's driver array (`a%(player, i)`), whose `Drivers`
 files the Options screen's Load driver and Save driver read and write (see
