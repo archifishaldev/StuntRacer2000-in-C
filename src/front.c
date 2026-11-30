@@ -1776,9 +1776,12 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
     for (i = 0; i < FRONT_W; i++)
       px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
   sprite(g, px, "sr1", 36, 764, 1);
-  panel(px, f->screen == MAIN || f->screen == OPTIONS ? 1 : f->screen == GARAGE ? 4 : 3, 640, 654,
-        f->screen == MAIN || f->screen == OPTIONS ? 1180 : 1200, 156);
-  panel(px, f->screen == OPTIONS ? 1 : 3, 640, 256, 1200, 470);
+  panel(px, f->screen == MAIN || f->screen == OPTIONS || f->screen == SERIES ? 1 : f->screen == GARAGE ? 4 : 3, 640,
+        654, f->screen == MAIN || f->screen == OPTIONS || f->screen == SERIES ? 1180 : 1200, 156);
+  if (f->screen == SERIES)  /* PROCla's (line 7480) */
+    panel(px, 3, 640, 268, 1200, 500);
+  else
+    panel(px, f->screen == OPTIONS ? 1 : 3, 640, 256, 1200, 470);
   chosen = "";
   for (i = 0; i < n; i++)
   {
@@ -2280,52 +2283,94 @@ static void decimal(char *out, size_t n, int32_t hundredths)
     out[strlen(out) - 2] = '\0';
 }
 
-/* PROCla: the race series table, a row of the 17 tracks for each series
- * coloured by league, the tracks reached marked, the grid place once
- * qualified
+/* PROCa with PROCk(16, 16, 16, 16) (line 9720): s at twice the size,
+ * centred on OS units 640 with its top at y, shadowed a pixel round in 9
+ */
+static void titled(struct sr *g, uint8_t *px, int y, int c, const char *s)
+{
+  uint8_t t[8 * FRONT_W];
+  int     x;
+  int     n;
+  int     k;
+  int     i;
+  int     j;
+
+  x = (640 - 32 * (int)strlen(s)) >> 2;
+  y = (1023 - y) >> 2;
+  n = g->letters;
+  for (k = 0; k < 10; k++)  /* the shadow's 9 places, then the text */
+  {
+    memset(t, 0, sizeof t);
+    g->letters = n;
+    put(g, t, 0, 0, 1, s);
+    for (j = 0; j < 16; j++)
+      for (i = 0; i < 16 * (int)strlen(s) && x + i < FRONT_W; i++)
+        if (t[(j >> 1) * FRONT_W + (i >> 1)])
+          px[(y + j + (k < 9 ? k / 3 - 1 : 0)) * FRONT_W + x + i + (k < 9 ? k % 3 - 1 : 0)] = (uint8_t)(k < 9 ? 9 : c);
+  }
+}
+
+/* FNr(n, FALSE) (line 11160): 1st to 6th, the digit and SRText's suffix */
+static const char *const place[6] = { "\xA8\x8D", "\xA9\x8E", "\xAA\x8F", "\xAB\x8C", "\xAC\x8C", "\xAD\x8C" };
+
+static void centred(struct sr  *g,
+                    uint8_t    *px,
+                    int         x,
+                    int         y,
+                    int         c,
+                    const char *s);
+
+/* PROCla (lines 7480-7630): series 1 to 9 a row of the 17 tracks (i%())
+ * coloured by league, brighter for the series driven, each shadowed in 9;
+ * the tracks reached marked in 9, the one reached with QPOINT, or RPOINT
+ * once qualified, and the grid place to its right; BSPR for sabotage
  */
 static void series(struct sr *g, uint8_t *px, const struct front *f)
 {
+  static const int x[17] = { 128, 160, 192, 224, 320, 352, 384, 416, 512, 544, 576, 608, 704, 736, 768, 800, 864 };
   static const int now[5] = { RED, GREEN, 8, WHITE, WHITE };
   static const int then[5] = { 0, 3, BLUE, YELLOW, GREY };
-  static const char *const nth[] = { "Pole", "2nd", "3rd", "4th", "5th", "6th" };
   const struct driver *d;
   int32_t s[5];
-  char line[48];
-  int n;
-  int t;
-  int x;
-  int y;
-  int at;
-  int i;
+  char    league[5];
+  const int *c;
+  int        n;
+  int        y;
+  int        at;
+  int        t;
+  int        u;
 
   d = &f->d;
-  centre(g, px, 24, WHITE, "RACE SERIES TABLE");
-  for (i = 0; i < 4; i++)
+  titled(g, px, 680, WHITE, "RACE SERIES TABLE");
+  for (n = 1; n <= 9; n++)
   {
-    snprintf(line, sizeof line, "L%d", i + 1);
-    put(g, px, 80 + i * 48, 40, GREY, line);
-  }
-  put(g, px, 272, 40, GREY, "F");
-  for (n = 1; n <= 2; n++)
-  {
-    y = 40 + n * 14;
-    game_season(d, n, s);
-    snprintf(line, sizeof line, "Series %d", n);
-    put(g, px, 8, y, n == d->series ? WHITE : GREY, line);
+    s[0] = 1;   /* the series the port has not: league 1, track 1 */
+    s[1] = 1;
+    s[3] = 0;
+    if (n <= 2)
+      game_season(d, n, s);
+    c = n == d->series ? now : then;
+    y = 454 - n * 44;
+    procf(g, px, 0, 64, y, n, n == d->series ? WHITE : YELLOW);
     at = (s[0] - 1) * 4 + s[1];
     for (t = 1; t <= 17; t++)
     {
-      x = 80 + (t - 1) * 12;
-      box(px, x + 2, y + 2, 10, 8, BLACK);
-      box(px, x, y, 10, 8, (n == d->series ? now : then)[(t - 1) / 4]);
+      box(px, (x[t - 1] + 8) >> 2, (1023 - y + 8) >> 2, 8, 7, 9);
+      box(px, x[t - 1] >> 2, (1023 - y) >> 2, 8, 7, c[(t - 1) / 4]);
+      outline(px, x[t - 1], y - 28, 32, 28, 9);
       if (t <= at)
-        box(px, x + 3, y + 2, 4, 4, BLACK);
-      if (t == at)
-        box(px, x + 4, y - 3, 2, 3, s[3] ? YELLOW : WHITE);
+        box(px, (x[t - 1] + 12) >> 2, (1023 - y + 8) >> 2, 2, 3, 9);
     }
-    if (s[3] && s[2] >= 0 && s[2] < 6)
-      put(g, px, 288, y, n == d->series ? YELLOW : GREY, nth[s[2]]);
+    if (s[3])
+      centred(g, px, 1080, y, c[4], s[2] == 0 ? "\x90\x91\x92\x93\x94\x95" : s[2] > 0 && s[2] < 6 ? place[s[2]] : "\x96\x97\x98\x99");
+    if (d->sabotage && n == d->series)
+      sprite(g, px, "bspr", 934, y - 32, 1);
+    sprite(g, px, s[3] ? "rpoint" : "qpoint", x[at - 1], y - 6, 1);
+  }
+  for (u = 0; u < 4; u++)   /* "LEAGUE n" in SRText */
+  {
+    snprintf(league, sizeof league, "\x91\xA6\xA7%c", 168 + u);
+    os_put(g, px, 140 + u * 192, 496, WHITE, league);
   }
 }
 
@@ -2437,9 +2482,6 @@ int front_browse_key(int *chosen, int slot, int key)
   }
   return k;
 }
-
-/* FNr(n, FALSE) (line 11160): 1st to 6th, the digit and SRText's suffix */
-static const char *const place[6] = { "\xA8\x8D", "\xA9\x8E", "\xAA\x8F", "\xAB\x8C", "\xAC\x8C", "\xAD\x8C" };
 
 /* PROCa(x, y, c, s, TRUE, ..., 4): shadowed and centred on OS units x */
 static void centred(struct sr  *g,
@@ -2973,9 +3015,14 @@ void front_draw(struct sr          *g,
     break;
   case SERIES:
     if (f->page == 0)
+    {
+      grid(g, px, f);
       series(g, px, f);
+    }
     else
+    {
       stats(g, px, &f->d, f->page);
+    }
     break;
   case INFO:
     info(g, px);
