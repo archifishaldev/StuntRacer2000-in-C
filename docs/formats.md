@@ -4,7 +4,7 @@ Paths are relative to `!SR2000`. A suffix `,xxx` is the RISC OS file type.
 
 ## Boot chain
 
-`!Run` runs `!Run2`, a utility that probably sets `StuntRun` and handles the 2 MB RAM-disc question; this is unconfirmed. If `StuntRun` is TRUE, `!Run` then runs `!Run3`, which:
+`!Run` first runs `QCR`, then `!Run2`. `QCR` is not part of the game: it is a cracker's "Quality Control Report" screen, signed Zappo. It sets MODE 15, draws one picture and waits for a key or a mouse button. The port leaves it out. `!Run2` is a utility that probably sets `StuntRun` and handles the 2 MB RAM-disc question; this is unconfirmed. If `StuntRun` is TRUE, `!Run` then runs `!Run3`, which:
 
 1. sets `SR2000$Dir`;
 2. loads the `Code.CDA`, `Code.CDA2Mg` and `Code.Wcw` utilities;

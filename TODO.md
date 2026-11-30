@@ -4,7 +4,6 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 ## Screens
 
-- **Loading screen.** `!Run` runs `QCR` (absolute, 42 KB, compiled C) before `!Run2`. It is probably the loading picture. Not yet examined.
 - **Main menu title glyphs** (line 530).
 
 ## Front end
