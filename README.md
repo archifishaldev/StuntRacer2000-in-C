@@ -10,6 +10,21 @@ The race code is translated routine by routine from the original ARM code and ke
 
 The port targets the 1998 release of the game (the one with `Tracks-S2`, `Drivers` and the recorder). Copy the game's application directory somewhere on disc. The port needs the directory that holds `Code`, `Intro`, `Pictures` and `Tracks-S1` (and `Tracks-S2` for the second series). RISC OS file type suffixes such as `,ffd`, `,154` and `,ff9` on the file names are fine.
 
+To check which release you have, run `cksum` on these files (the type suffix does not matter):
+
+```sh
+cd path/to/SR2000 && cksum Code/Code* Code/Car_code* Code/Control* Code/Icons*
+```
+
+| File | 1998 release | 1993 release |
+|---|---|---|
+| `Code/Code` | 3456400331 84047 | 1802062583 83168 |
+| `Code/Car_code` | 2901346357 16994 | 2222089404 17008 |
+| `Code/Control` | 4260441003 17841 | 94816181 17631 |
+| `Code/Icons` | 3194186117 32256 | 692129163 31868 |
+
+The port is tested against the 1998 figures. The 1993 release has no `Tracks-S2`.
+
 ## Building
 
 You need a C99 compiler, `make`, `pkg-config` and SDL3.
