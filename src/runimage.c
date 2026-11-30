@@ -110,6 +110,7 @@ struct runimage
   uint32_t              fade_at;    /* when PROCia's fade started, or 0 */
   uint32_t              slide_at;   /* when h% A%=6's slide started, or 0 */
   uint32_t              wb_at;      /* when wb%'s wipe started, or 0 */
+  uint32_t              scroll_at;  /* when h% A%=8's scroll started, or 0 */
   int                   wb_done;    /* wb%'s steps run on was */
   int                   playing;    /* the tune playing */
   struct intro          intro;
@@ -439,6 +440,33 @@ static void wb(struct runimage *p)
   p->slide_at = 0;
 }
 
+/* h% A%=8 (&74D60), u% = 6 (line 890): the display start moves 4 rows a
+ * vsync for 64 (OS_Word 22), so the screen last shown scrolls up and the
+ * hidden bank, the next screen, comes up after it from below; A%=3 copies
+ * it and A%=9 sets the start back. Not with Fast Menu (ma%).
+ */
+static void scroll(struct runimage *p)
+{
+  if (p->f.fast)
+    return;
+  memcpy(p->was, p->px, sizeof p->was);
+  p->scroll_at = ticks(p) | 1;
+}
+
+static void scroll_frame(struct runimage *p)
+{
+  int k;
+
+  k = 4 * (int)((ticks(p) - p->scroll_at) / 20 + 1);
+  if (k >= H)
+  {
+    p->scroll_at = 0;
+    return;
+  }
+  memmove(p->px + (H - k) * W, p->px, (size_t)k * W * sizeof *p->px);
+  memcpy(p->px, p->was + k * W, (size_t)(H - k) * W * sizeof *p->px);
+}
+
 static void darker(struct runimage *p, int y, int odd)
 {
   static const uint8_t down[16] = { 8, 0, 1, 2, 3, 4, 9, 6, 7, 9, 9, 10, 5, 2, 12, 12 };
@@ -654,6 +682,8 @@ static void present(struct runimage *p,
     slide_frame(p);
   if (p->wb_at)
     wb_frame(p);
+  if (p->scroll_at)
+    scroll_frame(p);
   if (menu == NULL || save || p->ptr_x < 0)
     show(p, p->px, W, save);
   else
@@ -1873,6 +1903,8 @@ static int run(struct runimage *p)
         reveal(p);
       else if (front_main(f) && left == 5)
         wb(p);
+      else if (front_main(f) && left == 6)
+        scroll(p);
       left = front_u(f);
       front_draw(g, f, menu, bound);
       p->backdrop.on = p->backdrop.on && front_backdrop(f);

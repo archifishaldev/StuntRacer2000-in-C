@@ -257,8 +257,10 @@ slides it in with `A%=6` (&74C24), 8 strips of 32 rows over the old screen,
 the even ones from the left and the odd ones from the right, 16 pixels a
 vsync for 20; 2 copies it; 3 (New Driver and FNy's file panels, which show
 with `A%=1`) fades it with PROCia; 4 (after a session) reveals it with
-`A%=1`; 5 (Show Keys and PROCgb) calls `wb%` (&73DDC); 6 scrolls the screen
-away with `A%=8`. `wb%` runs 220 steps, two a vsync: step n takes the odd
+`A%=1`; 5 (Show Keys and PROCgb) calls `wb%` (&73DDC); 6 (a race's results,
+line 4720) scrolls the screen away with `A%=8` (&74D60), which moves the
+display start (OS_Word 22) 4 rows a vsync for 64, so the menu in the hidden
+bank comes up from below. `wb%` runs 220 steps, two a vsync: step n takes the odd
 pixels of the top half's rows n − 6j (j from 0 to 6) a colour darker through
 the table at &73DB0, and the even pixels of the bottom half's rows
 255 − n + 6j, then copies in the next screen's rows n − 42 and 297 − n, so

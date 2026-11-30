@@ -1108,14 +1108,18 @@ int front_garage(const struct front *f)
 int front_u(const struct front *f)
 {
   /* u%, how the main menu shows after this screen (line 830): 3 after New
-   * Driver and the file panels, 4 after a session and its notices, 5 after
-   * the scrolls, otherwise 1 (the menus, the garage, Configure Game and
-   * Track information)
+   * Driver and the file panels, 4 after the notices, 6 after a race's
+   * results (line 4720), 5 after the scrolls, otherwise 1 (the menus, the
+   * garage, Configure Game, Track information and qualifying's results)
    */
   if (f->screen == MAIN)
     return 0;
   if (front_faded(f))
     return 3;
+  if (f->screen == RESULTS && f->kind == GAME_RACE)
+    return 6;
+  if (f->screen == RESULTS && f->kind == GAME_QUALIFY)
+    return 1;
   if (f->screen == RESULTS || f->screen == NOTICE || f->screen == SERIES)
     return 4;
   if (f->screen == STORY || f->screen == SHOW)
