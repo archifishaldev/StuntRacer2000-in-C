@@ -224,7 +224,7 @@ void game_gear_run(const int32_t    gear[4],
  * acceleration (2), mid range (3) or top range power (4), with full nitro
  * or not. Returns 0 if the driver cannot pay.
  */
-enum { OPTIMISE_TRIES = 200 };
+enum { OPTIMISE_TRIES = 600 };
 int game_optimise(struct driver *d, int mode, int full);
 
 /* Save and load a driver as text. Return 0, or -1 on an error. */

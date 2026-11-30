@@ -956,8 +956,11 @@ int game_optimise(struct driver *d, int mode, int full)
   d->money -= 50;
   memcpy(g, d->gear, sizeof g);
   game_gear_run(g, d->engine, full, &best);
-  /* ponytail: the original searches for 7.5 s (or 1 s and a key); a fixed
-   * count of tries stands for that, about an A5000's worth */
+  /* ponytail: the original searches for 7.5 s (or 1 s and Escape); a fixed
+   * count of tries stands for that. A try is two ki% runs (about 67,000 ARM
+   * instructions) and a redraw of the graph: some 12 ms on an A5000, so 600
+   * in 7.5 s (an A3000 manages about 200).
+   */
   for (i = 0, tries = 0; i < OPTIMISE_TRIES; i++)
   {
     memcpy(prev, g, sizeof g);

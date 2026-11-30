@@ -6,8 +6,4 @@ Line numbers are those of orig/re/runimage.bas.
 Front end
 - PROCua (Show Keys) is left out, so its FNk(TRUE) zoom is too.
 
-Approximations to revisit
-- Gear optimiser: a fixed count of tries stands for the original's 7.5 s
-  search (src/game.c).
-
 Upload to github
