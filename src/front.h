@@ -162,15 +162,17 @@ void front_browse(struct sr  *g,
  */
 int front_browse_key(int *chosen, int slot, int key);
 
-/* PROCib (line 13840): the browser's Information, a table of the six
- * entrants (the player in slot `player`) on the loaded track.
+/* PROCib (line 13840): the browser's Information over its view of the
+ * grid, a table of the six entrants (the player in slot `player`) on the
+ * loaded track, the player's car marked PERSPEX1 or 2 by `who` (0 or 1).
  */
 void front_entrants(struct sr           *g,
                     uint8_t             *px,
                     const struct driver *d,
                     int                  league,
                     int                  track,
-                    int                  player);
+                    int                  player,
+                    int                  who);
 
 /* The browser's Advice (line 13460): PROCMa(FALSE), the loaded track's
  * advice and information as Track information shows them.

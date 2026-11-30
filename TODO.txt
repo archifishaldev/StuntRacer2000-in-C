@@ -13,9 +13,6 @@ Front end
 - Speaker option (the machine's internal speaker).
 - Engine sound choice EMOD (src/sound.c loads Engine only).
 
-Entrant browser
-- Each car's colour in its view.
-
 Approximations to revisit
 - Gear optimiser: a fixed count of tries stands for the original's 7.5 s
   search (src/game.c).

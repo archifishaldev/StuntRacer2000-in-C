@@ -1947,6 +1947,29 @@ int front_browse_key(int *chosen, int slot, int key)
   return k;
 }
 
+/* FNr(n, FALSE) (line 11160): 1st to 6th, the digit and SRText's suffix */
+static const char *const place[6] = { "\xA8\x8D", "\xA9\x8E", "\xAA\x8F", "\xAB\x8C", "\xAC\x8C", "\xAD\x8C" };
+
+/* PROCa(x, y, c, s, TRUE, ..., 4): shadowed and centred on OS units x */
+static void centred(struct sr  *g,
+                    uint8_t    *px,
+                    int         x,
+                    int         y,
+                    int         c,
+                    const char *s)
+{
+  shadowed(g, px, x - 16 * (int)strlen(s), y, c, s);
+}
+
+/* MOVE x0, y: PLOT 21, x1, y: a dotted line, every other pixel */
+static void dotted(uint8_t *px, int x0, int x1, int y, int c)
+{
+  int i;
+
+  for (i = x0 >> 2; i <= x1 >> 2; i += 2)
+    px[((1023 - y) >> 2) * FRONT_W + i] = (uint8_t)c;
+}
+
 void front_browse(struct sr  *g,
                   uint8_t    *px,
                   const char *name,
@@ -1955,19 +1978,18 @@ void front_browse(struct sr  *g,
                   const char *word,
                   int         chosen)
 {
-  static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th" };
   const char *label;
   char        line[48];
   int         x;
   int         y;
   int         i;
 
-  snprintf(line, sizeof line, "Entrant : %s", name);  /* line 13380 */
-  centre(g, px, 70, YELLOW, line);
-  snprintf(line, sizeof line, "POSITION %s", nth[slot]);
-  centre(g, px, 150, WHITE, line);
-  snprintf(line, sizeof line, "RATING : %d (%s)", rating, word);
-  centre(g, px, 162, 4, line);
+  snprintf(line, sizeof line, "Entrant \x89 %s", name);  /* lines 13380-13390 */
+  centred(g, px, 640, 736, 12, line);
+  snprintf(line, sizeof line, "POSITION %s", place[slot]);
+  centred(g, px, 640, 420, 15, line);
+  snprintf(line, sizeof line, "RATING \x89 %d (%s)", rating, word);
+  centred(g, px, 640, 370, 4, line);
   panel(px, 3, 640, 248, 900, 64);
   for (i = 0; i < N(browse_button); i++)
   {
@@ -1986,21 +2008,27 @@ void front_entrants(struct sr           *g,
                     const struct driver *d,
                     int                  league,
                     int                  track,
-                    int                  player)
+                    int                  player,
+                    int                  who)
 {
-  static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th" };
-  char    line[48];
-  char    text[49];
-  int32_t s[6][STATS];
-  int32_t best_engine;
-  int32_t best_grip;
-  int     i;
-  int     y;
+  /* l%() (line 14410): where each grid slot's car is in the view */
+  static const int car[6][2] = { {602, 598}, {702, 596}, {554, 598}, {782, 604}, {458, 600}, {924, 450} };
+  char             title[48];
+  char             text[49];
+  int32_t          s[6][STATS];
+  int32_t          best_engine;
+  int32_t          best_grip;
+  int              i;
+  int              j;
+  int              y;
 
-  memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
-  text_at(g, text, sizeof text, 0x5A84Cu + 24);
-  snprintf(line, sizeof line, "Track : %s", text);  /* line 13910 */
-  centre(g, px, 28, YELLOW, line);
+  for (j = (1023 - 12 - 260) >> 2; j <= (1023 - 12) >> 2; j++)  /* GCOL16,1: ECF pattern 1 */
+    for (i = 48 >> 2; i <= (48 + 1216) >> 2; i++)
+      px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
+  outline(px, 48, 12, 1216, 260, 9);
+  box(px, 32 >> 2, (1023 - 28 - 260) >> 2, (1216 >> 2) + 1, (260 >> 2) + 1, 3);
+  outline(px, 32, 28, 1216, 260, 9);
+  panel(px, 1, 640, 900, 1064, 96);
   best_engine = -1;
   best_grip = -1;
   for (i = 0; i < 6; i++)   /* u and v: the best engine / 3 and tyres / 2 */
@@ -2011,24 +2039,34 @@ void front_entrants(struct sr           *g,
     if (s[i][1] / 2 > best_grip)
       best_grip = s[i][1] / 2;
   }
-  put(g, px, 8, 76, GREY, "Pos Rating Engine Tyres Nitro");
-  put(g, px, 8, 88, GREY, "Red: the best engine and tyres");
-  put(g, px, 8, 100, GREY, "and nitro with a turbo boost");
-  for (i = 0; i < 6; i++)
+  text_at(g, text, sizeof text, 0x5A84Cu + 24);
+  snprintf(title, sizeof title, "Track \x89 %s", text);  /* lines 13910-13940 */
+  centred(g, px, 640, 916, 12, title);
+  shadowed(g, px, 296, 520, 8, "Comp Rating");
+  line(px, 312, 472, 312, 300, 8);
+  shadowed(g, px, 394, 460, 12, "Engine");
+  line(px, 410, 412, 410, 300, 12);
+  shadowed(g, px, 96, 460, 2, "Best");
+  dotted(px, 244, 378, 444, 9);
+  shadowed(g, px, 512, 400, 5, "Tyres");
+  line(px, 528, 352, 528, 300, 5);
+  shadowed(g, px, 96, 400, 1, "Best");
+  dotted(px, 244, 496, 384, 9);
+  shadowed(g, px, 632, 340, 15, "Nitro");
+  shadowed(g, px, 100, 340, 0, "MBoost");
+  dotted(px, 316, 616, 324, 9);
+  for (i = 0; i < 6; i++)   /* lines 13950-14010 */
   {
-    y = 124 + i * 16;
-    put(g, px, 8, y, WHITE, nth[i]);
-    snprintf(line, sizeof line, "%4d", game_rating(g, d, league, track, i, player));
-    put(g, px, 40, y, GREY, line);
-    snprintf(line, sizeof line, "%3d", (int)(s[i][0] / 3));
-    put(g, px, 96, y, s[i][0] / 3 >= best_engine ? RED : YELLOW, line);
-    snprintf(line, sizeof line, "%3d", (int)(s[i][1] / 2));
-    put(g, px, 144, y, s[i][1] / 2 >= best_grip ? RED : GREEN, line);
-    snprintf(line, sizeof line, "%3d", (int)s[i][2]);
-    put(g, px, 192, y, s[i][3] == 1 ? RED : WHITE, line);
-    put(g, px, 232, y, WHITE, game_entrant(g, d, league, track, i, player));
+    y = 260 - 36 * i;
+    shadowed(g, px, 64, y, 15, place[i]);
+    procf(g, px, 0, 300, y, game_rating(g, d, league, track, i, player), 8);
+    procf(g, px, 1, 390, y, s[i][0] / 3, s[i][0] / 3 >= best_engine ? 2 : 12);
+    procf(g, px, 1, 520, y, s[i][1] / 2, s[i][1] / 2 >= best_grip ? 2 : 5);
+    procf(g, px, 0, 640, y, s[i][2], s[i][3] == 1 ? 2 : 15);
+    centred(g, px, 960, y, 15, game_entrant(g, d, league, track, i, player));
+    if (i == player)
+      sprite(g, px, who ? "perspex2" : "perspex1", car[i][0], car[i][1] + 12, 1);
   }
-  centre(g, px, 236, WHITE, "Return or Escape: back");
 }
 
 void front_performance(struct sr           *g,

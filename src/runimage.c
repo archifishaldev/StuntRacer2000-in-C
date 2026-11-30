@@ -1481,7 +1481,7 @@ static int run(struct runimage *p)
       else if (p->browse.info == 3)
         front_performance(g, menu, &f->d, p->browse.league, p->browse.track, p->browse.slot, p->browse.player);
       else if (p->browse.info)
-        front_entrants(g, menu, &f->d, p->browse.league, p->browse.track, p->browse.player);
+        front_entrants(g, menu, &f->d, p->browse.league, p->browse.track, p->browse.player, f->who);
       else if (p->browse.step < 0)
         front_browse(g, menu, game_entrant(g, &f->d, p->browse.league, p->browse.track, p->browse.slot, p->browse.player),
                      p->browse.slot,
