@@ -706,6 +706,7 @@ static void race(struct sr           *g,
     if (who >= 0)
       place[who] = (int)s;
     snprintf(r->name[s], sizeof r->name[s], "%s", who >= 0 ? d[who]->name : game_ai_name(g, league, track, id[s] + 1));
+    r->wrecked[s] = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)id[s] * 4) + 252) != 0;
   }
   r->place = place[0];
   if (players == 2)

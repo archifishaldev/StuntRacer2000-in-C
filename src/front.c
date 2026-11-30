@@ -3207,10 +3207,11 @@ static void ranking(struct sr *g, uint8_t *px, const struct front *f)
   enlarged(g, px, 60, 480, WHITE, "DRIVER", 1, 2);
   enlarged(g, px, 582, 480, 8, "TIME", 1, 2);
   enlarged(g, px, 896, 480, GREEN, "PLACE", 1, 2);
-  /* ponytail: no crashed car's \xB3 at 864 (line 11330), the result keeps no wrecks */
   for (i = 0; i < r->n; i++)
   {
     y = 400 - i * (q ? 40 : 48);
+    if (r->wrecked[i])  /* line 11330: zg%, unshadowed */
+      os_put(g, px, 864, y, YELLOW, "\xB3");
     if (i < (q ? 6 : 3))
       ringed(g, px, 554, y, WHITE, "\xB8", 8);
     shadowed(g, px, 64, y, WHITE, r->name[i]);

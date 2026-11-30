@@ -67,6 +67,7 @@ struct result
   int incomplete;   /* no lap finished: nothing counts */
   int crashed;    /* the driver's car was wrecked (PROCT's j%()) */
   int crashed2;   /* player 2's was */
+  int wrecked[8];   /* each entry's car was wrecked in a race (FNs's j%()) */
   int penalty[2];   /* PROCRa, each player: too short a distance driven, the times lost */
   int laps[2];    /* !ze%, ze%!4: the laps each player finished */
   int32_t miles[2]; /* yl%, zl%: the distance each drove, 1/100 mile */
