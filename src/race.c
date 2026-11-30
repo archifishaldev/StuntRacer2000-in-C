@@ -804,8 +804,11 @@ int race_loop(struct sr *g)
   int32_t c;
   int32_t t;
 
-  /* ponytail: the attract mode exit on any key ([&6FB4C] = 1, &70174) is
-   * the front end's.
+  /* &70174, in states 10 and 11 or with !Kk% ([&6FB4C]) = 1 (PROCmb's
+   * attract mode): OS_Byte 121, and a key sets [&6FC80] = &FF and leaves
+   * for BASIC, as does every frame with !Kk% = 1 so that PROCmb can move
+   * the camera. The port returns each frame anyway: runimage's
+   * attract_step moves the camera and a key ends the attract mode.
    */
   if (rd32(g, 0x6FCC8) != 0 && rd32(g, 0x70410) >= 0)
   {
