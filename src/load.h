@@ -34,6 +34,11 @@ int load_names(const char *dir, uint8_t *out, uint32_t size);
  */
 int load_icons(const char *dir, uint8_t *out, uint32_t size);
 
+/* Code.Config (PROCV, line 15880): the settings PROCZ saves, 14 bytes
+ * read from `dir` to out. Returns 0 or -1.
+ */
+int load_config_file(const char *dir, uint8_t out[14]);
+
 /* Code.Ptr, which the intro passes to OS_Word 21 as pointer shape 2: 32
  * rows of 8 bytes, 2 bits a pixel from the low bits up, after a 16-byte
  * header. Returns 0 or -1.

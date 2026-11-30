@@ -22,7 +22,7 @@ extern const char *const front_control[CONTROLS];
 /* What the front end wants next. */
 enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY, FRONT_DEMO,
        FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO, FRONT_LIST, FRONT_SAVE_DRIVER, FRONT_LOAD_DRIVER,
-       FRONT_INFO, FRONT_WIPE, FRONT_START, FRONT_SHOW_KEYS, FRONT_RESULTS
+       FRONT_INFO, FRONT_WIPE, FRONT_START, FRONT_SHOW_KEYS, FRONT_RESULTS, FRONT_LOAD_CONFIG, FRONT_SAVE_CONFIG
      };
 
 struct front
@@ -99,6 +99,8 @@ void front_init(struct front *f, int have_driver);
  * asks for the session loaded to start, after front_session_info, and
  * FRONT_SHOW_KEYS for front_show_keys' scroll over the view. FRONT_RESULTS
  * shows the results after the marshals' penalty, as after the session.
+ * FRONT_LOAD_CONFIG and FRONT_SAVE_CONFIG ask for Configure Game's Load
+ * and Save Configuration (PROCV and PROCZ).
  */
 int front_key(struct sr *g, struct front *f, int key);
 

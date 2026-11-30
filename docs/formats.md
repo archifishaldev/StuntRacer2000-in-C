@@ -157,7 +157,7 @@ bit 31 meaning hold, pitch offset) and then VIDC log bytes (sign in bit 0).
 The port keeps its own files in SDL's preference directory for
 `sr2000`/`StuntRacer2000` (on macOS
 `~/Library/Application Support/sr2000/StuntRacer2000/`). All are plain text
-except the original-format `Drivers.` and `Recorder.` files. A missing or
+except the original-format `Config`, `Drivers.` and `Recorder.` files. A missing or
 unreadable file leaves the defaults.
 
 ### `driver.txt` and `driver2.txt`: the saved game
@@ -201,7 +201,7 @@ whichever series is chosen; series 2's are in `other[0]` to `other[4]`.
 | `factor`              | 24     | multiplies the car's grip, engine and gears, 1 to start      |
 
 `a%()` is the original's driver array (`a%(player, i)`), whose `Drivers`
-files the Options screen's Load driver and Save driver read and write (see
+files the main menu's Load and Save Player read and write (see
 `docs/code.md`). The port does not keep the other `a%()` entries.
 
 ### `options.txt`
@@ -213,6 +213,17 @@ track series (1 or 2), graphics detail (0 V.High to 3 Low), car models
 Speaker. The flags are 0 or 1. Older files with fewer numbers load as far
 as they go.
 
+### `Config`
+
+Configure Game's Save Configuration writes the original's `Code.Config`
+(PROCZ, lines 16100-16110), 14 bytes: Save Status (always 1, as Auto Config
+sets it; the port has no Save Status), menu music, driving music, pictures,
+speaker, Fast Menu, volume (0–4), players (2 once a second driver exists,
+else 1), tune (0–2), sound effects, graphics detail (0–3), track series,
+car models and 1. Load Configuration reads it, or the game's own
+`Code/Config` when there is none, and keeps the result in `options.txt`
+too; it loads no drivers and ignores Save Status.
+
 ### `keys.txt`
 
 Twelve lines, one for each binding (player 1's six controls, then player
@@ -222,6 +233,6 @@ an SDL scancode and an SDL gamepad button number (`save_keys` in
 
 ### `Drivers.<name>` and `Recorder.<name>`
 
-Drivers and videos saved from the Options screen, in the original's formats
+Drivers and videos saved from the main menu (videos from the results too), in the original's formats
 so that the original loads them: see the driver files and videos in
 `docs/code.md`.

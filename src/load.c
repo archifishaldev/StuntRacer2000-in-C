@@ -132,6 +132,11 @@ int load_icons(const char *dir, uint8_t *out, uint32_t size)
   return load_plain(dir, "Icons", "ff9", out, size) >= 12 ? 0 : -1;
 }
 
+int load_config_file(const char *dir, uint8_t out[14])
+{
+  return load_plain(dir, "Config", "ffd", out, 14) == 14 ? 0 : -1;
+}
+
 int load_pointer(const char *dir, uint8_t out[256])
 {
   uint8_t buf[272];

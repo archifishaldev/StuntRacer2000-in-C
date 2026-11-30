@@ -146,8 +146,7 @@ static const struct button gears_button[] =
 };
 
 /* PROCza's (lines 15310-15480), in pick_options' order: sprites, labels
- * and tc% come from face. The port's Load and Save Driver take Load and
- * Save Configuration's buttons. Speaker is kept but does nothing: there is
+ * and tc% come from face. Speaker is kept but does nothing: there is
  * no internal speaker to switch. ponytail: Save Status, which the port has
  * not, is left out.
  */
@@ -164,8 +163,8 @@ static const struct button option_button[] =
   { NULL, NULL, -10, 88, 7, 10, 0 },  /* Sound FX */
   { NULL, NULL, -10, 88, 7, 9, 0 },   /* Fast Menu */
   { NULL, NULL, -10, 88, 1, 12, 0 },  /* Do not press */
-  { "loadplayer", "Load Driver", 20, 8, 6, 4, 2 },
-  { "saveplayer", "Save Driver", 20, 8, 8, 4, 2 },
+  { "loadplayer", "Load Configuration", 20, 8, 6, 4, 2 },
+  { "saveplayer", "Save Configuration", 20, 8, 8, 4, 2 },
   { "return", "Main Menu", 20, 8, 10, 4, 2 },
   { NULL, NULL, -10, 88, 7, 8, 0 }    /* Speaker */
 };
@@ -728,8 +727,8 @@ static int pick_options(struct front *f, int dir)
     f->pressed = !f->pressed;
     return f->pressed ? FRONT_MENU : FRONT_WIPE;
   }
-  if (f->row >= 11)
-    return file_screen(f, f->row == 12, 1);
+  if (f->row >= 11)  /* PROCV(FALSE) and PROCZ (lines 15590 and 15600) */
+    return f->row == 12 ? FRONT_SAVE_CONFIG : FRONT_LOAD_CONFIG;
   if (f->row == 9)    /* line 15570: ma% = 1 - ma% */
   {
     f->fast = !f->fast;

@@ -14,5 +14,4 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 ## Differences from the original
 
-- Configure Game's Load and Save Configuration (PROCV and PROCZ, `Code.Config`, line 15420) are the port's Load Driver and Save Driver.
 - The control method buttons (`con0`) open the port's own text screen for binding keys.

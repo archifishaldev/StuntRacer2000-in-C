@@ -95,6 +95,7 @@ struct runimage
   char                  driver_path[1024];
   char                  driver2_path[1024];
   char                  options_path[1024];
+  char                  config_path[1024];  /* the player's Code.Config */
   uint8_t               pic[9][W * H]; /* picture's */
   int                   pic_state[9];  /* 0 not tried, 1 loaded, -1 failed */
   struct lb             lb;
@@ -204,6 +205,73 @@ static void load_options(const char *path, struct front *f)
       f->speaker = v[10] != 0;
   }
   fclose(o);
+}
+
+/* Code.Config's 14 bytes (PROCZ, lines 16100-16110): Ub%, M%, W%, _f%,
+ * pp%, ma%, cb%, tp%, ib%, la%, na%, d%, oa% and 1. ponytail: Save Status
+ * (Ub%), which the port has not, is saved as Auto Config's 1 and not read.
+ */
+static int save_config(const char *path, const struct front *f)
+{
+  uint8_t c[14];
+  FILE   *o;
+  int     bad;
+
+  c[0] = 1;
+  c[1] = (uint8_t)f->menu_music;
+  c[2] = (uint8_t)f->drive_music;
+  c[3] = (uint8_t)f->pictures;
+  c[4] = (uint8_t)f->speaker;
+  c[5] = (uint8_t)f->fast;
+  c[6] = (uint8_t)f->volume;
+  c[7] = f->second ? 2 : 1;   /* tp%: a%(2,2) */
+  c[8] = (uint8_t)f->tune;
+  c[9] = (uint8_t)f->sound_fx;
+  c[10] = (uint8_t)f->detail;
+  c[11] = (uint8_t)f->series;
+  c[12] = (uint8_t)f->car_detail;
+  c[13] = 1;
+  o = fopen(path, "wb");
+  if (o == NULL)
+    return -1;
+  bad = fwrite(c, 1, sizeof c, o) != sizeof c;
+  return fclose(o) != 0 || bad ? -1 : 0;
+}
+
+/* PROCV(FALSE) (lines 15880-15930): the player's Code.Config, or the
+ * game's; tp% loads no players from the button. ponytail: z%?13 = 0's
+ * Auto Config (PROCub) is left out, the settings taken as they are.
+ */
+static int load_config(const char *path, const char *dir, struct front *f)
+{
+  uint8_t c[14];
+  FILE   *o;
+  size_t  got;
+
+  got = 0;
+  o = fopen(path, "rb");
+  if (o != NULL)
+  {
+    got = fread(c, 1, sizeof c, o);
+    fclose(o);
+  }
+  if (o == NULL && load_config_file(dir, c) == 0)
+    got = sizeof c;
+  if (got != sizeof c || c[6] > 4 || c[8] > 2 || c[10] > 3 || c[11] < 1 || c[11] > 2)
+    return -1;
+  f->menu_music = c[1] != 0;
+  f->drive_music = c[2] != 0;
+  f->pictures = c[3] != 0;
+  f->speaker = c[4] != 0;
+  f->fast = c[5] != 0;
+  f->volume = c[6];
+  f->tune = c[8];
+  f->sound_fx = c[9] != 0;
+  f->detail = c[10];
+  f->series = c[11];
+  f->car_detail = c[12] != 0;
+  front_series(f);
+  return 0;
 }
 
 /* MODE 13's default palette: a byte is B3 G3 G2 R3 B2 R2 and a tint in
@@ -1578,6 +1646,7 @@ static int run(struct runimage *p)
   snprintf(p->driver_path, sizeof p->driver_path, "%sdriver.txt", h->pref_dir);
   snprintf(p->driver2_path, sizeof p->driver2_path, "%sdriver2.txt", h->pref_dir);
   snprintf(p->options_path, sizeof p->options_path, "%soptions.txt", h->pref_dir);
+  snprintf(p->config_path, sizeof p->config_path, "%sConfig", h->pref_dir);
   front_init(f, game_load(&f->d, p->driver_path) == 0);
   f->second = game_load(&f->other, p->driver2_path) == 0;
   if (!f->second)
@@ -1802,7 +1871,15 @@ static int run(struct runimage *p)
       {
         save_drivers(f, p->driver_path, p->driver2_path);
       }
-      else if (act == FRONT_MUSIC || act == FRONT_OPTION)
+      else if (act == FRONT_LOAD_CONFIG && load_config(p->config_path, h->dir, f) != 0)
+      {
+        fault(f, "  Cannot load the configuration");
+      }
+      else if (act == FRONT_SAVE_CONFIG && save_config(p->config_path, f) != 0)
+      {
+        fault(f, "  Cannot save the configuration");
+      }
+      else if (act == FRONT_MUSIC || act == FRONT_OPTION || act == FRONT_LOAD_CONFIG)
       {
         play(p, f->menu_music ? f->tune : NO_TUNE);
         save_options(p->options_path, f);
