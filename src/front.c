@@ -774,12 +774,18 @@ static int pick_main(struct front *f)
   case 2:
     f->kind = f->row;
     f->others = 1;
-    /* ponytail: both players race from the next change */
-    f->two = f->both && f->kind == GAME_QUALIFY;
+    f->two = f->both;
     f->killer = 0;
-    f->warn = game_refuse(&f->d, f->kind);
+    /* PROC` and PROCDa: the season complete, the leagues and tracks
+     * (lines 3900 and 4350), then a racer not qualified (4380)
+     */
+    f->warn = game_refuse(&f->d, f->two ? GAME_QUALIFY : f->kind);
     if (f->warn == NULL && f->two && f->d.league * 4 + f->d.track != f->other.league * 4 + f->other.track)
-      f->warn = "    Incompatible qualifications"; /* line 3900 */
+      f->warn = "    Incompatible qualifications";
+    if (f->warn == NULL && f->two)
+      f->warn = game_refuse(&f->d, f->kind);
+    if (f->warn == NULL && f->two)
+      f->warn = game_refuse(&f->other, f->kind);
     f->warn_style = 4;
     return f->warn == NULL ? FRONT_RACE : FRONT_MENU;
   case 3:   /* PROCxa (line 1860): ob% 1, 2 and 3 in turn */
@@ -1457,13 +1463,17 @@ static void results(struct sr *g, uint8_t *px, const struct front *f)
     snprintf(line, sizeof line, "%s %ld cr", f->kind == GAME_QUALIFY ? "Bonus" : "Prize", (long)r->award);
     centre(g, px, y, GREEN, line);
   }
-  if (r->award2 > 0)  /* v$ (line 4060) */
+  if (r->award2 > 0)  /* v$ (lines 4060 and 4550) */
   {
-    snprintf(line, sizeof line, "%s Bonus %ld cr", f->other.name, (long)r->award2);
+    snprintf(line, sizeof line, "%s %s %ld cr", f->other.name, f->kind == GAME_QUALIFY ? "Bonus" : "Prize", (long)r->award2);
     centre(g, px, y + 12, GREEN, line);
   }
-  if (r->advance)
-    centre(g, px, y + 12, GREEN, f->d.track == 1 ? "League Advance" : "Track Advance");
+  if (r->advance || r->advance2)  /* `$ and H$ (lines 4620-4690) */
+  {
+    snprintf(line, sizeof line, "%s Advance \x89 %s%s%s", (r->advance ? f->d.track : f->other.track) == 1 ? "League" : "Track",
+             r->advance ? f->d.name : "", r->advance && r->advance2 ? " & " : "", r->advance2 ? f->other.name : "");
+    centre(g, px, y + 24, GREEN, line);
+  }
 }
 
 /* A CR-terminated name of up to 15 characters in memory. */

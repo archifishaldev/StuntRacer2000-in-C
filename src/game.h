@@ -58,10 +58,11 @@ struct result
   char name[8][16];
   int32_t time[8];  /* 1/10 s; 35998 and up: no time */
   int place;    /* the driver's place 0..n-1, or 7 for no place */
-  int place2;   /* player 2's in two-player qualifying, or -1 */
+  int place2;   /* player 2's in a two-player qualifying or race, or -1 */
   int32_t award;    /* credits won */
   int32_t award2;   /* player 2's */
   int advance;    /* the driver moved to the next track */
+  int advance2;   /* player 2 did */
   int suspended;    /* more than three cars wrecked */
   int incomplete;   /* no lap finished: nothing counts */
   int crashed;    /* the driver's car was wrecked (PROCT's j%()) */
@@ -172,11 +173,12 @@ void game_finish(struct sr     *g,
 
 /* A two-player session in split screen after load_race: a practice with d1
  * in slot 4 (top) and d2 in slot 5 (bottom), qualifying (PROC`, line 3890)
- * in slots 0 and 1 on d1's league and track, or Killer (PROCEa, league 9)
- * in slots 0 and 1 with `lives` each. game_finish2 lists their best laps
- * (in qualifying with the computer cars', and both drivers' grids as
- * game_finish's), or for Killer the lives left, the winner the one with
- * more, and add to both drivers' statistics (PROCS, line 3580).
+ * in slots 0 and 1 or a race (PROCDa, line 4330) from their grid places on
+ * d1's league and track, or Killer (PROCEa, league 9) in slots 0 and 1
+ * with `lives` each. game_finish2 lists their best laps (with the computer
+ * cars' in qualifying and a race, both drivers' seasons as game_finish
+ * does one's), or for Killer the lives left, the winner the one with more,
+ * and add to both drivers' statistics (PROCS, line 3580).
  */
 void game_setup2(struct sr           *g,
                  const struct driver *d1,
@@ -190,6 +192,13 @@ void game_finish2(struct sr     *g,
                   struct driver *d1,
                   struct driver *d2,
                   struct result *r);
+
+/* PROCAa (line 12440), after load_race for a two-player race: when both
+ * drivers qualified to the same grid place, sort their qualifying laps with
+ * the recorded drivers' (FN`) for new grid places, the last of 8 not
+ * qualified. Returns 1 when it did.
+ */
+int game_adjust(struct sr *g, struct driver *d1, struct driver *d2);
 
 /* d's season in series s (1 or 2): its league, track, grid, qualified and
  * best lap in that order.

@@ -208,6 +208,24 @@ int main(void)
   assert(r.n == 8 && r.place == 3 && r.place2 == 1 && !r.penalty[1]);
   assert(d.qualified && d.grid == 3 && e.qualified && e.grid == 1 && e.best == 405 && e.qualifies == 1);
 
+  /* PROCAa: both on grid 2, so 405 takes 1 and 415 3 */
+  d.grid = 2;
+  d.best = 415;
+  e.grid = 2;
+  assert(game_adjust(g, &d, &e) && d.grid == 3 && e.grid == 1);
+  assert(game_adjust(g, &d, &e) == 0);
+
+  /* two players race: from 3 first, from 1 fourth */
+  cars(g);
+  for (i = 0; i < 6; i++)
+    wr32(g, 0x7BCF0 + (uint32_t)i * 4, 3000 + i * 10);
+  wr32(g, 0x6FC8C, GAME_RACE);
+  wr32(g, 0x6FC38, 2990);
+  wr32(g, 0x6FC3C, 3035);
+  game_finish2(g, &d, &e, &r);
+  assert(r.place == 0 && r.place2 == 3 && r.advance && !r.advance2 && r.award == 1000);
+  assert(d.money == 3000 && d.track == 2 && !d.qualified && e.qualified && e.track == 1 && e.races == 1);
+
   game_time(t, 754);
   assert(strcmp(t, "01:15.4") == 0);
   game_time(t, 35998);

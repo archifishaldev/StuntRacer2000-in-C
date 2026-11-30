@@ -1353,6 +1353,15 @@ static int session(struct runimage *p)
     f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present"; /* FNl, line 12410 */
   if (k != 0)
     return 0;
+  /* PROCAa: two drivers on one grid place; ponytail: the new places are
+   * not shown ("Adjusted racing positions", line 12440)
+   */
+  if (f->two && f->kind == GAME_RACE && game_adjust(g, &f->d, &f->other) && (!f->d.qualified || !f->other.qualified))
+  {
+    f->warn = "    Racer not qualified for grid"; /* line 4380 */
+    f->warn_style = 4;
+    return 0;
+  }
   if (f->two)
     game_setup2(g, &f->d, &f->other, f->kind, league, track, f->others, f->lives);
   else

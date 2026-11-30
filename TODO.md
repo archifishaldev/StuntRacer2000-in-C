@@ -15,4 +15,4 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 ## Missing
 
-- Two players racing together (`ob%` = 3, `j%` = 2 in PROCDa, lines 4330 to 4760): the split-screen race from both grid places, PROCAa's adjusted positions (line 12440) when they share one, both drivers' prizes and advances. Two players already practise, qualify and play Killer together.
+- Two players racing together: PROCAa's "Adjusted racing positions" table (line 12440) is not shown, though the grid places change; FNk's entrant browser before the race; the final's pictures and story for player 2.
