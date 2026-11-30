@@ -1250,7 +1250,10 @@ static int run(struct runimage *p)
           p->browse.info = k != KEY_OK && k != KEY_BACK ? p->browse.info : 0;
           continue;
         }
-        k = front_browse_key(&p->browse.button, p->browse.slot, k);
+        if (ev.x >= 0 && k == KEY_OK)
+          k = front_browse_click(&p->browse.button, p->browse.slot, ev.x, ev.y);
+        else
+          k = front_browse_key(&p->browse.button, p->browse.slot, k);
         if (k == 'i' || k == 'I') /* Information: PROCib */
         {
           browse_info(p, 1);
@@ -1314,7 +1317,7 @@ static int run(struct runimage *p)
       k = ev.key;
       was_main = front_main(f);
       was_faded = front_faded(f);
-      act = k != 0 ? front_key(g, f, k) : FRONT_MENU;
+      act = k == 0 ? FRONT_MENU : ev.x >= 0 ? front_click(g, f, k, ev.x, ev.y) : front_key(g, f, k);
       if (k == KEY_OK)  /* FNm's choice (line 1120) */
         click(p, "Start", -13, 16640);
       if (!was_faded && front_faded(f))

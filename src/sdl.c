@@ -324,6 +324,8 @@ static int event(void *opaque, struct sr_event *e)
     add_pad(p, &ev);
     e->key = menu_key(&ev);
     e->repeat = ev.type == SDL_EVENT_KEY_DOWN && ev.key.repeat;
+    e->x = -1;
+    e->y = -1;
     if (ev.type == SDL_EVENT_QUIT)
     {
       e->type = SR_QUIT;
@@ -336,6 +338,15 @@ static int event(void *opaque, struct sr_event *e)
     else if (ev.type == SDL_EVENT_TEXT_INPUT)
     {
       e->type = SR_TEXT;
+    }
+    else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button != SDL_BUTTON_MIDDLE)
+    {
+      SDL_ConvertEventToRenderCoordinates(p->ren, &ev);
+      e->type = SR_PRESS;
+      e->key = ev.button.button == SDL_BUTTON_LEFT ? KEY_OK : KEY_DELETE;
+      e->x = (int)ev.button.x;
+      e->y = (int)ev.button.y;
+      p->press = ev;
     }
     else
     {

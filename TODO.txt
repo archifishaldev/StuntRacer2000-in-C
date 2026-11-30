@@ -11,8 +11,6 @@ Approximations to revisit
 - Gear optimiser: a fixed count of tries stands for the original's 7.5 s
   search (src/game.c).
 
-Mouse interaction
-
 Tell folk how to use it - CRCs?
 
 Upload to github

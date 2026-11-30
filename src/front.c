@@ -340,6 +340,32 @@ static int nearest(const struct button *b,
   return best;
 }
 
+/* The shown button of b under picture pixel x, y (its outline), or -1. */
+static int hit(const struct button *b,
+               int                  n,
+               unsigned             hide,
+               int                  x,
+               int                  y)
+{
+  int bx;
+  int by;
+  int s;
+  int i;
+
+  for (i = 0; i < n; i++)
+  {
+    if (hide >> i & 1)
+      continue;
+    button_at(&b[i], &bx, &by);
+    bx -= 4;
+    by -= 4;
+    s = button_size(b[i].type);
+    if (x >= bx >> 2 && x <= (bx + s) >> 2 && y >= (1023 - by - s) >> 2 && y <= (1023 - by) >> 2)
+      return i;
+  }
+  return -1;
+}
+
 /* the screen's buttons, or NULL for a text menu */
 static const struct button *buttons(const struct front *f, int *n)
 {
@@ -919,6 +945,26 @@ int front_key(struct sr *g, struct front *f, int key)
   if (b != NULL && hidden(f) >> f->row & 1)
     f->row = nearest(b, n, hidden(f), f->row, 0);
   return r;
+}
+
+int front_click(struct sr *g, struct front *f, int key, int x, int y)
+{
+  const struct button *b;
+  int                  n;
+  int                  i;
+
+  b = buttons(f, &n);
+  if (b == NULL && f->screen != KEYS)
+    return front_key(g, f, key);
+  if (b != NULL)
+    i = hit(b, n, hidden(f), x, y);
+  else
+    i = y >= 32 ? (y - 32) / 14 : -1;   /* front_draw's Keys rows */
+  if (i < 0 || i >= (b != NULL ? n : rows(KEYS)))
+    return FRONT_MENU;
+  f->row = i;
+  f->note = NULL;
+  return front_key(g, f, key);
 }
 
 int front_won(const struct front *f)
@@ -1943,6 +1989,17 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
     put(g, px, rd8(g, p + 1) * 2, y, WHITE, text);
   }
   memcpy(px, top, sizeof top);
+}
+
+int front_browse_click(int *chosen, int slot, int x, int y)
+{
+  int i;
+
+  i = hit(browse_button, N(browse_button), browse_hidden(slot), x, y);
+  if (i < 0)
+    return 0;
+  *chosen = i;
+  return front_browse_key(chosen, slot, KEY_OK);
 }
 
 int front_browse_key(int *chosen, int slot, int key)

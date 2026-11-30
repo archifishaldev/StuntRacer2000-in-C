@@ -32,7 +32,9 @@ enum { CONTROLS = 6, BINDINGS = 2 * CONTROLS };
 enum
 {
   SR_QUIT = 1,  /* the window closed */
-  SR_PRESS,     /* a key or button down: key is the KEY_* for it, or 0 */
+  SR_PRESS,     /* a key or button down: key is the KEY_* for it, or 0;
+                 * a mouse's Select gives KEY_OK and Adjust KEY_DELETE
+                 */
   SR_TEXT       /* a character typed: key is the character */
 };
 
@@ -41,6 +43,7 @@ struct sr_event
   int type;
   int key;
   int repeat;  /* SR_PRESS: the key held down, repeating */
+  int x, y;    /* SR_PRESS from the mouse: the pointer, in SR_W by SR_H pixels; else -1 */
 };
 
 /* The host: what to run, and the callbacks, each passed `opaque`. */

@@ -87,6 +87,12 @@ void front_init(struct front *f, int have_driver);
  */
 int front_key(struct sr *g, struct front *f, int key);
 
+/* A mouse click, key KEY_OK (Select) or KEY_DELETE (Adjust), at picture
+ * pixel x, y: on a screen of buttons or rows the one under the pointer is
+ * chosen and given the key, and a miss does nothing; elsewhere the key.
+ */
+int front_click(struct sr *g, struct front *f, int key, int x, int y);
+
 /* Make both drivers' season fields those of f->series. */
 void front_series(struct front *f);
 
@@ -185,6 +191,12 @@ void front_entrants(struct sr           *g,
  * advice and information as Track information shows them.
  */
 void front_advice(struct sr *g, uint8_t *px);
+
+/* A Select click in the entrant browser at picture pixel x, y: the button
+ * under the pointer is chosen and given KEY_OK as front_browse_key; a
+ * miss gives 0.
+ */
+int front_browse_click(int *chosen, int slot, int x, int y);
 
 /* PROCjb (line 14030): the browser's Performance over its screen (drawn
  * here by front_browse) moved up: FNq's graph of slot's gears and the

@@ -43,7 +43,9 @@ To jump straight into a practice on one track of series 1:
 | Backspace | Adjust: the other way, for example selling in the garage |
 | Escape | Back |
 
-A game controller's D-pad, south and east buttons work too.
+A game controller's D-pad, south and east buttons work too. So does the
+mouse: a left click chooses the button under the pointer (Select) and a
+right click adjusts it (Adjust).
 
 ### Driving
 
