@@ -41,6 +41,7 @@ void game_new(struct driver *d, const char *name)
 {
   memset(d, 0, sizeof *d);
   snprintf(d->name, sizeof d->name, "%s", name);
+  snprintf(d->file, sizeof d->file, "Default");   /* line 9930 */
   d->money = 2000;
   d->grip = 80;
   d->engine = 120;

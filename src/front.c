@@ -285,6 +285,8 @@ static int file_screen(struct front *f, int saving, int drivers)
   f->saving = saving;
   f->drivers = drivers;
   f->file[0] = '\0';
+  if (saving && drivers)    /* FNC's ua$: b$(1, n) (line 7400) */
+    snprintf(f->file, sizeof f->file, "%s", f->d.file);
   return FRONT_LIST;
 }
 

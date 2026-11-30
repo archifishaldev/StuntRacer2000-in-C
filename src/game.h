@@ -46,6 +46,7 @@ struct driver
   int32_t killer_wins;  /* 3 */
   int32_t cheat;    /* 23, a cheat's name was entered */
   int32_t factor;   /* 24, multiplies the car's grip, engine and gears: 1 to start */
+  char file[16];    /* b$(1, player): the file last loaded or saved, not saved itself */
 };
 
 /* Make d's season fields those of series s (1 or 2). */

@@ -19,6 +19,5 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 - The arrow keys move the pointer 16 OS units a step (lines 1000-1040); the port jumps from button to button.
 - The control method buttons (`con0`) open the port's own text screen for binding keys.
 - FNC (line 9510) takes 9 characters for a driver's name and 8 for a file name, only codes 48-122, `|`, `~` and (in a name) space, with a flashing cursor. The port takes 15 printable characters for a name and 10 letters or digits for a file name.
-- Save Driver's "Save >" starts with the driver's last file name (`b$(1,n)`, line 7400); the port's starts empty.
 - FNC greets the developers (PROCeb, line 9630) for any name typed, video and driver file names too; the port does so only for a new driver's name.
 - The port's notes "Driver saved", "Driver loaded" and "Video saved" have no counterpart: the original says nothing when a file is loaded or saved. Its failures ("Cannot load the driver" and the like) are FNh's error panels in the original (line 12140).

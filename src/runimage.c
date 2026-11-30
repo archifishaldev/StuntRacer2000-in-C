@@ -1820,6 +1820,7 @@ static int run(struct runimage *p)
       }
       else if (act == FRONT_SAVE_DRIVER)    /* PROCP */
       {
+        snprintf(f->d.file, sizeof f->d.file, "%s", f->file);   /* line 7410 */
         snprintf(path, sizeof path, "%sDrivers.%s", p->h->pref_dir, f->file);
         f->note = game_save_original(&f->d, path) == 0 ? "Driver saved" : "Cannot save the driver";
       }
@@ -1830,6 +1831,7 @@ static int run(struct runimage *p)
         if (k == 0)
         {
           f->d = loaded;
+          snprintf(f->d.file, sizeof f->d.file, "%s", f->file);   /* line 7250 */
           game_series(&f->d, f->series);
           f->have = 1;
           f->second = f->second || f->who;  /* Load Player 2 */
