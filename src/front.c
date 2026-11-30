@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "mem.h"
 #include "poly.h"
 #include "world.h"
@@ -1858,13 +1859,28 @@ static void options(struct sr *g, uint8_t *px, const struct front *f)
   put(g, px, 848 >> 2, (1023 - 140) >> 2, f->car_detail ? WHITE : 0, "Car Detail");
 }
 
-/* PROCha's clock (line 770) and driver's name (line 590) */
+/* PROCha's clock (line 770) with its hands from TIME$ (line 820), and the
+ * driver's name (line 590)
+ */
 static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
 {
-  int i;
-  int j;
+  time_t     now;
+  struct tm *tm;
+  double     s;
+  double     o;
+  int        i;
+  int        j;
 
   sprite(g, px, "clock", 20 + 9 * 100 - 50, 16 + 896 - 11 * 80, 1);
+  now = time(NULL);
+  tm  = localtime(&now);
+  if (tm != NULL)
+  {
+    s = (tm->tm_hour + tm->tm_min / 60.0) / 12 * 6.283185307179586;
+    o = tm->tm_min / 60.0 * 6.283185307179586;
+    line(px, 940, 102, (int)(sin(s) * 24) + 940, (int)(cos(s) * 24) + 102, WHITE);
+    line(px, 940, 102, (int)(sin(o) * 36) + 940, (int)(cos(o) * 36) + 102, YELLOW);
+  }
   for (j = -2; j <= 2; j++)
     for (i = -2; i <= 2; i++)
       put(g, px, 150 / 4 + i, (1023 - 430) / 4 + j, 9, f->d.name);

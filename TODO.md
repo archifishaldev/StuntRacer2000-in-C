@@ -6,7 +6,6 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 - **Loading screen.** `!Run` runs `QCR` (absolute, 42 KB, compiled C) before `!Run2`. It is probably the loading picture. Not yet examined.
 - **Show Keys** (PROCua, line 1890, main menu item 22). Scrolls Messages entries 1 and 2 over FNk(TRUE)'s view of the track. The port's Controls screen redefines the keys but does not show this text.
-- **Main menu clock** (line 820). Hour hand (colour 15, length 24) and minute hand (colour 12, length 36) from `TIME$`, centred at 940, 102.
 - **Main menu title glyphs** (line 530).
 
 ## Front end
