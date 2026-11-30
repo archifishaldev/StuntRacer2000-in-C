@@ -1168,6 +1168,15 @@ static void backdrop_begin(struct runimage *p)
   p->backdrop.on = 1;
 }
 
+/* FNh's panel for an error it names (lines 12320-12340): the text follows
+ * the "!" sprite
+ */
+static void fault(struct front *f, const char *s)
+{
+  f->warn = s;
+  f->warn_style = 4;
+}
+
 /* The race marshals' notice over FNk(TRUE)'s view: line 7330's, or with
  * `renamed` PROCab's
  */
@@ -1401,7 +1410,7 @@ static int session(struct runimage *p)
   if (k == -2)    /* FNi: PROCab */
     suspend(p, 1);
   else if (k != 0)
-    f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present"; /* FNl, line 12410 */
+    fault(f, f->d.series == 1 ? "  Series 1 Tracks Not Present" : "  Series 2 Tracks Not Present"); /* FNl, line 12410 */
   if (k != 0)
     return 0;
   /* PROCAa: two drivers on one grid place */
@@ -1801,7 +1810,7 @@ static int run(struct runimage *p)
           front_key(g, f, KEY_BACK);
         if (k == -1)
         {
-          f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
+          fault(f, f->d.series == 1 ? "  Series 1 Tracks Not Present" : "  Series 2 Tracks Not Present");
         }
         else if (k == -2)   /* FNi or FNj: PROCab */
         {
@@ -1822,7 +1831,8 @@ static int run(struct runimage *p)
       {
         snprintf(f->d.file, sizeof f->d.file, "%s", f->file);   /* line 7410 */
         snprintf(path, sizeof path, "%sDrivers.%s", p->h->pref_dir, f->file);
-        f->note = game_save_original(&f->d, path) == 0 ? "Driver saved" : "Cannot save the driver";
+        if (game_save_original(&f->d, path) != 0)
+          fault(f, "  Cannot save the driver");
       }
       else if (act == FRONT_LOAD_DRIVER)    /* PROCO */
       {
@@ -1837,14 +1847,16 @@ static int run(struct runimage *p)
           f->second = f->second || f->who;  /* Load Player 2 */
           save_drivers(f, p->driver_path, p->driver2_path);
         }
-        f->note = k == 0 ? "Driver loaded" : "Cannot load the driver";
         if (k == -2)    /* line 7330: FNk(TRUE), then the notice */
           suspend(p, 0);
+        else if (k != 0)
+          fault(f, "  Cannot load the driver");
       }
       else if (act == FRONT_SAVE_VIDEO)
       {
         snprintf(path, sizeof path, "%sRecorder.%s", p->h->pref_dir, f->file);
-        f->note = game_save_video(g, path) == 0 ? "Video saved" : "Cannot save the video";
+        if (game_save_video(g, path) != 0)
+          fault(f, "  Cannot save the video");
       }
       else if (act == FRONT_REPLAY || act == FRONT_DEMO || act == FRONT_LOAD_VIDEO)
       {
@@ -1862,7 +1874,7 @@ static int run(struct runimage *p)
           if (k == -2)    /* FNi: PROCab */
             suspend(p, 1);
           else
-            f->note = "Cannot load the video";
+            fault(f, "  Cannot load the video");
           act = FRONT_MENU;
         }
         else if (act == FRONT_DEMO && (k = load_race(g, h->dir, f->d.series, f->practice_league, f->practice_track)) == 0)
@@ -1872,7 +1884,7 @@ static int run(struct runimage *p)
         else if (act == FRONT_DEMO)
         {
           if (k == -1)
-            f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present";
+            fault(f, f->d.series == 1 ? "  Series 1 Tracks Not Present" : "  Series 2 Tracks Not Present");
           else
             suspend(p, 1);
           act = FRONT_MENU;

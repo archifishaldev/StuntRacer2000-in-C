@@ -207,7 +207,6 @@ static void go(struct front *f, int screen)
   f->screen = screen;
   f->row = 0;
   f->page = 0;
-  f->note = NULL;
 }
 
 void front_init(struct front *f, int have_driver)
@@ -1236,7 +1235,6 @@ static int screen_key(struct sr *g, struct front *f, int key)
     else if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT)
     {
       f->row = nearest(b, n, hidden(f), f->row, key);
-      f->note = NULL;
     }
     return FRONT_MENU;
   }
@@ -1244,7 +1242,6 @@ static int screen_key(struct sr *g, struct front *f, int key)
   if (key == KEY_UP || key == KEY_DOWN)
   {
     f->row = (f->row + (key == KEY_UP ? n - 1 : 1)) % n;
-    f->note = NULL;
     return FRONT_MENU;
   }
   if (key == KEY_BACK || (key == KEY_OK && f->row == n - 1))
@@ -1314,7 +1311,6 @@ int front_click(struct sr *g, struct front *f, int key, int x, int y)
   if (i < 0 || i >= (b != NULL ? n : rows(KEYS)))
     return FRONT_MENU;
   f->row = i;
-  f->note = NULL;
   return front_key(g, f, key);
 }
 
@@ -3447,7 +3443,7 @@ void front_draw(struct sr          *g,
   {
     under = *f;
     under.screen = f->screen == NAME ? MAIN : f->back;
-    under.note = NULL;
+    under.warn = NULL;
     front_draw(g, &under, px, bound);
     if (f->screen == NAME)
       new_driver(g, px, f);
@@ -3548,8 +3544,6 @@ void front_draw(struct sr          *g,
     map(g, px, f);
     break;
   }
-  if (f->note != NULL)
-    centre(g, px, 236, RED, f->note);
   if (f->warn != NULL)
     warning(g, px, f->warn_style, f->warn != hiya, f->warn != hiya ? 654 : 512, f->warn);
 }

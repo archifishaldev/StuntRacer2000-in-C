@@ -18,4 +18,3 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 - FNm's buttons (lines 930-1090): Select or Space gives `p%` = -1, Menu or Return +1 and Adjust or Shift 0. So Select sells in the garage, lowers a gear by 4 (line 5400) and steps Configure Game's volume, detail, tune and series backwards, and Adjust leaves those alone. The port takes Select as Return (+1) and Adjust as Delete (-1), and ignores Menu and Space.
 - The arrow keys move the pointer 16 OS units a step (lines 1000-1040); the port jumps from button to button.
 - The control method buttons (`con0`) open the port's own text screen for binding keys.
-- The port's notes "Driver saved", "Driver loaded" and "Video saved" have no counterpart: the original says nothing when a file is loaded or saved. Its failures ("Cannot load the driver" and the like) are FNh's error panels in the original (line 12140).

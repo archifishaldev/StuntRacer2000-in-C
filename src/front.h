@@ -49,7 +49,6 @@ struct front
   int full;   /* jf%: the gears are tested with full nitro (else 1/3) */
   struct result r;
   uint32_t time;    /* the host's milliseconds, for FNC's flashing cursor */
-  const char *note; /* a message under the menu */
   char name[16];    /* the name being entered */
   int saving;   /* the file name is to save (else load) */
   int drivers;    /* the file is a driver's (else a video's) */
