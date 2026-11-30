@@ -98,6 +98,10 @@ struct runimage
   int                   pic_state[9];  /* 0 not tried, 1 loaded, -1 failed */
   struct lb             lb;
   uint32_t              px[W * H];  /* the screen last shown */
+  uint32_t              out[W * H]; /* px with the pointer over it */
+  uint8_t               ptr[256];   /* Code.Ptr's shape, or 0s */
+  int                   ptr_x;      /* the pointer, or -1 before the mouse moves */
+  int                   ptr_y;
   uint32_t              was[W * H]; /* the screen before a reveal */
   uint32_t              reveal_at;  /* when the reveal started, or 0 */
   int                   typing;     /* the next screen shown has PROCa's typed titles */
@@ -505,6 +509,31 @@ static void paint(struct runimage *p,
       p->px[i] = mode13(pic[i]);
 }
 
+/* PROCi(TRUE) (line 11760): pointer shape 2 over the screen, its hot spot
+ * at its top left, in MOUSECOLOUR 1-3's greens (0 shows through).
+ */
+static const uint32_t *pointer(struct runimage *p)
+{
+  static const uint32_t green[4] = { 0, 0xFF008000u, 0xFF00C400u, 0xFF00FF00u };
+  int                   r;
+  int                   c;
+  int                   v;
+  int                   x;
+  int                   y;
+
+  memcpy(p->out, p->px, sizeof p->out);
+  for (r = 0; r < 32; r++)
+    for (c = 0; c < 32; c++)
+    {
+      v = p->ptr[r * 8 + c / 4] >> (c & 3) * 2 & 3;
+      x = p->ptr_x + c;
+      y = p->ptr_y + r;
+      if (v != 0 && x >= 0 && x < W && y >= 0 && y < H)
+        p->out[y * W + x] = green[v];
+    }
+  return p->out;
+}
+
 /* Show the race screen, or the front end's screen `menu` over the picture
  * `pic` (or none).
  */
@@ -520,7 +549,10 @@ static void present(struct runimage *p,
     reveal_frame(p);
   if (p->fade_at)
     fade_frame(p);
-  show(p, p->px, W, save);
+  if (menu == NULL || save || p->ptr_x < 0)
+    show(p, p->px, W, save);
+  else
+    show(p, pointer(p), W, 0);
 }
 
 /* Play tune (-1 the intro's, NO_TUNE: stop), from the top unless it already plays: runimage's
@@ -1201,6 +1233,7 @@ static int run(struct runimage *p)
   h = p->h;
   g = p->g;
   p->playing = NO_TUNE;
+  p->ptr_x = -1;
   f = &p->f;
   menu = p->menu;
   text = p->text;
@@ -1217,6 +1250,8 @@ static int run(struct runimage *p)
   load_text(h->dir, g->text); /* none: FNq's labels and PROCf's digits go blank */
   if (load_icons(h->dir, g->icons, sizeof g->icons) != 0)
     memset(g->icons, 0, sizeof g->icons); /* no sprites: the buttons go blank */
+  if (load_pointer(h->dir, p->ptr) != 0)
+    memset(p->ptr, 0, sizeof p->ptr); /* no pointer */
   snprintf(p->driver_path, sizeof p->driver_path, "%sdriver.txt", h->pref_dir);
   snprintf(p->driver2_path, sizeof p->driver2_path, "%sdriver2.txt", h->pref_dir);
   snprintf(p->options_path, sizeof p->options_path, "%soptions.txt", h->pref_dir);
@@ -1263,6 +1298,12 @@ static int run(struct runimage *p)
     {
       if (ev.type == SR_QUIT)
         quit = 1;
+      if (ev.type == SR_MOVE)
+      {
+        p->ptr_x = ev.x;
+        p->ptr_y = ev.y;
+        continue;
+      }
       if (ev.type == SR_PRESS)
       {
         idle = ticks(p);

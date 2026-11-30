@@ -339,6 +339,13 @@ static int event(void *opaque, struct sr_event *e)
     {
       e->type = SR_TEXT;
     }
+    else if (ev.type == SDL_EVENT_MOUSE_MOTION)
+    {
+      SDL_ConvertEventToRenderCoordinates(p->ren, &ev);
+      e->type = SR_MOVE;
+      e->x = (int)ev.motion.x;
+      e->y = (int)ev.motion.y;
+    }
     else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button != SDL_BUTTON_MIDDLE)
     {
       SDL_ConvertEventToRenderCoordinates(p->ren, &ev);
@@ -398,6 +405,7 @@ int main(int argc, char **argv)
     return 1;
   }
   SDL_SetRenderVSync(p->ren, 1);
+  SDL_HideCursor();   /* the game draws its own (Code.Ptr) */
   SDL_SetRenderLogicalPresentation(p->ren, SR_W, SR_H, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
   SDL_StartTextInput(win);  /* the front end's typed names */
   p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SR_W, SR_H);
