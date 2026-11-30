@@ -165,9 +165,9 @@ const char *game_ai_name(struct sr *g, int league, int track, int slot)
 const char *game_refuse(const struct driver *d, int kind)
 {
   if (kind != GAME_PRACTICE && d->league == 5 && d->track > 1)
-    return "Season is complete";
+    return "  Season is complete";
   if (kind == GAME_RACE && !d->qualified)
-    return "Racer not qualified for grid";
+    return "    Racer not qualified for grid";
   return NULL;
 }
 

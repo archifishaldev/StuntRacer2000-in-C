@@ -138,7 +138,9 @@ void game_stats(struct sr           *g,
                 int                  player,
                 int32_t              out[STATS]);
 
-/* Why the driver may not start a session of `kind`, or NULL. */
+/* Why the driver may not start a session of `kind`, or NULL: PROCd's
+ * text with the original's spaces after its "!" (lines 3890 and 4380).
+ */
 const char *game_refuse(const struct driver *d, int kind);
 
 /* After load_race: the front end's settings for a session of `kind` on the

@@ -770,8 +770,9 @@ static int pick_main(struct front *f)
     f->others = 1;
     f->two = 0;
     f->killer = 0;
-    f->note = game_refuse(&f->d, f->kind);
-    return f->note == NULL ? FRONT_RACE : FRONT_MENU;
+    f->warn = game_refuse(&f->d, f->kind);
+    f->warn_style = 4;
+    return f->warn == NULL ? FRONT_RACE : FRONT_MENU;
   case 4:
     go(f, GARAGE);
     return FRONT_MENU;
@@ -816,9 +817,10 @@ static int pick_main(struct front *f)
 }
 
 /* FNC (line 9630): the developers' names, which PROCeb greets.
- * ponytail: the greeting is a note under the menu until the next key, not
- * PROCd's panel for a second.
+ * ponytail: the greeting stays until a key, not PROCD(100)'s second.
  */
+static const char hiya[] = "Hiya ! How're things ?";
+
 static const char *const developers[] =
 {
   "TDP", "HUTCH", "BEW", "CHRISH", "MERYLR", "ANDYS", "SLAPPY", "WAINE", "TOD", "JACKS",
@@ -857,7 +859,10 @@ static int name_key(struct front *f, int key)
     go(f, MAIN);
     for (i = 0; i < sizeof developers / sizeof developers[0]; i++)
       if (strcmp(f->name, developers[i]) == 0)
-        f->note = "Hiya ! How're things ?";
+      {
+        f->warn = hiya;
+        f->warn_style = 1 + rand() % 4;   /* RND(4) */
+      }
     return FRONT_SAVE;
   }
   else if (key >= ' ' && key < 127 && n < 15)
@@ -1029,6 +1034,11 @@ int front_key(struct sr *g, struct front *f, int key)
   int                  r;
   int                  n;
 
+  if (f->warn != NULL)  /* PROCg(30) */
+  {
+    f->warn = NULL;
+    return FRONT_MENU;
+  }
   r = screen_key(g, f, key);
   b = buttons(f, &n);
   if (b != NULL && hidden(f) >> f->row & 1)
@@ -1043,7 +1053,7 @@ int front_click(struct sr *g, struct front *f, int key, int x, int y)
   int                  i;
 
   b = buttons(f, &n);
-  if (b == NULL && f->screen != KEYS)
+  if ((b == NULL && f->screen != KEYS) || f->warn != NULL)
     return front_key(g, f, key);
   if (b != NULL)
     i = hit(b, n, hidden(f), x, y);
@@ -1571,21 +1581,23 @@ static void outline(uint8_t *px, int x, int y, int w, int h, int c)
     }
 }
 
-/* PROCd's panel (lines 8730-8790) without text: style 1 filled with 0, 3
- * with 6 and 4 with 3, centred on OS units cx, cy, in frames of 9, 10, 11, 10 and 9.
+/* PROCd's panel (lines 8730-8790) without text: style 1 filled with 0, 2
+ * with 10, 3 with 6 and 4 with 3, centred on OS units cx, cy, in frames of
+ * 9, 10, 11, 10 and 9 (style 2's 0, 1, 2, 1 and 0).
  */
 static void panel(uint8_t *px, int style, int cx, int cy, int w, int h)
 {
   static const int ring[5] = { 9, 10, 11, 10, 9 };
+  static const int ring2[5] = { 0, 1, 2, 1, 0 };
   int              x;
   int              y;
   int              i;
 
   x = cx - w / 2;
   y = cy - h / 2;
-  box(px, x >> 2, (1023 - y - h) >> 2, w >> 2, h >> 2, style == 1 ? 0 : style == 4 ? 3 : 6);
+  box(px, x >> 2, (1023 - y - h) >> 2, w >> 2, h >> 2, style == 1 ? 0 : style == 2 ? 10 : style == 4 ? 3 : 6);
   for (i = 0; i < 5; i++)
-    outline(px, x - 4 * (i + 1), y - 4 * (i + 1), w + 8 * (i + 1), h + 8 * (i + 1), ring[i]);
+    outline(px, x - 4 * (i + 1), y - 4 * (i + 1), w + 8 * (i + 1), h + 8 * (i + 1), (style == 2 ? ring2 : ring)[i]);
 }
 
 /* PROCLa (line 10710): the plan in a window of 257 x 160 at (32, 78) on
@@ -2706,6 +2718,28 @@ static void notice(struct sr *g, uint8_t *px, int renamed)
   }
 }
 
+/* PROCd(j$, style, 640, cy, 0, 0, 0, TRUE, 0, TRUE) (lines 8460-9100):
+ * j$ in a framed panel 156 high, a "!" title 1180 wide at 654 with the
+ * ERROR sprite to its left and the "!" left as a space, any other 32 a letter and 64 more at 512; j$
+ * in 15 over its shadow in 9
+ */
+static void warning(struct sr  *g,
+                    uint8_t    *px,
+                    int         style,
+                    int         bang,
+                    const char *s)
+{
+  int half;
+  int cy;
+
+  half = ((int)strlen(s) + bang) * 16;  /* the "!" counted */
+  cy = bang ? 654 : 512;
+  panel(px, style, 640, cy, bang ? 1180 : 2 * half + 64, 156);
+  if (bang)
+    sprite(g, px, "error", 640 - half - 72, cy - 68, 1);
+  shadowed_at(g, px, 640 - half, cy, s);
+}
+
 void front_draw(struct sr          *g,
                 const struct front *f,
                 uint8_t            *px,
@@ -2811,4 +2845,6 @@ void front_draw(struct sr          *g,
   }
   if (f->note != NULL)
     centre(g, px, 236, RED, f->note);
+  if (f->warn != NULL)
+    warning(g, px, f->warn_style, f->warn != hiya, f->warn);
 }
