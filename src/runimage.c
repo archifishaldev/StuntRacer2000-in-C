@@ -1569,14 +1569,16 @@ static int run(struct runimage *p)
       if (k == KEY_OK)  /* FNm's choice (line 1120) */
         click(p, "Start", -13, 16640);
       if ((!was_faded && front_faded(f)) || f->page > was_page ||
-          (f->screen != was_screen && front_revealed(f)) || (!was_warn && f->warn))
-        reveal(p);  /* lines 2660, 3060, 3890, 4380, 5390, 7640, 7670, 9210, 9660 and 10730 */
+          (f->screen != was_screen && front_entry(f) == 1) || (!was_warn && f->warn))
+        reveal(p);  /* lines 2660, 3060, 3890, 4380, 5390, 7640, 7670, 9210, 9660, 10730 and 15310 */
       else if (was_warn && !f->warn && strcmp(was_warn, "    Racer not qualified for grid") == 0)
         slide(p);   /* PROCDa's u% = 1 */
       else if (was_warn && !f->warn)
         reveal(p);  /* u% = 4 */
-      else if ((f->screen != was_screen || f->again) && front_garage(f))
+      else if ((f->screen != was_screen || f->again) && front_entry(f) == 3)
         fade(p);    /* PROCwa's PROCia (line 4980), from the menu or the gearbox */
+      else if (f->screen != was_screen && front_entry(f) == 6)
+        slide(p);   /* PROCva (line 3360) */
       f->again = 0;
       if (!was_main && front_main(f))  /* PROCha's first drawing, tb% (line 820) */
         click(p, "Finished", -15, 5376);

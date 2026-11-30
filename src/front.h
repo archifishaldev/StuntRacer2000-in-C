@@ -156,14 +156,14 @@ int front_show_keys(const struct front *f);
  */
 int front_faded(const struct front *f);
 
-/* A screen revealed (h%'s routine 1) whenever it is come to from another:
- * the practice menu (PROCna, vd% FALSE, line 3060), View Track (PROCLa,
- * line 10730) and the gearbox (PROCTa's kf% = 1, line 5390).
+/* How a screen shows when it is come to from another, or 0: 1, h%'s
+ * reveal, for the practice menu (PROCna, vd% FALSE, line 3060), View Track
+ * (PROCLa, line 10730), the gearbox (PROCTa's kf% = 1, line 5390) and
+ * Configure Game (PROCza's op% = 1, line 15310); 3, PROCia's fade, for the
+ * garage (PROCwa, line 4980); 6, h%'s slide, for the Killer Tracks menu
+ * (PROCva's Jd% FALSE, line 3360).
  */
-int front_revealed(const struct front *f);
-
-/* The garage (PROCwa), faded in each time it is come to (line 4980). */
-int front_garage(const struct front *f);
+int front_entry(const struct front *f);
 
 /* The screen's titles are typed (PROCa): the results over the view (PROCXa,
  * lines 6320-6590).

@@ -1097,14 +1097,13 @@ int front_faded(const struct front *f)
   return f->screen == NAME || f->screen == VIDEO;
 }
 
-int front_revealed(const struct front *f)
+int front_entry(const struct front *f)
 {
-  return f->screen == PRACTICE || f->screen == MAP || f->screen == GEARS;
-}
-
-int front_garage(const struct front *f)
-{
-  return f->screen == GARAGE;
+  if (f->screen == PRACTICE || f->screen == MAP || f->screen == GEARS || f->screen == OPTIONS)
+    return 1;
+  if (f->screen == GARAGE)
+    return 3;
+  return f->screen == KILLER ? 6 : 0;
 }
 
 int front_u(const struct front *f)
