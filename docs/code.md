@@ -238,9 +238,12 @@ of the blocks on diagonals d and d + 36 (column + row), d from 35 down to 0
 the bottom right to the middle, the odd rows the other way.
 With Fast Menu on, `!rp%` (&749C8, `b%(7)!472`) = `ma%` = 1 and every
 `A%` but 2, 7 and 10 becomes 3, a plain copy (&74B3C), so the panel shows
-at once. The port's `reveal` does it for a video's panel, Track
-information after the zoom (which shows the view alone) and the browser's
-Performance page, opened and closed; its other panels show at once.
+at once. The port's `reveal` does it for a video's panel, each screen over
+FNk(TRUE)'s view after the zoom (which shows the view alone): Track
+information, the results, PROCgb's story and line 7330's notice, and the
+browser's Performance page, opened and closed. Its other panels (the menus'
+title, PROCd's other notices, which the port gives as a line under the menu)
+show at once: the reveal is only a 0.72 s effect, so nothing waits on it.
 
 Dump 01 is on track 11, which has no loops, ramps or water, so the car code for
 surface types −8, −10, −2, −5, −11, −12, −51 and −14…−17 is not yet tested.
