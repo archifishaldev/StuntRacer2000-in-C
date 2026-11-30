@@ -258,7 +258,12 @@ the even ones from the left and the odd ones from the right, 16 pixels a
 vsync for 20; 2 copies it; 3 (New Driver and FNy's file panels, which show
 with `A%=1`) fades it with PROCia; 4 (after a session) reveals it with
 `A%=1`; 5 (Show Keys and PROCgb) calls `wb%` (&73DDC); 6 scrolls the screen
-away with `A%=8`.
+away with `A%=8`. `wb%` runs 220 steps, two a vsync: step n takes the odd
+pixels of the top half's rows n − 6j (j from 0 to 6) a colour darker through
+the table at &73DB0, and the even pixels of the bottom half's rows
+255 − n + 6j, then copies in the next screen's rows n − 42 and 297 − n, so
+two darkening fronts meet in the middle. The port picks the transition in
+`runimage` from `front_u`, the `u%` of the screen drawn before the menu.
 With Fast Menu on, `!rp%` (&749C8, `b%(7)!472`) = `ma%` = 1 and every
 `A%` but 2, 7 and 10 becomes 3, a plain copy (&74B3C), so the panel shows
 at once. The port's `reveal` does it for a video's panel, each screen over

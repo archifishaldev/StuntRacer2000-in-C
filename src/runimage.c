@@ -109,6 +109,8 @@ struct runimage
   int                   clicked;    /* the letters typed so far */
   uint32_t              fade_at;    /* when PROCia's fade started, or 0 */
   uint32_t              slide_at;   /* when h% A%=6's slide started, or 0 */
+  uint32_t              wb_at;      /* when wb%'s wipe started, or 0 */
+  int                   wb_done;    /* wb%'s steps run on was */
   int                   playing;    /* the tune playing */
   struct intro          intro;
   uint8_t               intro_px[INTRO_W * INTRO_H];
@@ -418,6 +420,65 @@ static void slide(struct runimage *p)
   p->slide_at = ticks(p) | 1;
   p->reveal_at = 0;
   p->fade_at = 0;
+  p->wb_at = 0;
+}
+
+/* wb% (&73DDC), u% = 5 (line 880): 220 steps, two a vsync. Step n takes
+ * the screen's odd pixels a colour darker (the table at &73DB0) on rows
+ * n - 6j, j from 0 to 6, of the top half (0 to 128), and its even pixels on
+ * rows 255 - n + 6j of the bottom half, then shows the next screen's rows
+ * n - 42 and 297 - n of each half. So two dark fronts meet in the middle.
+ */
+static void wb(struct runimage *p)
+{
+  memcpy(p->was, p->px, sizeof p->was);
+  p->wb_at = ticks(p) | 1;
+  p->wb_done = 0;
+  p->reveal_at = 0;
+  p->fade_at = 0;
+  p->slide_at = 0;
+}
+
+static void darker(struct runimage *p, int y, int odd)
+{
+  static const uint8_t down[16] = { 8, 0, 1, 2, 3, 4, 9, 6, 7, 9, 9, 10, 5, 2, 12, 12 };
+  uint32_t            *v;
+  int                  x;
+  int                  c;
+
+  for (x = odd; x < W; x += 2)
+  {
+    v = &p->was[y * W + x];
+    for (c = 0; c < 16 && p->pal[c] != *v; c++)
+      ;
+    if (c < 16)
+      *v = p->pal[down[c]];
+  }
+}
+
+static void wb_frame(struct runimage *p)
+{
+  int target;
+  int j;
+  int y;
+
+  target = (int)((ticks(p) - p->wb_at) / 20) * 2 + 1;
+  if (target > 221)
+  {
+    p->wb_at = 0;
+    return;
+  }
+  for (; p->wb_done < target && p->wb_done < 220; p->wb_done++)
+    for (j = 0; j < 7; j++)
+    {
+      if (p->wb_done - 6 * j >= 0 && p->wb_done - 6 * j <= 128)
+        darker(p, p->wb_done - 6 * j, 1);
+      if (255 - p->wb_done + 6 * j > 128 && 255 - p->wb_done + 6 * j <= 255)
+        darker(p, 255 - p->wb_done + 6 * j, 0);
+    }
+  for (y = 0; y < H; y++)
+    if (y <= 128 ? y + 43 > p->wb_done : p->wb_done < 298 - y)
+      memcpy(p->px + y * W, p->was + y * W, W * sizeof *p->px);
 }
 
 static void slide_frame(struct runimage *p)
@@ -591,6 +652,8 @@ static void present(struct runimage *p,
     fade_frame(p);
   if (p->slide_at)
     slide_frame(p);
+  if (p->wb_at)
+    wb_frame(p);
   if (menu == NULL || save || p->ptr_x < 0)
     show(p, p->px, W, save);
   else
@@ -1262,7 +1325,7 @@ static int run(struct runimage *p)
   struct front          quiet;
   int                   was_main;   /* the main menu showed before the key */
   int                   was_faded;  /* the menu fades in after the screen before the key */
-  int                   was_slid;   /* the menu slides in over the screen before the key */
+  int                   left;       /* front_u of the screen last drawn */
   int                   zoom;       /* FNk's zoom, without the panel */
   int                   quit;
   uint32_t              next;
@@ -1304,6 +1367,7 @@ static int run(struct runimage *p)
   load_options(p->options_path, f);
   front_series(f);
   fade(p);  /* u% = 3 (line 300): the first menu */
+  left = 0;
   shot_at = h->shot_at;
   frame = 0;
   if (h->league == 0)
@@ -1451,20 +1515,13 @@ static int run(struct runimage *p)
       k = ev.key;
       was_main = front_main(f);
       was_faded = front_faded(f);
-      was_slid = front_slides(f);
       act = k == 0 ? FRONT_MENU : ev.x >= 0 ? front_click(g, f, k, ev.x, ev.y) : front_key(g, f, k);
       if (k == KEY_OK)  /* FNm's choice (line 1120) */
         click(p, "Start", -13, 16640);
       if (!was_faded && front_faded(f))
         reveal(p);  /* lines 2660 and 9210 */
       if (!was_main && front_main(f))  /* PROCha's first drawing, tb% (line 820) */
-      {
         click(p, "Finished", -15, 5376);
-        if (was_faded)
-          fade(p);  /* u% = 3 */
-        else if (was_slid)
-          slide(p);
-      }
       if (act == FRONT_QUIT && confirm(p))    /* PROCta (line 1620): the menu wiped away */
       {
         wipe_away(p);
@@ -1778,6 +1835,15 @@ static int run(struct runimage *p)
           }
         }
       }
+      if (front_main(f) && left == 1)
+        slide(p);
+      else if (front_main(f) && left == 3)
+        fade(p);
+      else if (front_main(f) && left == 4)
+        reveal(p);
+      else if (front_main(f) && left == 5)
+        wb(p);
+      left = front_u(f);
       front_draw(g, f, menu, bound);
       p->backdrop.on = p->backdrop.on && front_backdrop(f);
       if (p->backdrop.on)

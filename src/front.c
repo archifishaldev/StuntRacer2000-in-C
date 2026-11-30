@@ -1076,13 +1076,22 @@ int front_faded(const struct front *f)
   return f->screen == NAME || f->screen == VIDEO;
 }
 
-int front_slides(const struct front *f)
+int front_u(const struct front *f)
 {
-  /* u% = 1: the menus, the garage, Configure Game and Track information.
-   * After a session (u% = 4) and the scrolls (u% = 5) it does not slide.
+  /* u%, how the main menu shows after this screen (line 830): 3 after New
+   * Driver and the file panels, 4 after a session and its notices, 5 after
+   * the scrolls, otherwise 1 (the menus, the garage, Configure Game and
+   * Track information)
    */
-  return f->screen != MAIN && !front_faded(f) && f->screen != RESULTS && f->screen != STORY && f->screen != SHOW
-         && f->screen != NOTICE;
+  if (f->screen == MAIN)
+    return 0;
+  if (front_faded(f))
+    return 3;
+  if (f->screen == RESULTS || f->screen == NOTICE)
+    return 4;
+  if (f->screen == STORY || f->screen == SHOW)
+    return 5;
+  return 1;
 }
 
 int front_typed(const struct front *f)
