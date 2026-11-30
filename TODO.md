@@ -12,3 +12,7 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 - Save Status.
 - Load and Save Player on the main menu. Options' Load driver and Save driver cover them.
 - The control method button.
+
+## Missing
+
+- Two players qualifying and racing together (`ob%` = 3 with two drivers loaded, `j%` = 2 in PROC\` and PROCDa, lines 3680 to 3760): the split-screen session against the computer cars, both drivers' results, PROCRa's penalty for player 2 and "Incompatible qualifications" (line 3900). The port has two players only in practice and Killer.
