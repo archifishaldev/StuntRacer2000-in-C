@@ -141,6 +141,12 @@ void front_adjusted(struct front *f);
 
 /* The main menu is showing. */
 int front_main(const struct front *f);
+
+/* FNm's menu number (xb%) for the screen showing, or 0 when FNm is not
+ * waiting on it: 1 main, 2 practice, 3 Killer, 4 garage and gears, 5
+ * options, 8 map.
+ */
+int front_fnm(const struct front *f);
 int front_u(const struct front *f);
 
 /* After a session: the results (from game_finish). */

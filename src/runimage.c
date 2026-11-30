@@ -1572,6 +1572,11 @@ static int run(struct runimage *p)
         quit = 1;
       if (ev.type == SR_MOVE)
       {
+        if (ev.x != p->ptr_x || ev.y != p->ptr_y)
+        {
+          idle = ticks(p);  /* FNm, line 970: the mouse moved */
+          scroll_at = 0;    /* PROCnb: so does the mouse (line 14480) */
+        }
         p->ptr_x = ev.x;
         p->ptr_y = ev.y;
         continue;
@@ -2009,16 +2014,16 @@ static int run(struct runimage *p)
       front_settle(f);
       for (i = 0; i < BINDINGS; i++)
         bound[i] = h->bound(h->opaque, i);
-      /* PROCja after 30 s in the main menu: RND(3) of PROClb (the
-       * wipe), PROCmb (the last session's replay, when there is one)
-       * and PROCnb (the title scrolling up over the menu, 480 rows at
-       * 50 Hz).
+      /* PROCja after 30 s in any of FNm's menus (line 990): RND(3) of
+       * PROClb (the wipe), PROCmb (the last session's replay, when
+       * there is one and the menu is the main one, qo% = 1) and PROCnb
+       * (the title scrolling up over the menu, 480 rows at 50 Hz).
        */
       if (p->lb.at && ticks(p) - p->lb.at > (uint32_t)(128 * p->lb.times + 1) * 20)
         p->lb.at = 0;
-      if (scroll_at && (!front_main(f) || ticks(p) - scroll_at > 481 * 20))
+      if (scroll_at && (!front_fnm(f) || ticks(p) - scroll_at > 481 * 20))
         scroll_at = 0;
-      if (front_main(f) && !p->lb.at && !scroll_at && ticks(p) - idle > 30000)
+      if (front_fnm(f) && !p->lb.at && !scroll_at && ticks(p) - idle > 30000)
       {
         idle = ticks(p);
         act = rand() % 3;
@@ -2032,7 +2037,7 @@ static int run(struct runimage *p)
         {
           scroll_at = idle;
         }
-        else if (f->recorded && rd32(g, 0x7BDF0) >= 300)
+        else if (front_main(f) && f->recorded && rd32(g, 0x7BDF0) >= 300)
         {
           game_attract(g);
           p->attract_frames = 0;
@@ -2112,7 +2117,7 @@ static int run(struct runimage *p)
           story_at = 0;
         }
       }
-      if (front_main(f) && ticks(p) - idle > 20000)
+      if (front_fnm(f) && ticks(p) - idle > 20000)  /* not FNm(7), the browser */
         shimmer(menu, (int)(ticks(p) - idle - 20000) / 100);
       if (scroll_at)
         front_scroll(g, menu, 0, (int32_t)((ticks(p) - scroll_at) / 20));

@@ -1390,6 +1390,28 @@ int front_main(const struct front *f)
   return f->screen == MAIN;
 }
 
+int front_fnm(const struct front *f)
+{
+  switch (f->screen)
+  {
+  case MAIN:
+    return 1;   /* PROCha, line 420 */
+  case PRACTICE:
+    return 2;   /* PROCna, line 3070 */
+  case KILLER:
+    return 3;   /* PROCva, line 3370 */
+  case GARAGE:
+  case GEARS:
+    return 4;   /* PROCwa and PROCTa, lines 4990 and 5390 */
+  case OPTIONS:
+    return 5;   /* PROCza, line 15510 */
+  case MAP:
+    return 8;   /* PROCLa, line 10750 */
+  default:
+    return 0;
+  }
+}
+
 void front_adjusted(struct front *f)
 {
   go(f, ADJUST);
