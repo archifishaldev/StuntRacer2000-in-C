@@ -90,4 +90,4 @@ Redefine them, keyboard or controller, from Controls on the main menu.
 
 ## Status
 
-The game is playable: practice, qualifying, races, the two series, Killer, two players, videos and the garage. `TODO.txt` lists what is left, and `docs/code.md` marks each deliberate simplification with `ponytail:`.
+The game is playable: practice, qualifying, races, the two series, Killer, two players, videos and the garage. `docs/code.md` marks each deliberate simplification with `ponytail:`.

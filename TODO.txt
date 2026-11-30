@@ -1,9 +1,0 @@
-Stunt Racer 2000 port: pending jobs
-====================================
-
-Line numbers are those of orig/re/runimage.bas.
-
-Front end
-- PROCua (Show Keys) is left out, so its FNk(TRUE) zoom is too.
-
-Upload to github
