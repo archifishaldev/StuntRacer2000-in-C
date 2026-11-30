@@ -1108,19 +1108,19 @@ static int session(struct runimage *p)
 
 /* ----- the loop ----- */
 
-/* PROCgb's scrolls, by Messages entry: C% to 64 * 8 (line 12560), 87 * 8
- * and 82 * 8 (line 12570).
+/* The scrolls by Messages entry: PROCua's C% to 42 * 8 (line 1900), and
+ * PROCgb's to 64 * 8 (line 12560), 87 * 8 and 82 * 8 (line 12570).
  */
-static const int32_t story_rows[8] = { 0, 0, 0, 0, 0, 64 * 8, 87 * 8, 82 * 8 };
+static const int32_t story_rows[8] = { 0, 42 * 8, 42 * 8, 0, 0, 64 * 8, 87 * 8, 82 * 8 };
 
-/* The rows PROCgb's scroll of `story` has moved, one each 3 vsyncs, from
- * `at`.
+/* The rows the scroll of `story` has moved from `at`: PROCua's one a vsync,
+ * PROCgb's one each 3.
  */
 static int32_t story_up(const struct runimage *p, int story, uint32_t at)
 {
   int32_t up;
 
-  up = (int32_t)(ticks(p) - at) / 60;
+  up = (int32_t)(ticks(p) - at) / (story < 5 ? 20 : 60);
   return up < 0 ? 0 : up > story_rows[story] ? story_rows[story] : up;
 }
 
@@ -1351,6 +1351,14 @@ static int run(struct runimage *p)
       {
         play(p, f->menu_music ? f->tune : NO_TUNE);
         save_options(p->options_path, f);
+      }
+      else if (act == FRONT_SHOW_KEYS)   /* PROCua: FNk(TRUE) on the track loaded */
+      {
+        story = front_show_keys(f);
+        story_at = 0;
+        backdrop_begin(p);
+        if (!f->fast)
+          click(p, "Zoom", -15, ZOOM_PITCH);
       }
       else if (act == FRONT_WIPE)
       {
@@ -1651,7 +1659,7 @@ static int run(struct runimage *p)
         {
           reveal(p);
           p->backdrop.step = -2;
-          story_at = (ticks(p) + (story == 5 ? 0 : 3000)) | 1; /* PROCg(3), line 12570 */
+          story_at = (ticks(p) + (story >= 6 ? 3000 : 0)) | 1; /* PROCg(3), line 12570 */
           p->typing = front_typed(f);
         }
         if (p->backdrop.step >= 0)

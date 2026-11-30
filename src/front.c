@@ -17,7 +17,7 @@
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY, KILLER, NOTICE };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY, KILLER, NOTICE, SHOW };
 
 const char *const front_control[CONTROLS] =
 {
@@ -166,7 +166,7 @@ static int rows(int screen)
   switch (screen)
   {
   case KEYS:
-    return BINDINGS + 1;
+    return BINDINGS + 2;
   default:
     return 1;
   }
@@ -881,6 +881,12 @@ static int screen_key(struct sr *g, struct front *f, int key)
     go(f, f->back);
     return FRONT_MENU;
   }
+  if (f->screen == SHOW)    /* PROCh, line 1910 */
+  {
+    go(f, KEYS);
+    f->row = BINDINGS;
+    return FRONT_MENU;
+  }
   if (f->screen == STORY)   /* PROCh, line 12580 */
   {
     go(f, RESULTS);
@@ -952,6 +958,11 @@ static int screen_key(struct sr *g, struct front *f, int key)
   }
   if (f->screen != KEYS || key != KEY_OK)
     return FRONT_MENU;
+  if (f->row == BINDINGS)
+  {
+    go(f, SHOW);
+    return FRONT_SHOW_KEYS;
+  }
   f->bind = f->row;
   return FRONT_BIND;
 }
@@ -995,6 +1006,11 @@ int front_click(struct sr *g, struct front *f, int key, int x, int y)
 int front_won(const struct front *f)
 {
   return front_story(f) == 7;
+}
+
+int front_show_keys(const struct front *f)
+{
+  return f->screen != SHOW ? 0 : f->two ? 2 : 1;
 }
 
 int front_story(const struct front *f)
@@ -1042,7 +1058,7 @@ int front_picture(const struct front *f)
 int front_backdrop(const struct front *f)
 {
   /* PROCMa(TRUE), and PROCT's PROCXa (line 6200) when there is no picture */
-  return f->screen == INFO || f->screen == STORY || f->screen == NOTICE || (f->screen == RESULTS && front_picture(f) == 0);
+  return f->screen == INFO || f->screen == STORY || f->screen == SHOW || f->screen == NOTICE || (f->screen == RESULTS && front_picture(f) == 0);
 }
 
 void front_suspended(struct front *f, int renamed)
@@ -2369,7 +2385,11 @@ void front_draw(struct sr          *g,
       row(g, px, f, i, y, line);
       put(g, px, 152, y, f->bind == i ? YELLOW : GREEN, f->bind == i ? "Press a key" : bound[i]);
     }
-    row(g, px, f, BINDINGS, y, "Back");
+    row(g, px, f, BINDINGS, y, "Show Keys");
+    row(g, px, f, BINDINGS + 1, y + 14, "Back");
+    break;
+  case SHOW:    /* PROCua: the scroll alone over the view */
+    memset(px, BLACK, FRONT_W * FRONT_H);
     break;
   case OPTIONS:
     grid(g, px, f);

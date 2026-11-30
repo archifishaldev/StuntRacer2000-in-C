@@ -22,7 +22,7 @@ extern const char *const front_control[CONTROLS];
 /* What the front end wants next. */
 enum { FRONT_MENU, FRONT_RACE, FRONT_SAVE, FRONT_BIND, FRONT_QUIT, FRONT_MUSIC, FRONT_OPTION, FRONT_REPLAY, FRONT_DEMO,
        FRONT_SAVE_VIDEO, FRONT_LOAD_VIDEO, FRONT_LIST, FRONT_SAVE_DRIVER, FRONT_LOAD_DRIVER,
-       FRONT_INFO, FRONT_WIPE, FRONT_START
+       FRONT_INFO, FRONT_WIPE, FRONT_START, FRONT_SHOW_KEYS
      };
 
 struct front
@@ -84,7 +84,8 @@ void front_init(struct front *f, int have_driver);
  * for f->list, the videos or drivers (f->drivers) there are. FRONT_INFO
  * asks for the practice track to be loaded for its information and FRONT_WIPE
  * for PROClb's wipes five times ("Do not press" pressed again). FRONT_START
- * asks for the session loaded to start, after front_session_info.
+ * asks for the session loaded to start, after front_session_info, and
+ * FRONT_SHOW_KEYS for front_show_keys' scroll over the view.
  */
 int front_key(struct sr *g, struct front *f, int key);
 
@@ -136,6 +137,11 @@ int front_won(const struct front *f);
  * the final is won and 6 for second or third in it.
  */
 int front_story(const struct front *f);
+
+/* Show Keys (PROCua, line 1890): the Messages entry that scrolls over the
+ * view, 1 for one player or 2 for two, or 0 when not shown.
+ */
+int front_show_keys(const struct front *f);
 
 /* The screen fades in (PROCia, u% = 3): New Driver's name (line 2620) and
  * the video and driver files (lines 7060, 7230 and 7380).

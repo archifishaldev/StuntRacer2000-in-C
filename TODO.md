@@ -5,7 +5,6 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 ## Screens
 
 - **Loading screen.** `!Run` runs `QCR` (absolute, 42 KB, compiled C) before `!Run2`. It is probably the loading picture. Not yet examined.
-- **Show Keys** (PROCua, line 1890, main menu item 22). Scrolls Messages entries 1 and 2 over FNk(TRUE)'s view of the track. The port's Controls screen redefines the keys but does not show this text.
 - **Main menu title glyphs** (line 530).
 
 ## Front end
