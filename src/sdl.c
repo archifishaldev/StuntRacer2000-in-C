@@ -271,6 +271,8 @@ static int menu_key(const SDL_Event *ev)
   case SDL_SCANCODE_LSHIFT:
   case SDL_SCANCODE_RSHIFT:
     return KEY_ALL;
+  case SDL_SCANCODE_SPACE:
+    return KEY_SELECT;
   default:
     return 0;
   }
@@ -349,11 +351,11 @@ static int event(void *opaque, struct sr_event *e)
       e->x = (int)ev.motion.x;
       e->y = (int)ev.motion.y;
     }
-    else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button != SDL_BUTTON_MIDDLE)
+    else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
     {
       SDL_ConvertEventToRenderCoordinates(p->ren, &ev);
       e->type = SR_PRESS;
-      e->key = ev.button.button == SDL_BUTTON_LEFT ? KEY_OK : KEY_DELETE;
+      e->key = ev.button.button == SDL_BUTTON_LEFT ? KEY_SELECT : ev.button.button == SDL_BUTTON_MIDDLE ? KEY_OK : KEY_ALL;
       e->x = (int)ev.button.x;
       e->y = (int)ev.button.y;
       p->press = ev;

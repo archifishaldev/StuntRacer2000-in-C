@@ -668,8 +668,8 @@ static const char *face(const struct front *f,
   return b->label;
 }
 
-/* PROCwa's choices (lines 5000-5150): Return buys, Delete sells and Shift
- * buys as many as possible (dir 1, -1 and 0)
+/* PROCwa's choices (lines 5000-5150): Return buys, Select sells and
+ * Adjust buys as many as possible (dir 1, -1 and 0)
  */
 static int pick_garage(struct front *f, int dir)
 {
@@ -690,18 +690,14 @@ static int pick_garage(struct front *f, int dir)
   return FRONT_MENU;
 }
 
-/* PROCTa's choices (lines 5400-5440): Return moves a gear up, Delete down
- * (the original's Select and Adjust)
+/* PROCTa's choices (lines 5400-5440): a%(v%, lf%) += p% << 2 moves a gear
+ * up, down or not at all; the rest take any button
  */
 static int pick_gears(struct front *f, int dir)
 {
   if (f->row < 4)
   {
     game_gear(&f->d, f->row, dir);
-  }
-  else if (dir < 0)
-  {
-    return FRONT_MENU;
   }
   else if (f->row < 8)    /* PROCVa, only with 50cr (line 5410) */
   {
@@ -719,8 +715,8 @@ static int pick_gears(struct front *f, int dir)
   return FRONT_MENU;
 }
 
-/* PROCza's choices (lines 15520-15670): Return, or Delete for the other
- * way (the original's Select and Adjust)
+/* PROCza's choices (lines 15520-15670): the steps take p%, the rest any
+ * button
  */
 static int pick_options(struct front *f, int dir)
 {
@@ -734,8 +730,6 @@ static int pick_options(struct front *f, int dir)
     f->speaker = !f->speaker;
     return FRONT_OPTION;
   }
-  if (f->row >= 10 && dir < 0)
-    return FRONT_MENU;
   if (f->row == 10)   /* PROCtb (line 15710): fb% = 1, or the wipes and fb% = 0 */
   {
     f->pressed = !f->pressed;
@@ -780,9 +774,9 @@ static int pick_options(struct front *f, int dir)
   {
     f->tune = (f->tune + dir + 3) % 3;
   }
-  else if (f->row == 4)
+  else if (f->row == 4)  /* PROCsb: d% += p% */
   {
-    f->series = 3 - f->series;
+    f->series = dir ? 3 - f->series : f->series;
     front_series(f);
     return FRONT_OPTION;
   }
@@ -795,7 +789,7 @@ static int pick_options(struct front *f, int dir)
 }
 
 /* PROCna's choices (lines 3080-3180) */
-static int pick_practice(struct front *f)
+static int pick_practice(struct front *f, int dir)
 {
   int32_t top;
 
@@ -809,14 +803,18 @@ static int pick_practice(struct front *f)
   case 1:
     f->others = !f->others;
     return FRONT_MENU;
-  case 2:   /* PROCKa: 1 to the driver's league (in two, both's), at most 4 */
+  case 2:   /* PROCKa: O% += p%, 1 to the driver's league yd% (in two, both's), at most 4 */
     top = f->d.league;
     if (f->two && f->other.league < top)
       top = f->other.league;
-    f->practice_league = f->practice_league >= top || f->practice_league >= 4 ? 1 : f->practice_league + 1;
+    f->practice_league += dir;
+    if (f->practice_league < 1)
+      f->practice_league = top < 4 ? top : 4;   /* yd%, capped at 4 as on the way up */
+    if (f->practice_league > top || f->practice_league > 4)
+      f->practice_league = 1;
     return FRONT_MENU;
-  case 3:   /* PROCJa: 1 to 4 */
-    f->practice_track = f->practice_track % 4 + 1;
+  case 3:   /* PROCJa: `a% += p%, 1 to 4 */
+    f->practice_track = (f->practice_track - 1 + dir + 4) % 4 + 1;
     return FRONT_MENU;
   case 4:   /* PROCMa, once the track is loaded */
     go(f, INFO);
@@ -866,10 +864,11 @@ static int pick_killer(struct front *f)
 }
 
 /* FNU's choices (lines 1140-1440) */
-static int pick_main(struct front *f)
+static int pick_main(struct front *f, int dir)
 {
   int32_t top;
   int     code;
+  int     i;
 
   front_settle(f);
   code = main_code[f->row];
@@ -906,10 +905,13 @@ static int pick_main(struct front *f)
       f->warn = game_refuse(&f->other, f->kind);
     f->warn_style = 4;
     return f->warn == NULL ? FRONT_RACE : FRONT_MENU;
-  case 28:  /* PROCxa (line 1860): ob% 1, 2 and 3 in turn */
-    if (!f->both)
-      front_swap(f);
-    f->both = !f->both && f->who == 0;
+  case 28:  /* PROCxa (line 1860): ob% += p%, 1 to 3; back is twice on */
+    for (i = 0; i < (dir + 3) % 3; i++)
+    {
+      if (!f->both)
+        front_swap(f);
+      f->both = !f->both && f->who == 0;
+    }
     return FRONT_MENU;
   case 26:  /* PROCwa(1) and PROCwa(2) */
   case 27:
@@ -959,8 +961,8 @@ static int pick_main(struct front *f)
   case 30:  /* PROCza */
     go(f, OPTIONS);
     return FRONT_MENU;
-  case 17:  /* PROCra: G% 1 to 4 */
-    f->serial_speed = f->serial_speed % 4 + 1;
+  case 17:  /* PROCra: G% += p%, 1 to 4 */
+    f->serial_speed = (f->serial_speed - 1 + dir + 4) % 4 + 1;
     return FRONT_MENU;
   case 31:  /* T% */
     f->drive = !f->drive;
@@ -1143,14 +1145,18 @@ static int tabled(const struct front *f)
 
 static int screen_key(struct sr *g, struct front *f, int key)
 {
+  int                  p;
   const struct button *b;
-  int n;
-  int dir;
+  int                  n;
+  int                  dir;
 
   if (f->screen == NAME)
     return name_key(f, key);
   if (f->screen == VIDEO)
     return video_key(f, key);
+  p = key == KEY_SELECT ? -1 : key == KEY_ALL ? 0 : 1;  /* FNm's p% (lines 1060-1080) */
+  if (front_button(key))
+    key = KEY_OK;
   if (f->screen == PENALTY)   /* PROCh, line 11130 */
   {
     go(f, RESULTS);
@@ -1218,14 +1224,14 @@ static int screen_key(struct sr *g, struct front *f, int key)
   b = buttons(f, &n);
   if (b != NULL)
   {
-    if (f->screen == GARAGE && (key == KEY_OK || key == KEY_DELETE || key == KEY_ALL))
-      return pick_garage(f, key == KEY_OK ? 1 : key == KEY_ALL ? 0 : -1);
-    if (f->screen == GEARS && (key == KEY_OK || key == KEY_DELETE))
-      return pick_gears(f, key == KEY_OK ? 1 : -1);
-    if (f->screen == OPTIONS && (key == KEY_OK || key == KEY_DELETE))
-      return pick_options(f, key == KEY_OK ? 1 : -1);
+    if (f->screen == GARAGE && key == KEY_OK)
+      return pick_garage(f, p);
+    if (f->screen == GEARS && key == KEY_OK)
+      return pick_gears(f, p);
+    if (f->screen == OPTIONS && key == KEY_OK)
+      return pick_options(f, p);
     if (key == KEY_OK)
-      return f->screen == MAIN ? pick_main(f) : f->screen == PRACTICE ? pick_practice(f) : pick_killer(f);
+      return f->screen == MAIN ? pick_main(f, p) : f->screen == PRACTICE ? pick_practice(f, p) : pick_killer(f);
     if (key == KEY_BACK && f->screen != MAIN)
     {
       dir = f->screen == GARAGE || f->screen == GEARS;
@@ -1337,6 +1343,11 @@ int front_telling(const struct front *f)
 int front_faded(const struct front *f)
 {
   return f->screen == NAME || f->screen == VIDEO;
+}
+
+int front_button(int key)
+{
+  return key == KEY_OK || key == KEY_SELECT || key == KEY_ALL;
 }
 
 int front_wait(const struct front *f)

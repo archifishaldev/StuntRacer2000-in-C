@@ -53,17 +53,17 @@ To jump straight into a practice on one track of series 1:
 
 ### Menus
 
-| Key       | Action                                                   |
-| --------- | -------------------------------------------------------- |
-| Arrows    | Move between buttons                                     |
-| Return    | Choose (the original's Select)                           |
-| Backspace | Adjust: the other way, for example selling in the garage |
-| Shift     | Buy as much as the money allows in the garage            |
-| Escape    | Back                                                     |
+| Key    | Action                                                                  |
+| ------ | ----------------------------------------------------------------------- |
+| Arrows | Move between buttons                                                    |
+| Return | Choose, stepping a setting up; buys in the garage (the original's Menu) |
+| Space  | Choose, stepping a setting down; sells in the garage (Select)           |
+| Shift  | Choose without stepping; buys as much as the money allows (Adjust)      |
+| Escape | Back                                                                    |
 
-A game controller's D-pad, south and east buttons work too. So does the
-mouse: a left click chooses the button under the pointer (Select) and a
-right click adjusts it (Adjust).
+A game controller's D-pad, south and east buttons work too (south as
+Return). So does the mouse: the left, middle and right buttons are the
+original's Select, Menu and Adjust, as Space, Return and Shift.
 
 ### Driving
 

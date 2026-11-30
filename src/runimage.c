@@ -668,7 +668,7 @@ static int confirm(struct runimage *p)
   while (!yes && ticks(p) - start <= 1000)
   {
     while (p->h->event(p->h->opaque, &ev))
-      if (ev.type == SR_QUIT || (ev.type == SR_PRESS && ev.key == KEY_OK && !ev.repeat))
+      if (ev.type == SR_QUIT || (ev.type == SR_PRESS && front_button(ev.key) && !ev.repeat))
         yes = 1;
     delay(p, 20);
   }
@@ -1653,7 +1653,7 @@ static int run(struct runimage *p)
       }
       if (p->browse.on)
       {
-        k = ev.key;
+        k = front_button(ev.key) ? KEY_OK : ev.key;  /* FNm's p% unused */
         if (p->browse.step >= 0)
           continue;
         if (p->browse.info == 1 && (k == KEY_OK || k == KEY_BACK))
@@ -1746,7 +1746,7 @@ static int run(struct runimage *p)
       was_screen = f->screen;
       was_warn = f->warn;
       act = k == 0 ? FRONT_MENU : ev.x >= 0 ? front_click(g, f, k, ev.x, ev.y) : front_key(g, f, k);
-      if (k == KEY_OK)  /* FNm's choice (line 1120) */
+      if (front_button(k) && !was_faded)  /* FNm's choice (line 1120), not FNC's */
         click(p, "Start", -13, 16640);
       if ((!was_faded && front_faded(f)) || f->page > was_page ||
           (f->screen != was_screen && front_entry(f) == 1) || (!was_warn && f->warn))

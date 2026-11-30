@@ -18,10 +18,12 @@ struct sr;
 
 #define SND_RATE 20833  /* samples a second per channel (48 us, the game's Sound_Configure) */
 
-/* The front end's keys: a printable character or one of these. KEY_ALL is
- * the original's Shift (FNm, line 940): as many as possible in the garage.
+/* The front end's keys: a printable character or one of these. FNm's
+ * three buttons (lines 930-1090) choose with a step p%: KEY_OK is Return or
+ * the mouse's Menu (+1), KEY_SELECT Space or Select (-1) and KEY_ALL Shift
+ * or Adjust (0, as many as possible in the garage).
  */
-enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_DELETE, KEY_ALL };
+enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_DELETE, KEY_ALL, KEY_SELECT };
 
 /* The redefinable controls, bit c of a player's control bits for control
  * c: steer left, steer right, accelerate, brake, nitro and turbo boost.
@@ -35,7 +37,8 @@ enum
 {
   SR_QUIT = 1,  /* the window closed */
   SR_PRESS,     /* a key or button down: key is the KEY_* for it, or 0;
-                 * a mouse's Select gives KEY_OK and Adjust KEY_DELETE
+                 * a mouse's Select gives KEY_SELECT, Menu KEY_OK and
+                 * Adjust KEY_ALL
                  */
   SR_TEXT,      /* a character typed: key is the character */
   SR_MOVE       /* the mouse moved: x, y is the pointer */

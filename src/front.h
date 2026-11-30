@@ -102,7 +102,7 @@ void front_init(struct front *f, int have_driver);
  */
 int front_key(struct sr *g, struct front *f, int key);
 
-/* A mouse click, key KEY_OK (Select) or KEY_DELETE (Adjust), at picture
+/* A mouse click, key KEY_SELECT, KEY_OK or KEY_ALL (Select, Menu or Adjust), at picture
  * pixel x, y: on a screen of buttons or rows the one under the pointer is
  * chosen and given the key, and a miss does nothing; elsewhere the key.
  */
@@ -180,6 +180,9 @@ int front_show_keys(const struct front *f);
  * the video and driver files (lines 7060, 7230 and 7380).
  */
 int front_faded(const struct front *f);
+
+/* One of FNm's buttons: KEY_OK, KEY_SELECT or KEY_ALL */
+int front_button(int key);
 
 /* How a screen shows when it is come to from another, or 0: 1, h%'s
  * reveal, for the practice menu (PROCna, vd% FALSE, line 3060), View Track
