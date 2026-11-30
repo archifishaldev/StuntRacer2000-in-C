@@ -12,9 +12,10 @@ Approximations to revisit
   search (src/game.c).
 - race.c: attract-mode exit on any key ([&6FB4C], &70174) is the front
   end's; the 1.5 s pause on the grid before the start sign is left out.
-- model.c: OS_Word 4 interval timer (&249E4) left 0.
 - music.c: per-channel hang counters (&1764) left out.
 
 
 Upload to github
 Tell folk how to use it - CRCs?
+Mouse interaction
+

@@ -1029,7 +1029,11 @@ void model_scene(struct sr *g,
   wr32(g, S_FRAME, n < 0 ? 5 : n);
   if (rd32(g, S_SORTED) != 0)
     sort_draw(g);
-  /* ponytail: OS_Word 4 reads the interval timer into &249E4; left 0. */
+  /* &24DE8: OS_Word 4 sets the interval timer to the zeroed block at
+   * &249E4. Only &24D60 reads it back (OS_Word 3) to print a frame time,
+   * and the branch at &24D5C always skips that debug code, so the timer
+   * itself is not kept.
+   */
   wr32(g, S_TIMER, 0);
   wr32(g, S_TIMER + 4, 0);
   ball_tick(g);
