@@ -137,9 +137,10 @@ static void top(struct sr *g)
   g->music.row_end = (uint32_t)song8(g, g->music.area_a + 1) << 2;
 }
 
-/* &13D8. ponytail: the per-channel hang counters (&1764, set by SWI &C for
- * sound effects on the music channels) are left out; the game never sets
- * them.
+/* &13D8. The per-channel hang counters (&1764, set by ExS_MusicHang, SWI
+ * &42CCC, for sound effects on the music channels) are left out: !RunImage
+ * calls only ExS_MusicStart and ExS_MusicStop and the code calls no ExS_
+ * SWI, so they stay 0.
  */
 void music_tick(struct sr *g)
 {
