@@ -1325,6 +1325,7 @@ static int run(struct runimage *p)
   struct front          quiet;
   int                   was_main;   /* the main menu showed before the key */
   int                   was_faded;  /* the menu fades in after the screen before the key */
+  int                   was_page;   /* PROCla's page before the key */
   int                   left;       /* front_u of the screen last drawn */
   int                   zoom;       /* FNk's zoom, without the panel */
   int                   quit;
@@ -1515,11 +1516,12 @@ static int run(struct runimage *p)
       k = ev.key;
       was_main = front_main(f);
       was_faded = front_faded(f);
+      was_page = f->page;
       act = k == 0 ? FRONT_MENU : ev.x >= 0 ? front_click(g, f, k, ev.x, ev.y) : front_key(g, f, k);
       if (k == KEY_OK)  /* FNm's choice (line 1120) */
         click(p, "Start", -13, 16640);
-      if (!was_faded && front_faded(f))
-        reveal(p);  /* lines 2660 and 9210 */
+      if ((!was_faded && front_faded(f)) || f->page > was_page)
+        reveal(p);  /* lines 2660, 7640, 7670 and 9210 */
       if (!was_main && front_main(f))  /* PROCha's first drawing, tb% (line 820) */
         click(p, "Finished", -15, 5376);
       if (act == FRONT_QUIT && confirm(p))    /* PROCta (line 1620): the menu wiped away */

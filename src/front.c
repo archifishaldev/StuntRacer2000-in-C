@@ -185,6 +185,7 @@ static void go(struct front *f, int screen)
     f->title = 1 - f->title;
   f->screen = screen;
   f->row = 0;
+  f->page = 0;
   f->note = NULL;
 }
 
@@ -958,9 +959,9 @@ static int screen_key(struct sr *g, struct front *f, int key)
   }
   if (f->screen == MAP)
     return map_key(g, f, key);
-  if (f->screen == SERIES)
+  if (f->screen == SERIES)  /* PROCla: each page until PROCg(60) ends */
   {
-    if (key == KEY_OK || key == KEY_BACK)
+    if ((key == KEY_OK || key == KEY_BACK) && ++f->page > 2)
       go(f, MAIN);
     return FRONT_MENU;
   }
@@ -1090,7 +1091,7 @@ int front_u(const struct front *f)
     return 0;
   if (front_faded(f))
     return 3;
-  if (f->screen == RESULTS || f->screen == NOTICE)
+  if (f->screen == RESULTS || f->screen == NOTICE || f->screen == SERIES)
     return 4;
   if (f->screen == STORY || f->screen == SHOW)
     return 5;
@@ -2175,25 +2176,16 @@ static void decimal(char *out, size_t n, int32_t hundredths)
 
 /* PROCla: the race series table, a row of the 17 tracks for each series
  * coloured by league, the tracks reached marked, the grid place once
- * qualified; then the driver statistics (the original shows them one page
- * after another).
+ * qualified
  */
 static void series(struct sr *g, uint8_t *px, const struct front *f)
 {
   static const int now[5] = { RED, GREEN, 8, WHITE, WHITE };
   static const int then[5] = { 0, 3, BLUE, YELLOW, GREY };
   static const char *const nth[] = { "Pole", "2nd", "3rd", "4th", "5th", "6th" };
-  static const char *const label[14] =
-  {
-    "Driving time", "Distance driven", "Crashes", "Best average speed", "Practice sessions",
-    "Qualify sessions", "Race sessions", "Pole positions", "Race 1st places", "Race 2nd places",
-    "Race 3rd places", "Killer games played", "Killer games won", "Killer win percentage"
-  };
   const struct driver *d;
   int32_t s[5];
   char line[48];
-  char num[16];
-  int32_t v[14];
   int n;
   int t;
   int x;
@@ -2229,7 +2221,27 @@ static void series(struct sr *g, uint8_t *px, const struct front *f)
     if (s[3] && s[2] >= 0 && s[2] < 6)
       put(g, px, 288, y, n == d->series ? YELLOW : GREY, nth[s[2]]);
   }
-  centre(g, px, 92, WHITE, "DRIVER STATISTICS");
+}
+
+/* PROCla's pages of driver statistics (lines 7640-7710), seven a page */
+static void stats(struct sr           *g,
+                  uint8_t             *px,
+                  const struct driver *d,
+                  int                  page)
+{
+  static const char *const label[14] =
+  {
+    "Driving time", "Distance driven", "Crashes", "Best average speed", "Practice sessions",
+    "Qualify sessions", "Race sessions", "Pole positions", "Race 1st places", "Race 2nd places",
+    "Race 3rd places", "Killer games played", "Killer games won", "Killer win percentage"
+  };
+  int32_t v[14];
+  char    num[16];
+  char    line[48];
+  int     i;
+  int     y;
+
+  centre(g, px, 24, WHITE, "DRIVER STATISTICS");
   v[0] = d->time;
   v[1] = d->distance;
   v[2] = d->crashes;
@@ -2244,7 +2256,7 @@ static void series(struct sr *g, uint8_t *px, const struct front *f)
   v[11] = d->killers;
   v[12] = d->killer_wins;
   v[13] = d->killers > 0 ? (int32_t)((double)d->killer_wins / d->killers * 10000) : 0;
-  for (i = 0, y = 108; i < (d->killers > 0 ? 14 : 12); i++, y += 10)
+  for (i = page == 1 ? 0 : 7, y = 64; i < (page == 1 ? 7 : d->killers > 0 ? 14 : 12); i++, y += 12)
   {
     if (i == 0 && v[0] >= 36000)  /* FNn */
       snprintf(num, sizeof num, "%ld:%02ld:%02ld.%ld", (long)(v[0] / 36000), (long)(v[0] / 600 % 60),
@@ -2777,7 +2789,10 @@ void front_draw(struct sr          *g,
     centre(g, px, 100, YELLOW, line);
     break;
   case SERIES:
-    series(g, px, f);
+    if (f->page == 0)
+      series(g, px, f);
+    else
+      stats(g, px, &f->d, f->page);
     break;
   case INFO:
     info(g, px);

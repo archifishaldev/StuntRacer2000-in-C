@@ -70,6 +70,7 @@ struct front
   int from;   /* the screen Gear Ratios returns to: the garage or the main menu */
   int back;   /* the screen the marshals' notice returns to */
   int renamed;    /* the notice is PROCab's (else line 7330's) */
+  int page;   /* PROCla's page: the series table, then two of statistics */
   int recorded;   /* kb%: the last session's recording is there to replay or save */
 };
 
