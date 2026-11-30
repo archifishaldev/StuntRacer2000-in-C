@@ -1481,14 +1481,15 @@ static void centre(struct sr *g, uint8_t *px, int y, int c, const char *s)
 }
 
 /* PROCd's text: "#nn" sets the colour; centred when x < 0. A colour
- * below 0 is -c throughout, the codes skipped (a shadow).
+ * below 0 is -c throughout, the codes skipped (a shadow). Gives the colour
+ * it ends in.
  */
-static void coded(struct sr  *g,
-                  uint8_t    *px,
-                  int         x,
-                  int         y,
-                  int         c,
-                  const char *s)
+static int coded(struct sr  *g,
+                 uint8_t    *px,
+                 int         x,
+                 int         y,
+                 int         c,
+                 const char *s)
 {
   char        one[2];
   const char *p;
@@ -1513,6 +1514,7 @@ static void coded(struct sr  *g,
     put(g, px, x, y, c < 0 ? -c : c, one);
     x += 8;
   }
+  return c;
 }
 
 /* A string in memory up to a control character. */
@@ -1534,83 +1536,6 @@ static void decimals(char *out, size_t size, double v)
   dot = strchr(out, '.');
   if (dot != NULL && strlen(dot) > 3)
     dot[3] = '\0';
-}
-
-/* PROCMa (line 10860): the loaded track's advice and information, from
- * the track's trailer (Ia% = &5A84C, the prizes at Ka% = &5A7BC) and the
- * Rec file's times at de% (&7BCD8, qualifying), ge% (&7BCF0, race) and
- * distances at fe% (&7BE1C, 1/100 mile).
- */
-static void info(struct sr *g, uint8_t *px)
-{
-  static const char *const rating[] =
-  {
-    "Novice", "Easy", "Medium", "Tricky", "Hard", "Difficult", "Expert", "Stunt Racer"
-  };
-  static const char *const place[] = { "1st", "2nd", "3rd" };
-  char    line[64];
-  char    text[49];
-  char    t[16];
-  int32_t slowest;
-  int32_t total;
-  double  miles;
-  double  hours;
-  int     laps;
-  int     i;
-  int     y;
-
-  text_at(g, text, sizeof text, 0x5A84Cu + 24);
-  snprintf(line, sizeof line, "'%s'", text);
-  centre(g, px, 24, WHITE, line);
-  centre(g, px, 40, WHITE, "Advice for racers");
-  for (i = 0, y = 54; i < 5; i++)
-  {
-    text_at(g, text, sizeof text, 0x5A84Cu + 96 + (uint32_t)i * 48);
-    if (text[0] == '\0')
-      continue;
-    coded(g, px, -1, y, YELLOW, text);
-    y += 10;
-  }
-  /* FNG(TRUE): the computer cars' mean distance in miles */
-  for (i = 0, slowest = -1, total = 0, miles = 0; i < 6; i++)
-  {
-    if (slowest == -1 || slowest < rd32(g, 0x7BCD8u + (uint32_t)i * 4))
-      slowest = rd32(g, 0x7BCD8u + (uint32_t)i * 4);
-    total += rd32(g, 0x7BCF0u + (uint32_t)i * 4);
-    miles += rd32(g, 0x7BE1Cu + (uint32_t)i * 4);
-  }
-  miles /= 600;
-  laps = rd8(g, 0x5A84Cu + 13);
-  centre(g, px, 116, WHITE, "Track Information");
-  text_at(g, text, sizeof text, 0x6E05Cu + (uint32_t)rd8(g, 0x5A84Cu + 4) * 16);  /* FN_: Yp% */
-  put(g, px, 8, 132, 8, "Track type");
-  put(g, px, 136, 132, WHITE, text);
-  put(g, px, 8, 142, 8, "Number of laps");
-  snprintf(line, sizeof line, "%d", laps);
-  put(g, px, 136, 142, WHITE, line);
-  put(g, px, 8, 152, 8, "Track Length");
-  decimals(text, sizeof text, laps > 0 ? miles / laps : 0);
-  snprintf(line, sizeof line, "%s M", text);
-  put(g, px, 136, 152, WHITE, line);
-  put(g, px, 8, 162, 8, "Track Rating");
-  put(g, px, 136, 162, WHITE, rating[rd8(g, 0x5A84Cu + 14) & 7]);
-  put(g, px, 248, 132, WHITE, "Awards");
-  for (i = 0; i < 3; i++)
-  {
-    snprintf(line, sizeof line, "%s %ld", place[i], (long)rd32(g, 0x5A7BCu + (uint32_t)i * 4));
-    put(g, px, 240, 142 + i * 10, GREEN, line);
-  }
-  put(g, px, 8, 182, YELLOW, "Slowest Qual time");
-  game_time(t, slowest);
-  put(g, px, 176, 182, WHITE, t);
-  put(g, px, 8, 192, YELLOW, "Average race time");
-  game_time(t, total / 6);
-  put(g, px, 176, 192, WHITE, t);
-  put(g, px, 8, 202, YELLOW, "Average speed");
-  hours = total / 216000.0;
-  decimals(text, sizeof text, miles / (hours == 0 ? 1 : hours));
-  snprintf(line, sizeof line, "%s Mph", text);
-  put(g, px, 176, 202, RED, line);
 }
 
 /* A menu row: the highlighted one in yellow with a marker. */
@@ -2844,12 +2769,6 @@ void front_performance(struct sr           *g,
   }
 }
 
-void front_advice(struct sr *g, uint8_t *px)
-{
-  memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
-  info(g, px);
-}
-
 /* FNK: session type k's name at ap% (&715D8) + 16 * k, up to a character
  * below '0'
  */
@@ -2897,9 +2816,47 @@ void front_video(struct sr *g, uint8_t *px, const char *date)
   centre(g, px, 185, 8, line);
 }
 
+/* A line's length less 3 for each '#' (FNd and PROCd count codes so) */
+static int visible(const char *s)
+{
+  int n;
+
+  for (n = 0; *s != '\0'; s++)
+    n += *s == '#' ? -2 : 1;
+  return n;
+}
+
+/* PROCd's Ki% (lines 8510-8560): the longest of a[0] to a[n - 1] */
+static int widest(const char *const a[], int n)
+{
+  int most;
+  int i;
+
+  for (most = 0, i = 0; i < n; i++)
+    if (visible(a[i]) > most)
+      most = visible(a[i]);
+  return most;
+}
+
+/* FNd (line 9730) with K$ " ": s padded to w, centred (r = 0) or on the
+ * right (1)
+ */
+static void fnd(char *out, size_t size, const char *s, int r, int w)
+{
+  int n;
+  int l;
+
+  n = w - visible(s);
+  if (n < 0)
+    n = 0;
+  l = r == 0 ? n / 2 : 0;
+  snprintf(out, size, "%*s%s%*s", l, "", s, n - l, "");
+}
+
 /* PROCd's text (lines 8840-9050): a[0] to a[n - 1] from 16 left of half
  * the longest (codes not counted), 36 apart down from the panel's top, each
  * in 15 over its shadow in 9; with hi, row hi in 15 and the others in 8.
+ * A code's colour (Wi%) lasts into the lines after it.
  */
 static void lines(struct sr        *g,
                   uint8_t          *px,
@@ -2910,29 +2867,114 @@ static void lines(struct sr        *g,
                   int               n,
                   int               hi)
 {
-  const char *p;
-  int         most;
-  int         m;
-  int         i;
-  int         x;
-  int         y;
+  int ink;
+  int x;
+  int i;
+  int y;
+  int c;
 
-  most = 0;
-  for (i = 0; i < n; i++)
-  {
-    for (p = a[i], m = 0; *p != '\0'; p++, m++)
-      if (*p == '#')
-        p += 2, m--;
-    if (m > most)
-      most = m;
-  }
-  x = cx - (most * 16 - 16);
+  ink = WHITE;
+  x = cx - (widest(a, n) * 16 - 16);
   for (i = 0; i < n; i++)
   {
     y = cy + 20 + h / 2 - 36 * (i + 1);
     coded(g, px, x >> 2, (1023 - y) >> 2, -9, a[i]);
-    coded(g, px, (x - 8) >> 2, (1023 - y - 8) >> 2, hi == 0 || hi == i + 1 ? WHITE : 8, a[i]);
+    c = coded(g, px, (x - 8) >> 2, (1023 - y - 8) >> 2, hi == 0 || hi == i + 1 ? ink : 8, a[i]);
+    if (strchr(a[i], '#') != NULL)
+      ink = c;
   }
+}
+
+/* PROCMa (lines 10860-10950): the loaded track's advice and information,
+ * from the track's trailer (Ia% = &5A84C, the prizes at Ka% = &5A7BC) and
+ * the Rec file's times at de% (&7BCD8, qualifying), ge% (&7BCF0, race) and
+ * distances at fe% (&7BE1C, 1/100 mile), in three of PROCd's panels
+ */
+static void info(struct sr *g, uint8_t *px)
+{
+  static const char *const rating[] =
+  {
+    "Novice", "Easy", "Medium", "Tricky", "Hard", "Difficult", "Expert", "Stunt Racer"
+  };
+  static const char *const label[4] = { "Track type     ", "Number of laps ", "Track Length   ", "Track Rating   " };
+  char                     line[10][80];
+  const char              *a[10];
+  char                     text[49];
+  char                     s[80];
+  char                     value[4][49];
+  char                     t[16];
+  int32_t                  slowest;
+  int32_t                  total;
+  double                   miles;
+  double                   hours;
+  size_t                   k;
+  int                      laps;
+  int                      n;
+  int                      i;
+
+  for (i = 0; i < 10; i++)
+    a[i] = line[i];
+  fnd(line[0], sizeof line[0], "#15Advice for racers#12", 0, 36);
+  line[1][0] = '\0';
+  for (i = 0, n = 2; i < 5; i++)
+  {
+    text_at(g, text, sizeof text, 0x5A84Cu + 96 + (uint32_t)i * 48);
+    if (text[0] != '\0')
+      fnd(line[n++], sizeof line[0], text, 0, 36);
+  }
+  panel(px, 1, 640, 660, widest(a, n) * 32 + 32, n * 36 + 32);
+  lines(g, px, 640, 660, n * 36 + 32, a, n, 0);
+  text_at(g, text, sizeof text, 0x5A84Cu + 24);
+  snprintf(s, sizeof s, "'%s'", text);
+  fnd(line[0], sizeof line[0], s, 0, 36);
+  panel(px, 3, 640, 900, 1280 - 256, 64);
+  lines(g, px, 640, 900, 64, a, 1, 0);
+  /* FNG(TRUE): the computer cars' mean distance in miles */
+  for (i = 0, slowest = -1, total = 0, miles = 0; i < 6; i++)
+  {
+    if (slowest == -1 || slowest < rd32(g, 0x7BCD8u + (uint32_t)i * 4))
+      slowest = rd32(g, 0x7BCD8u + (uint32_t)i * 4);
+    total += rd32(g, 0x7BCF0u + (uint32_t)i * 4);
+    miles += rd32(g, 0x7BE1Cu + (uint32_t)i * 4);
+  }
+  miles /= 600;
+  laps = rd8(g, 0x5A84Cu + 13);
+  text_at(g, value[0], sizeof value[0], 0x6E05Cu + (uint32_t)rd8(g, 0x5A84Cu + 4) * 16);  /* FN_: Yp% */
+  snprintf(value[1], sizeof value[1], "%d", laps);
+  decimals(text, sizeof text, laps > 0 ? miles / laps : 0);
+  snprintf(value[2], sizeof value[2], "%s M", text);
+  snprintf(value[3], sizeof value[3], "%s", rating[rd8(g, 0x5A84Cu + 14) & 7]);
+  fnd(line[0], sizeof line[0], "#15Track Information", 0, 36);
+  for (i = 0; i < 4; i++)   /* the awards: SRText's 1st to 3rd and £ */
+  {
+    snprintf(s, sizeof s, "#08%s\x89 #15%s", label[i], value[i]);
+    fnd(line[2 + i], sizeof line[0], s, 1, 28);
+    k = strlen(line[2 + i]);
+    if (i == 0)
+      snprintf(line[2] + k, sizeof line[0] - k, "#15 Awards");
+    else
+      snprintf(line[2 + i] + k, sizeof line[0] - k, "#05%c%c \xA3%ld", 0xA7 + i, 0x8C + i,
+               (long)rd32(g, 0x5A7BCu + (uint32_t)(i - 1) * 4));
+  }
+  line[6][0] = '\0';
+  game_time(t, slowest);
+  snprintf(s, sizeof s, "#12Slowest Qual time #15\x89 %s", t);
+  fnd(line[7], sizeof line[0], s, 1, 36);
+  game_time(t, total / 6);
+  snprintf(s, sizeof s, "#12Average race time #15\x89 %s", t);
+  fnd(line[8], sizeof line[0], s, 1, 36);
+  hours = total / 216000.0;
+  decimals(text, sizeof text, miles / (hours == 0 ? 1 : hours));
+  snprintf(s, sizeof s, "#12Average speed     #15\x89 #02%s Mph", text);
+  fnd(line[9], sizeof line[0], s, 1, 36);
+  panel(px, 4, 640, 276, widest(a, 10) * 32 + 32, 10 * 36 + 32);
+  lines(g, px, 640, 276, 10 * 36 + 32, a, 10, 0);
+}
+
+void front_advice(struct sr *g, uint8_t *px)
+{
+  memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
+  info(g, px);
 }
 
 /* PROCd's j$ (line 9080): s at OS units x, y over its shadow in 9 */
