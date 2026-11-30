@@ -1095,9 +1095,9 @@ int front_faded(const struct front *f)
   return f->screen == NAME || f->screen == VIDEO;
 }
 
-int front_practice(const struct front *f)
+int front_revealed(const struct front *f)
 {
-  return f->screen == PRACTICE;
+  return f->screen == PRACTICE || f->screen == MAP;
 }
 
 int front_u(const struct front *f)
