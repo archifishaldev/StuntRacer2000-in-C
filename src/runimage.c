@@ -1180,7 +1180,6 @@ static int run(struct runimage *p)
   char                  date[40];
   const uint8_t        *scr;
   int                   replaying;
-  int                   recorded;
   int                   attract;
   uint32_t              scroll_at; /* PROCnb's scroll started, or 0 */
   int                   story;     /* PROCgb's Messages entry, or 0 */
@@ -1250,7 +1249,7 @@ static int run(struct runimage *p)
       return 1;
     racing = 1;
   }
-  recorded = 0;
+  f->recorded = 0;
   attract = 0;
   scroll_at = 0;
   story = 0;
@@ -1340,7 +1339,7 @@ static int run(struct runimage *p)
         if (k == KEY_BACK || (k == KEY_OK && !racing))    /* INKEY-113: Escape */
         {
           p->browse.on = 0;
-          recorded = 0;
+          f->recorded = 0;
           play(p, f->menu_music ? f->tune : NO_TUNE);
         }
         continue;
@@ -1405,7 +1404,7 @@ static int run(struct runimage *p)
       }
       else if (act == FRONT_INFO)     /* FNi and FNj: the track and its Rec file */
       {
-        recorded = 0;
+        f->recorded = 0;
         k = load_race(g, h->dir, f->d.series, f->practice_league, f->practice_track);
         if (k != 0)
           front_key(g, f, KEY_BACK);
@@ -1459,7 +1458,7 @@ static int run(struct runimage *p)
         f->drivers = 0;
         files(p, f->file, path, sizeof path);
         if (act != FRONT_REPLAY)
-          recorded = 0; /* kb% = FALSE: the session's recording is gone */
+          f->recorded = 0; /* kb% = FALSE: the session's recording is gone */
         if (act == FRONT_REPLAY)
         {
           game_replay(g);
@@ -1518,7 +1517,7 @@ static int run(struct runimage *p)
         }
         if (k == 4 && f->kind == GAME_QUALIFY)    /* line 3930: PROCMa(TRUE), then PROCh */
         {
-          recorded = 0;
+          f->recorded = 0;
           front_session_info(f);
           backdrop_begin(p);
           if (!f->fast)
@@ -1535,7 +1534,7 @@ static int run(struct runimage *p)
           racing = 1;
           break;
         }
-        recorded = 0; /* load_race cleared memory, the recording with it */
+        f->recorded = 0; /* load_race cleared memory, the recording with it */
         play(p, f->menu_music ? f->tune : NO_TUNE);
       }
     }
@@ -1624,7 +1623,7 @@ static int run(struct runimage *p)
           play(p, f->menu_music ? f->tune : NO_TUNE);
           continue;
         }
-        recorded = 1;
+        f->recorded = 1;
         if (f->two)
           game_finish2(g, &f->d, &f->other, &f->r);
         else
@@ -1672,7 +1671,7 @@ static int run(struct runimage *p)
         {
           scroll_at = idle;
         }
-        else if (recorded && rd32(g, 0x7BDF0) >= 300)
+        else if (f->recorded && rd32(g, 0x7BDF0) >= 300)
         {
           game_attract(g);
           p->attract_frames = 0;

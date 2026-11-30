@@ -410,7 +410,7 @@ The main menu's Statistics is PROCla: a row of the 17 tracks for each series, co
 
 ## Instant Replay
 
-After any session the front end offers its replay (PROCQ(FALSE), `game_replay`). PROCq runs with `_%` = −1, which keeps the players, and state 3. It clears the scanners and sets `!Ck%` (`[&75040]`) = 0, so no input player drives. Every car that took part (the `dh%` bytes at `&7BCCC`) follows its recording, so the players' cars replay the bits they recorded.
+After any session the front end offers its replay (PROCQ(FALSE), `game_replay`). While `kb%` holds the recording, the main menu shows Save Recording and Instant Replay (lines 670-680), practice and Killer show Instant Replay (lines 3050 and 3330) and the results screen takes R. A replay from practice or Killer returns to that menu. PROCq runs with `_%` = −1, which keeps the players, and state 3. It clears the scanners and sets `!Ck%` (`[&75040]`) = 0, so no input player drives. Every car that took part (the `dh%` bytes at `&7BCCC`) follows its recording, so the players' cars replay the bits they recorded.
 
 During a live race the input driver's tail (`&7557C`) records each player's bits into the player's stream slot (`[&75068]`, `[&7506C]`). The buffer for slot s is the `&1000` bytes from `[&75090]` + s·`&1000`, with `[&750C0 + s·4]` the current step. A step is a (bits, frames) byte pair and `&FF &FF` follows the last one. Each frame raises the current step's count to `now − [&750A8 + s·4] + 1`. A change of bits, or a count reaching 255, starts a new step (`&75674`). A full buffer notes its slot in `[&7505C]`. When the race ends (`&70AC4`) a live race stores its last frame in `[&7BDF0]`.
 

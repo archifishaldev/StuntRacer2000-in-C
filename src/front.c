@@ -52,11 +52,14 @@ static const struct button main_button[] =
   { "loadrecord", "Play Recording", 20, 16, 0, 11, 2 },
   { "config", "Configure Game", 8, -48, 0, 8, 1 },
   { "desktop", "Quit Game", 20, 16, 10, 11, 2 },
-  { "killer", "Killer", 20, 8, 0, 4, 2 }
+  { "killer", "Killer", 20, 8, 0, 4, 2 },
+  { "saverecord", "Save Recording", 20, 16, 2, 11, 2 },
+  { "replay", "Instant Replay", 20, 16, 4, 11, 2 }
 };
 
 /* PROCna's (lines 3030-3060), in pick_practice's order: the labels of the
- * solo toggle, League and Track come from face. Instant Replay is left out.
+ * solo toggle, League and Track come from face. hidden() drops Instant
+ * Replay without a recording.
  */
 static const struct button practice_button[] =
 {
@@ -67,11 +70,13 @@ static const struct button practice_button[] =
   { "advice", "Track Information", 20, 16, 0, 11, 2 },
   { "map", "View Track", 20, 16, 4, 11, 2 },
   { "demo", "Demonstration", 20, 16, 10, 8, 2 },
-  { "return", "Return to Menu", 20, 16, 10, 11, 2 }
+  { "return", "Return to Menu", 20, 16, 10, 11, 2 },
+  { "replay", "Instant Replay", 20, 16, 8, 8, 2 }
 };
 
 /* PROCva's (lines 3330-3350), in pick_killer's order: hidden() drops
- * Increase Lives at 99 and Decrease Lives at 1.
+ * Increase Lives at 99, Decrease Lives at 1 and Instant Replay without a
+ * recording.
  */
 static const struct button killer_button[] =
 {
@@ -79,7 +84,8 @@ static const struct button killer_button[] =
   { "track", NULL, 16, 8, 0, 4, 2 },
   { "next", "Increase Lives", 16, 8, 2, 3, 1 },
   { "previous", "Decrease Lives", 16, 0, 2, 4, 1 },
-  { "return", "Return to Menu", 20, 16, 10, 11, 2 }
+  { "return", "Return to Menu", 20, 16, 10, 11, 2 },
+  { "replay", "Instant Replay", 20, 16, 6, 11, 2 }
 };
 
 /* PROCwa's (lines 4911-4940), in game_buy's order, then Gear Ratios and
@@ -399,8 +405,9 @@ static const struct button *buttons(const struct front *f, int *n)
   }
 }
 
-/* the screen's buttons the original does not draw, as a bit mask: PROCva's
- * lives at 99 and 1 (lines 3340-3350); PROCwa's Masonic Help and Sabotage
+/* the screen's buttons the original does not draw, as a bit mask: Save
+ * Recording and Instant Replay without kb%'s recording (lines 670-680,
+ * 3050 and 3330); PROCva's lives at 99 and 1 (lines 3340-3350); PROCwa's Masonic Help and Sabotage
  * unless qualified outside the final, with a grid place to gain or no
  * sabotage yet (lines 4930-4940)
  */
@@ -410,8 +417,12 @@ static unsigned hidden(const struct front *f)
   int      open;
 
   hide = 0;
+  if (f->screen == MAIN)
+    hide = !f->recorded * (3u << 14);
+  if (f->screen == PRACTICE)
+    hide = !f->recorded << 8;
   if (f->screen == KILLER)
-    hide = (f->lives >= 99) << 2 | (f->lives <= 1) << 3;
+    hide = (f->lives >= 99) << 2 | (f->lives <= 1) << 3 | !f->recorded << 5;
   if (f->screen == GARAGE)
   {
     open = f->d.qualified && f->d.league != 5;
@@ -694,6 +705,8 @@ static int pick_practice(struct front *f)
   case 6:
     go(f, MAIN);
     return FRONT_DEMO;
+  case 8:   /* PROCQ(FALSE), back to this menu */
+    return FRONT_REPLAY;
   default:
     go(f, MAIN);
     return FRONT_MENU;
@@ -719,6 +732,8 @@ static int pick_killer(struct front *f)
   case 3:
     f->lives -= f->lives > 1;
     return FRONT_MENU;
+  case 5:
+    return FRONT_REPLAY;
   default:
     go(f, MAIN);
     return FRONT_MENU;
@@ -784,6 +799,10 @@ static int pick_main(struct front *f)
     if (f->killer == 0)
       f->killer = 1;
     return FRONT_MENU;
+  case 14:
+    return file_screen(f, 1, 0);
+  case 15:
+    return FRONT_REPLAY;
   default:
     return FRONT_QUIT;
   }
