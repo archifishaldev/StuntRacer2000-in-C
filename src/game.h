@@ -63,6 +63,10 @@ struct result
   int suspended;    /* more than three cars wrecked */
   int incomplete;   /* no lap finished: nothing counts */
   int crashed;    /* the driver's car was wrecked (PROCT's j%()) */
+  int penalty;    /* PROCRa: too short a distance driven, the times lost */
+  int laps;   /* !ze%: the laps the driver finished */
+  int32_t miles;    /* yl%: the distance driven, 1/100 mile */
+  double least;   /* f: 95% of the computer cars' shortest, 1/100 mile */
 };
 
 /* After a session: set up its instant replay (PROCQ(FALSE)); call

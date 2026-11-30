@@ -692,6 +692,40 @@ static void race(struct sr     *g,
   advance(d);
 }
 
+/* PROCRa (line 10980), player 1: the distance driven (yl%) under the
+ * minimum loses the session's times. The minimum is 95% of the shortest
+ * distance (fe%, &7BE1C) the computer cars drove, f; in qualifying the
+ * laps finished (!ze%, &6FC30) times f a lap (?Qa% laps), in a race f
+ * once all the laps are finished.
+ */
+static void penalty(struct sr *g, int kind, struct result *r)
+{
+  int32_t least;
+  int32_t k;
+  int32_t need;
+  int     laps;
+  int     i;
+
+  for (i = 0, least = 0; i < 6; i++)
+    if (i == 0 || rd32(g, 0x7BE1C + (uint32_t)i * 4) < least)
+      least = rd32(g, 0x7BE1C + (uint32_t)i * 4);
+  r->least = least * .95;
+  laps = rd8(g, 0x5A84C + 13);
+  r->laps = rd32(g, 0x6FC30);
+  if (kind == GAME_RACE)
+    need = r->laps < laps ? 0 : (int32_t)r->least;
+  else
+    need = laps > 0 ? (int32_t)(r->least / laps * r->laps) : 0;
+  k = (int32_t)(130.0 * rd32(g, 0x708B8) / 81731);  /* PROCS's p */
+  r->miles = (int32_t)(100.0 * k / 36000);
+  if (r->miles < need)
+  {
+    r->penalty = 1;
+    wr32(g, 0x71094, 35999);
+    wr32(g, 0x6FC38, 35999);
+  }
+}
+
 void game_finish(struct sr     *g,
                  struct driver *d,
                  int            kind,
@@ -717,6 +751,8 @@ void game_finish(struct sr     *g,
    */
   r->crashed = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (kind == GAME_RACE ? (uint32_t)d->grid : 0) * 4) + 252) != 0;
   stats(g, d, 0, r->crashed);
+  if (kind != GAME_PRACTICE)
+    penalty(g, kind, r);
   if (kind == GAME_PRACTICE)
   {
     d->practices++;

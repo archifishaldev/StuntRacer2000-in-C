@@ -177,6 +177,24 @@ int main(void)
   assert(game_load_original(&e, path) == -2);
   remove(path);
 
+  /* PROCRa: 18/100 mile in 2 of 3 laps, the computer cars' least 300:
+   * under 285 / 3 * 2 the time is lost; with no lap finished, nothing
+   */
+  game_new(&e, "ACE");
+  cars(g);
+  for (i = 0; i < 6; i++)
+    wr32(g, 0x7BE1C + (uint32_t)i * 4, 300 + i * 100);
+  wr8(g, 0x5A84C + 13, 3);
+  wr32(g, 0x6FC30, 2);
+  wr32(g, 0x708B8, 81731 * 50);
+  wr32(g, 0x71094, 300);
+  game_finish(g, &e, GAME_QUALIFY, 1, 1, &r);
+  assert(r.penalty && r.miles == 18 && r.laps == 2 && r.time[r.place] == 35999);
+  wr32(g, 0x6FC30, 0);
+  wr32(g, 0x71094, 300);
+  game_finish(g, &e, GAME_QUALIFY, 1, 1, &r);
+  assert(!r.penalty);
+
   game_time(t, 754);
   assert(strcmp(t, "01:15.4") == 0);
   game_time(t, 35998);

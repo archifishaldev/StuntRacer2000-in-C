@@ -1550,6 +1550,16 @@ static int run(struct runimage *p)
         play(p, f->menu_music ? f->tune : NO_TUNE);
         save_options(p->options_path, f);
       }
+      else if (act == FRONT_RESULTS && front_backdrop(f))  /* PROCT after PROCRa */
+      {
+        backdrop_begin(p);
+        if (!f->fast)
+          click(p, "Zoom", -15, ZOOM_PITCH);
+      }
+      else if (act == FRONT_RESULTS)
+      {
+        reveal(p);
+      }
       else if (act == FRONT_SHOW_KEYS)   /* PROCua: FNk(TRUE) on the track loaded */
       {
         story = front_show_keys(f);
@@ -1800,6 +1810,10 @@ static int run(struct runimage *p)
           backdrop_begin(p);
           if (!f->fast)
             click(p, "Zoom", -15, ZOOM_PITCH);
+        }
+        else if (f->r.penalty)
+        {
+          reveal(p);  /* line 11120 */
         }
         save_drivers(f, p->driver_path, p->driver2_path);
         /* PROCp, or the Finale for the final (lines 12540 and 12610) */

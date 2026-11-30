@@ -17,7 +17,7 @@
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY, KILLER, NOTICE, SHOW };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY, KILLER, NOTICE, SHOW, PENALTY };
 
 const char *const front_control[CONTROLS] =
 {
@@ -935,6 +935,11 @@ static int screen_key(struct sr *g, struct front *f, int key)
     return name_key(f, key);
   if (f->screen == VIDEO)
     return video_key(f, key);
+  if (f->screen == PENALTY)   /* PROCh, line 11130 */
+  {
+    go(f, RESULTS);
+    return FRONT_RESULTS;
+  }
   if (f->screen == NOTICE)    /* PROCh, line 7330 */
   {
     go(f, f->back);
@@ -1167,7 +1172,7 @@ int front_main(const struct front *f)
 
 void front_results(struct front *f)
 {
-  go(f, RESULTS);
+  go(f, f->r.penalty ? PENALTY : RESULTS);
 }
 
 void front_font(struct sr *g)
@@ -2719,25 +2724,67 @@ static void notice(struct sr *g, uint8_t *px, int renamed)
 }
 
 /* PROCd(j$, style, 640, cy, 0, 0, 0, TRUE, 0, TRUE) (lines 8460-9100):
- * j$ in a framed panel 156 high, a "!" title 1180 wide at 654 with the
- * ERROR sprite to its left and the "!" left as a space, any other 32 a letter and 64 more at 512; j$
- * in 15 over its shadow in 9
+ * j$ in a framed panel 156 high at cy, a "!" title 1180 wide with the
+ * ERROR sprite to its left and the "!" left as a space, any other 32 a
+ * letter and 64 more; j$ in 15 over its shadow in 9
  */
 static void warning(struct sr  *g,
                     uint8_t    *px,
                     int         style,
                     int         bang,
+                    int         cy,
                     const char *s)
 {
   int half;
-  int cy;
 
   half = ((int)strlen(s) + bang) * 16;  /* the "!" counted */
-  cy = bang ? 654 : 512;
   panel(px, style, 640, cy, bang ? 1180 : 2 * half + 64, 156);
   if (bang)
     sprite(g, px, "error", 640 - half - 72, cy - 68, 1);
   shadowed_at(g, px, 640 - half, cy, s);
+}
+
+/* PROCRa (lines 11030-11130): the marshals' penalty, FNd's lines padded to
+ * 36 letters
+ */
+static void penalty(struct sr *g, uint8_t *px, const struct front *f)
+{
+  const struct result *r;
+  char                 lap[16];
+  char                 a[16];
+  char                 b[16];
+  char                 line[2][80];
+  const char          *text[2];
+  int                  i;
+  int                  most;
+  const char          *c;
+  int                  m;
+
+  r = &f->r;
+  warning(g, px, 4, 1, 812, "    Race Marshalls Issue Penalty");
+  decimals(lap, sizeof lap, r->least / 100 / rd8(g, 0x5A84Cu + 13));   /* S$ */
+  decimals(a, sizeof a, r->miles / 100.0);
+  decimals(b, sizeof b, r->least / 100 / rd8(g, 0x5A84Cu + 13) * r->laps);
+  snprintf(line[0], sizeof line[0], "#02%s Completed #15%s #02Miles", f->d.name, a);
+  snprintf(line[1], sizeof line[1], "#15Minimum =%d laps * %sM = #02%s M", r->laps, lap, b);
+  text[0] = line[0];
+  text[1] = line[1];
+  for (i = 0, most = 0; i < 2; i++)  /* p% TRUE: the panel fitted */
+  {
+    for (c = line[i], m = 0; *c != '\0'; c++)
+      m += *c == '#' ? -2 : 1;
+    if (m > most)
+      most = m;
+  }
+  panel(px, 3, 640, 312, most * 32 + 32, 2 * 36 + 32);
+  lines(g, px, 640, 312, 2 * 36 + 32, text, 2, 0);
+  decimals(a, sizeof a, r->least / 100);
+  snprintf(line[0], sizeof line[0], "#05Minimum distance (Race) \x89#15%s #05Miles", a);
+  snprintf(line[1], sizeof line[1], "#05Minimum distance (Lap)  \x89#12%s #05Miles", lap);
+  snprintf(line[0] + strlen(line[0]), sizeof line[0] - strlen(line[0]), "%*s", 36 + 9 - (int)strlen(line[0]), "");
+  snprintf(line[1] + strlen(line[1]), sizeof line[1] - strlen(line[1]), "%*s", 36 + 9 - (int)strlen(line[1]), "");
+  panel(px, 1, 640, 562, 36 * 32 + 32, 2 * 36 + 32);
+  lines(g, px, 640, 562, 2 * 36 + 32, text, 2, 0);
 }
 
 void front_draw(struct sr          *g,
@@ -2763,7 +2810,7 @@ void front_draw(struct sr          *g,
     return;
   }
   memset(px, BLACK, FRONT_W * FRONT_H);
-  if (f->screen != MAP && f->screen != NOTICE)
+  if (f->screen != MAP && f->screen != NOTICE && f->screen != PENALTY)
     centre(g, px, 8, RED, "STUNT RACER 2000");
   switch (f->screen)
   {
@@ -2836,6 +2883,9 @@ void front_draw(struct sr          *g,
   case INFO:
     info(g, px);
     break;
+  case PENALTY:
+    penalty(g, px, f);
+    break;
   case NOTICE:
     notice(g, px, f->renamed);
     break;
@@ -2846,5 +2896,5 @@ void front_draw(struct sr          *g,
   if (f->note != NULL)
     centre(g, px, 236, RED, f->note);
   if (f->warn != NULL)
-    warning(g, px, f->warn_style, f->warn != hiya, f->warn);
+    warning(g, px, f->warn_style, f->warn != hiya, f->warn != hiya ? 654 : 512, f->warn);
 }
