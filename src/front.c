@@ -232,7 +232,9 @@ void front_swap(struct front *f)
  * PROCP) */
 static int file_screen(struct front *f, int saving, int drivers)
 {
+  f->back = f->screen;
   go(f, VIDEO);
+  f->row = 2;   /* oj% = 3 (line 9320) */
   f->saving = saving;
   f->drivers = drivers;
   f->file[0] = '\0';
@@ -860,11 +862,36 @@ static int name_key(struct front *f, int key)
   return FRONT_MENU;
 }
 
-/* a file's name, letters and digits only as it is part of a file name */
+/* FNy's file chosen to load: oj% - 1, the first when there are fewer
+ * than 3
+ */
+static int chosen(const struct front *f)
+{
+  return f->row < f->listed ? f->row : 0;
+}
+
+/* a file's name, letters and digits only as it is part of a file name; to
+ * load, FNy's choice (lines 9400-9460): up and down move it, any key
+ * abandons when there are none
+ */
 static int video_key(struct front *f, int key)
 {
   size_t n;
 
+  if (!f->saving)
+  {
+    f->row = chosen(f);
+    if (key == KEY_UP && f->row > 0)
+      f->row--;
+    if (key == KEY_DOWN && f->row < f->listed - 1)
+      f->row++;
+    if (key == KEY_OK && f->listed > 0)
+      snprintf(f->file, sizeof f->file, "%s", f->list[f->row]);
+    else if (key == KEY_BACK || f->listed == 0)
+      f->file[0] = '\0', key = KEY_BACK;
+    else
+      return FRONT_MENU;
+  }
   n = strlen(f->file);
   if (key == KEY_DELETE && n > 0)
   {
@@ -872,11 +899,11 @@ static int video_key(struct front *f, int key)
   }
   else if (key == KEY_BACK)
   {
-    go(f, MAIN);
+    go(f, f->back);
   }
   else if (key == KEY_OK && n > 0)
   {
-    go(f, MAIN);
+    go(f, f->back);
     if (f->drivers)
       return f->saving ? FRONT_SAVE_DRIVER : FRONT_LOAD_DRIVER;
     return f->saving ? FRONT_SAVE_VIDEO : FRONT_LOAD_VIDEO;
@@ -2483,6 +2510,134 @@ void front_video(struct sr *g, uint8_t *px, const char *date)
   centre(g, px, 185, 8, line);
 }
 
+/* PROCd's text (lines 8840-9050): a[0] to a[n - 1] from 16 left of half
+ * the longest (codes not counted), 36 apart down from the panel's top, each
+ * in 15 over its shadow in 9; with hi, row hi in 15 and the others in 8.
+ */
+static void lines(struct sr        *g,
+                  uint8_t          *px,
+                  int               cx,
+                  int               cy,
+                  int               h,
+                  const char *const a[],
+                  int               n,
+                  int               hi)
+{
+  const char *p;
+  int         most;
+  int         m;
+  int         i;
+  int         x;
+  int         y;
+
+  most = 0;
+  for (i = 0; i < n; i++)
+  {
+    for (p = a[i], m = 0; *p != '\0'; p++, m++)
+      if (*p == '#')
+        p += 2, m--;
+    if (m > most)
+      most = m;
+  }
+  x = cx - (most * 16 - 16);
+  for (i = 0; i < n; i++)
+  {
+    y = cy + 20 + h / 2 - 36 * (i + 1);
+    coded(g, px, x >> 2, (1023 - y) >> 2, -9, a[i]);
+    coded(g, px, (x - 8) >> 2, (1023 - y - 8) >> 2, hi == 0 || hi == i + 1 ? WHITE : 8, a[i]);
+  }
+}
+
+/* PROCd's j$ (line 9080): s at OS units x, y over its shadow in 9 */
+static void shadowed_at(struct sr  *g,
+                        uint8_t    *px,
+                        int         x,
+                        int         y,
+                        const char *s)
+{
+  put(g, px, x >> 2, (1023 - y) >> 2, 9, s);
+  put(g, px, (x - 8) >> 2, (1023 - y - 8) >> 2, WHITE, s);
+}
+
+/* FNy's panels over the screen the file was chosen from (lines 9170-9460):
+ * to save, the files there are four a row and PROCma's or PROCP's "Save >"
+ * (PROCFa, line 9470); to load, five of them with the chosen one in the
+ * middle
+ */
+static void file_panels(struct sr *g, uint8_t *px, const struct front *f)
+{
+  char        text[20][48];
+  const char *a[20];
+  const char *kind;
+  int         n;
+  int         i;
+  int         j;
+  int         k;
+
+  kind = f->drivers ? "Driver" : "Video";
+  for (i = 0; i < 20; i++)
+    a[i] = text[i];
+  if (!f->saving)
+  {
+    if (f->listed == 0)
+    {
+      panel(px, 1, 640, 654, 1180, 156);   /* j$ "!  No Files Available" */
+      shadowed_at(g, px, 640 - 21 * 16, 654, "  No Files Available");
+      return;
+    }
+    panel(px, 4, 640, 512, 800, 320);
+    box(px, 240 >> 2, (1023 - 480 - 128) >> 2, 800 >> 2, 256 >> 2, 3);
+    for (i = 0; i < 5; i++)
+    {
+      j = chosen(f) + i - 2;
+      if (j < 0 || j >= f->listed)
+        text[i][0] = '\0';
+      else
+        snprintf(text[i], sizeof text[i], "%s%-2d: %-10s", i == 2 ? "Load >" : "      ", j + 1, f->list[j]);
+    }
+    lines(g, px, 640, 480, 256, a, 5, 3);
+    return;
+  }
+  if (f->listed == 0)
+  {
+    panel(px, 4, 640, 256, 576, 156);
+    shadowed_at(g, px, 640 - 16 * 16, 256, "No Files On Disc");
+  }
+  else
+  {
+    snprintf(text[1], sizeof text[1], "%d %s%sOn Disc", f->listed, kind, f->listed > 1 ? "s " : " ");
+    k = (37 - (int)strlen(text[1])) / 2;
+    snprintf(text[0], sizeof text[0], "#12%*s%s%*s", k, "", text[1], 37 - k - (int)strlen(text[1]), "");
+    text[1][0] = '\0';
+    for (n = 2, i = 0; i < f->listed && n < 20; n++)
+    {
+      for (k = 0; k < 4 && i < f->listed; k++, i++)
+        snprintf(text[n] + 9 * k, sizeof text[n] - 9 * (size_t)k, "%-9s", f->list[i]);
+    }
+    if (f->listed <= 39)
+    {
+      panel(px, 4, 640, 256, 37 * 32 + 32, n * 36 + 32);
+      lines(g, px, 640, 256, n * 36 + 32, a, n, 0);
+    }
+    else
+    {
+      panel(px, 4, 640, 256, 1200, 470);
+      lines(g, px, 640, 256, 470, a, 13, 0);
+    }
+  }
+  panel(px, 1, 640, 654, 1180, 156);
+  if (f->drivers)
+    snprintf(text[0], sizeof text[0], "Save Driver %d", f->who + 1);
+  else
+    snprintf(text[0], sizeof text[0], "Save Video ");
+  lines(g, px, 640, 654, 156, a, 1, 0);
+  box(px, 416 >> 2, (1023 - 650) >> 2, 448 >> 2, 40 >> 2, 9);
+  box(px, 408 >> 2, (1023 - 658) >> 2, 448 >> 2, 40 >> 2, 1);
+  snprintf(text[0], sizeof text[0], "Save >%s_", f->file);
+  put(g, px, 416 >> 2, (1023 - 642) >> 2, 9, text[0]);
+  put(g, px, 408 >> 2, (1023 - 650) >> 2, WHITE, text[0]);
+}
+
 /* Line 7330's PROCd, or PROCab's: a$(1-3) in a panel of style 1 at 640,
  * 654, each line in 15 over its shadow in 9, from 8 left of half the
  * longest, colour codes not counted (34 letters, PROCab's 29)
@@ -2523,8 +2678,18 @@ void front_draw(struct sr          *g,
   int     i;
   int     y;
   uint8_t digits[5];
+  struct front under;
 
   d = &f->d;
+  if (f->screen == VIDEO)
+  {
+    under = *f;
+    under.screen = f->back;
+    under.note = NULL;
+    front_draw(g, &under, px, bound);
+    file_panels(g, px, f);
+    return;
+  }
   memset(px, BLACK, FRONT_W * FRONT_H);
   if (f->screen != MAP && f->screen != NOTICE)
     centre(g, px, 8, RED, "STUNT RACER 2000");
@@ -2601,22 +2766,6 @@ void front_draw(struct sr          *g,
     break;
   case MAP:
     map(g, px, f);
-    break;
-  case VIDEO:
-    snprintf(line, sizeof line, f->saving ? "Save %s as" : "Load %s", f->drivers ? "driver" : "video");
-    centre(g, px, 80, WHITE, line);
-    snprintf(line, sizeof line, "%s_", f->file);
-    centre(g, px, 100, YELLOW, line);
-    /* FNy: "n Videos On Disc" (saving) or "Available", four a row */
-    if (f->listed > 0)
-      snprintf(line, sizeof line, "%d %s%s %s", f->listed, f->drivers ? "Driver" : "Video",
-               f->listed > 1 ? "s" : "", f->saving ? "On Disc" : "Available");
-    else
-      snprintf(line, sizeof line, "No Files %s", f->saving ? "On Disc" : "Available");
-    centre(g, px, 118, YELLOW, line);
-    for (i = 0; i < f->listed; i++)
-      put(g, px, i % 4 * 80, 132 + i / 4 * 9, WHITE, f->list[i]);
-    centre(g, px, 228, GREY, "Return: OK   Escape: back");
     break;
   }
   if (f->note != NULL)
