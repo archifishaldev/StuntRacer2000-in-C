@@ -46,7 +46,7 @@ static const struct button main_button[] =
   { "spend", "Garage", 0, -48, 5, 6, 1 },
   { "stats1", "Statistics", 0, -48, 10, 6, 1 },
   { "graph", "Gear Ratios", 0, -48, 8, 6, 1 },
-  { "keys", "Controls", 0, -48, 11, 8, 1 },
+  { "keys", "Show Keys", 0, -48, 11, 8, 1 },
   { "next", "Change Driver", 0, -48, 7, 6, 1 },
   { "newplayer1", "New Player", 0, -48, 6, 6, 1 },
   { "loadrecord", "Play Recording", 20, 16, 0, 11, 2 },
@@ -54,7 +54,8 @@ static const struct button main_button[] =
   { "desktop", "Quit Game", 20, 16, 10, 11, 2 },
   { "killer", "Killer", 20, 8, 0, 4, 2 },
   { "saverecord", "Save Recording", 20, 16, 2, 11, 2 },
-  { "replay", "Instant Replay", 20, 16, 4, 11, 2 }
+  { "replay", "Instant Replay", 20, 16, 4, 11, 2 },
+  { "con1", "Controls", 0, -48, 9, 6, 1 }
 };
 
 /* PROCna's (lines 3030-3060), in pick_practice's order: the labels of the
@@ -781,9 +782,9 @@ static int pick_main(struct front *f)
     go(f, GEARS);
     f->full = 1;
     return FRONT_MENU;
-  case 7:
-    go(f, KEYS);
-    return FRONT_MENU;
+  case 7:   /* WHEN22: PROCua (line 1360) */
+    go(f, SHOW);
+    return FRONT_SHOW_KEYS;
   case 8:
     front_swap(f);
     return FRONT_MENU;
@@ -805,6 +806,9 @@ static int pick_main(struct front *f)
     return file_screen(f, 1, 0);
   case 15:
     return FRONT_REPLAY;
+  case 16:
+    go(f, KEYS);
+    return FRONT_MENU;
   default:
     return FRONT_QUIT;
   }
@@ -932,8 +936,7 @@ static int screen_key(struct sr *g, struct front *f, int key)
   }
   if (f->screen == SHOW)    /* PROCh, line 1910 */
   {
-    go(f, KEYS);
-    f->row = BINDINGS;
+    go(f, MAIN);
     return FRONT_MENU;
   }
   if (f->screen == STORY)   /* PROCh, line 12580 */
