@@ -102,7 +102,8 @@ The data is 8-bit signed linear.
 
 | File | Voice | Used for |
 |---|---|---|
-| `Engine`, `EMOD` | `Engine` | engines (channels 1 and 3) |
+| `Engine` | `Engine` | engines (channels 1 and 3) |
+| `EMOD` | `Engine` | unused: another engine, loaded by neither build |
 | `Mod2` | `WHEELMD` | skids on tarmac |
 | `grass_skid` | `grass_skid` | skids on grass |
 | `BottomOut` | `BottomOut` | landing hard |

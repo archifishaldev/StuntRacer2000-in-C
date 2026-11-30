@@ -98,8 +98,8 @@ bad:
 
 int snd_load(struct sr *g, const char *dir)
 {
-  /* ponytail: EMOD (another "Engine") is the front end's choice by
-   * config; the game loads Engine.
+  /* EMOD (another "Engine" voice, its samples different) is on the disc
+   * but nothing loads it: the game loads Engine (line 220).
    */
   static const char *const file[] = { "BottomOut", "CheckPt", "Engine", "ExplodeMD2", "Finished", "Fuzz",
                                       "grass_skid", "Lap", "Mod2", "SCrash", "Start", "Transport", "Zoom"
