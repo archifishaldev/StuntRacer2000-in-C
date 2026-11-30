@@ -8,8 +8,8 @@ Screen wipes (Vb% &7460C, h% &749F8)
   details and PROCd's notices: check what it shows and whether it matters.
 
 Front end
-- FNk(TRUE) zoom backdrop before the attract-mode title (PROCua) and the
-  race marshals' notices (PROCab, line 7330).
+- PROCua (Show Keys) and PROCab (renamed track or video) are left out, so
+  their FNk(TRUE) zooms are too; line 7330's notice has it.
 
 Approximations to revisit
 - Gear optimiser: a fixed count of tries stands for the original's 7.5 s

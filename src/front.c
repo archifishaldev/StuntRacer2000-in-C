@@ -16,7 +16,7 @@
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY, KILLER };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY, KILLER, NOTICE };
 
 const char *const front_control[CONTROLS] =
 {
@@ -825,6 +825,11 @@ static int screen_key(struct sr *g, struct front *f, int key)
     return name_key(f, key);
   if (f->screen == VIDEO)
     return video_key(f, key);
+  if (f->screen == NOTICE)    /* PROCh, line 7330 */
+  {
+    go(f, f->back);
+    return FRONT_MENU;
+  }
   if (f->screen == STORY)   /* PROCh, line 12580 */
   {
     go(f, RESULTS);
@@ -966,7 +971,13 @@ int front_picture(const struct front *f)
 int front_backdrop(const struct front *f)
 {
   /* PROCMa(TRUE), and PROCT's PROCXa (line 6200) when there is no picture */
-  return f->screen == INFO || f->screen == STORY || (f->screen == RESULTS && front_picture(f) == 0);
+  return f->screen == INFO || f->screen == STORY || f->screen == NOTICE || (f->screen == RESULTS && front_picture(f) == 0);
+}
+
+void front_suspended(struct front *f)
+{
+  f->back = f->screen;
+  go(f, NOTICE);
 }
 
 void front_session_info(struct front *f)
@@ -2167,6 +2178,27 @@ void front_video(struct sr *g, uint8_t *px, const char *date)
   centre(g, px, 185, 8, line);
 }
 
+/* Line 7330's PROCd: a$(1-3) in a panel of style 1 at 640, 654, each line
+ * in 15 over its shadow in 9, from 8 left of half the longest (34 letters)
+ */
+static void notice(struct sr *g, uint8_t *px)
+{
+  static const char *const text[] =
+  {
+    "Race Marshalls have suspended this", "Driver for posession of a suspect", "        Track I.D Card"
+  };
+  int i;
+  int y;
+
+  panel(px, 1, 640, 654, 1180, 156);
+  for (i = 0; i < 3; i++)
+  {
+    y = 654 + 20 + 78 - 36 * (i + 1);
+    os_put(g, px, 640 - (34 * 16 - 16), y, 9, text[i]);
+    os_put(g, px, 640 - (34 * 16 - 16) - 8, y + 8, WHITE, text[i]);
+  }
+}
+
 void front_draw(struct sr          *g,
                 const struct front *f,
                 uint8_t            *px,
@@ -2179,7 +2211,7 @@ void front_draw(struct sr          *g,
 
   d = &f->d;
   memset(px, BLACK, FRONT_W * FRONT_H);
-  if (f->screen != MAP)
+  if (f->screen != MAP && f->screen != NOTICE)
     centre(g, px, 8, RED, "STUNT RACER 2000");
   switch (f->screen)
   {
@@ -2243,6 +2275,9 @@ void front_draw(struct sr          *g,
     break;
   case INFO:
     info(g, px);
+    break;
+  case NOTICE:
+    notice(g, px);
     break;
   case MAP:
     map(g, px, f);

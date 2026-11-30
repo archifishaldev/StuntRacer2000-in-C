@@ -67,6 +67,7 @@ struct front
   int pressed;    /* fb%: "Do not press" was pressed once */
   int starting;   /* Track information before the session loaded */
   int from;   /* the screen Gear Ratios returns to: the garage or the main menu */
+  int back;   /* the screen the marshals' notice returns to */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */
@@ -96,6 +97,11 @@ void front_swap(struct front *f);
  * information, and the results when there is no picture for them.
  */
 int front_backdrop(const struct front *f);
+
+/* The race marshals' notice (line 7330) over FNk(TRUE)'s view of the
+ * loaded track: a driver file failed its check. A key goes back.
+ */
+void front_suspended(struct front *f);
 
 /* Track information for the session loaded (line 3930, before qualifying),
  * until a key starts it.

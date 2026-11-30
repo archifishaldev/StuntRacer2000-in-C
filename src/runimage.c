@@ -1374,7 +1374,14 @@ static int run(struct runimage *p)
           f->have = 1;
           save_drivers(f, p->driver_path, p->driver2_path);
         }
-        f->note = k == 0 ? "Driver loaded" : k == -2 ? "Suspended: suspect Track I.D Card" : "Cannot load the driver";
+        f->note = k == 0 ? "Driver loaded" : "Cannot load the driver";
+        if (k == -2)    /* line 7330: FNk(TRUE), then the notice */
+        {
+          front_suspended(f);
+          backdrop_begin(p);
+          if (!f->fast)
+            click(p, "Zoom", -15, ZOOM_PITCH);
+        }
       }
       else if (act == FRONT_SAVE_VIDEO)
       {
