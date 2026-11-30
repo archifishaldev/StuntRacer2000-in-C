@@ -174,6 +174,8 @@ static int rows(int screen)
 
 static void go(struct front *f, int screen)
 {
+  if (screen == MAIN && rand() % 10 == 0)   /* line 510 */
+    f->title = 1 - f->title;
   f->screen = screen;
   f->row = 0;
   f->note = NULL;
@@ -182,6 +184,7 @@ static void go(struct front *f, int screen)
 void front_init(struct front *f, int have_driver)
 {
   f->bind = -1;
+  f->title = 1;   /* hb% (line 300) */
   f->lives = 3;
   f->others = 1;    /* ab% = 0: "Other Players" */
   f->practice_league = 1;
@@ -1899,11 +1902,12 @@ static void options(struct sr *g, uint8_t *px, const struct front *f)
   put(g, px, 848 >> 2, (1023 - 140) >> 2, f->car_detail ? WHITE : 0, "Car Detail");
 }
 
-/* PROCha's clock (line 770) with its hands from TIME$ (line 820), and the
- * driver's name (line 590)
+/* PROCha's title in SRText's glyphs (line 530), its clock (line 770) with
+ * its hands from TIME$ (line 820), and the driver's name (line 590)
  */
 static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
 {
+  int        n;
   time_t     now;
   struct tm *tm;
   double     s;
@@ -1911,6 +1915,12 @@ static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
   int        i;
   int        j;
 
+  n = g->letters;   /* PRINT, not PROCa: no typing */
+  if (f->title == 0)
+    put(g, px, 400 / 4, (1023 - 546) / 4, YELLOW, "\xF4\xF5\xF6\xF7\xF8\xF9\xFA\xFB\xE4\xE5\xE6\xE7\xEF\xF0\xF1");
+  else
+    put(g, px, 360 / 4, (1023 - 546) / 4, YELLOW, "\xF4\xF5\xF6\xF7\xF8\xF9\xFA\xF3\xDD\xDE\xDF\xE0\xE1\xE2\xE3\xF2\xEF\xF0\xF1");
+  g->letters = n;
   sprite(g, px, "clock", 20 + 9 * 100 - 50, 16 + 896 - 11 * 80, 1);
   now = time(NULL);
   tm  = localtime(&now);

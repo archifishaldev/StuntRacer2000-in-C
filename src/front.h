@@ -35,6 +35,7 @@ struct front
   int kind;   /* the session to run: GAME_PRACTICE... */
   int others;   /* practice with the computer cars */
   int two;    /* a two-player session */
+  int title;    /* hb%: the main menu's title glyphs, 0 or 1 */
   int killer;   /* Killer's track, 1 or 2 (0: off) */
   int32_t lives;    /* Killer's lives, 1-99 */
   int32_t map_x;    /* View Track (PROCLa): Tk%, the plan's offset across */

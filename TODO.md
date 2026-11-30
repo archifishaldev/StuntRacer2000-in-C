@@ -2,10 +2,6 @@
 
 Features of the original game that the port lacks. Line numbers are those of `!RunImage` (`orig/re/runimage.bas`).
 
-## Screens
-
-- **Main menu title glyphs** (line 530).
-
 ## Front end
 
 - **Idle routine at 20 seconds** (FNm, line 980). Between 20 and 27.5 seconds of each 20-second cycle in a menu, `Kb%` (Control code, `b%(7)!488`) is called every 10 centiseconds. Unknown: find out what it does.
