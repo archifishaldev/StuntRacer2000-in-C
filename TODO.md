@@ -4,7 +4,6 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 ## Front end
 
-- **Letter-by-letter titles** (PROCa). The port draws the title whole, then plays the clicks.
 - **Garage bar arrowheads** (PROCG).
 - **Killer lives in big digits** (PROCPa). The port prints them in the small font.
 - **Instant Replay buttons** on the menus. The replay is offered only after a session.

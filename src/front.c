@@ -1097,7 +1097,16 @@ void front_font(struct sr *g)
       g->font[glyph][r] = (uint32_t)rd32(g, FONT + (uint32_t)(glyph * 32 + r * 4));
 }
 
-/* Text at pixel x, y in colour c, each glyph's pixels recoloured. */
+/* Count a glyph: 0 when PROCa's typing has not reached it. */
+static int typed(struct sr *g)
+{
+  g->letters++;
+  return g->shown == 0 || g->letters < g->shown;
+}
+
+/* Text at pixel x, y in colour c, each glyph's pixels recoloured; while
+ * typing (g->shown) only the glyphs typed so far.
+ */
 static void put(struct sr  *g,
                 uint8_t    *px,
                 int         x,
@@ -1115,7 +1124,8 @@ static void put(struct sr  *g,
     ch = (unsigned char)*s - 32;
     if (ch >= 96)   /* SRText's from 128 */
     {
-      g->letters++;
+      if (!typed(g))
+        continue;
       for (r = 0; r < 8; r++)
         for (b = 0; b < 8; b++)
           if (g->text[ch + 32][r] << b & 0x80)
@@ -1124,7 +1134,8 @@ static void put(struct sr  *g,
     }
     if (ch < 0 || ch >= GLYPHS)
       continue;
-    g->letters++;
+    if (!typed(g))
+      continue;
     for (r = 0; r < 8; r++)
     {
       w = g->font[ch][r];
@@ -1698,12 +1709,18 @@ static void shadowed(struct sr  *g,
                      int         c,
                      const char *s)
 {
+  int n;
   int i;
   int j;
 
+  n = g->letters;   /* each letter typed with its shadow */
   for (j = -4; j <= 4; j += 4)
     for (i = -4; i <= 4; i += 4)
+    {
+      g->letters = n;
       os_put(g, px, x - i, y - j, 9, s);
+    }
+  g->letters = n;
   os_put(g, px, x, y, c, s);
 }
 
@@ -1908,6 +1925,7 @@ static void options(struct sr *g, uint8_t *px, const struct front *f)
 static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
 {
   int        n;
+  int        shown;
   time_t     now;
   struct tm *tm;
   double     s;
@@ -1916,11 +1934,14 @@ static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
   int        j;
 
   n = g->letters;   /* PRINT, not PROCa: no typing */
+  shown = g->shown;
+  g->shown = 0;
   if (f->title == 0)
     put(g, px, 400 / 4, (1023 - 546) / 4, YELLOW, "\xF4\xF5\xF6\xF7\xF8\xF9\xFA\xFB\xE4\xE5\xE6\xE7\xEF\xF0\xF1");
   else
     put(g, px, 360 / 4, (1023 - 546) / 4, YELLOW, "\xF4\xF5\xF6\xF7\xF8\xF9\xFA\xF3\xDD\xDE\xDF\xE0\xE1\xE2\xE3\xF2\xEF\xF0\xF1");
   g->letters = n;
+  g->shown = shown;
   sprite(g, px, "clock", 20 + 9 * 100 - 50, 16 + 896 - 11 * 80, 1);
   now = time(NULL);
   tm  = localtime(&now);
@@ -1931,9 +1952,14 @@ static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
     line(px, 940, 102, (int)(sin(s) * 24) + 940, (int)(cos(s) * 24) + 102, WHITE);
     line(px, 940, 102, (int)(sin(o) * 36) + 940, (int)(cos(o) * 36) + 102, YELLOW);
   }
+  n = g->letters;
   for (j = -2; j <= 2; j++)
     for (i = -2; i <= 2; i++)
+    {
+      g->letters = n;
       put(g, px, 150 / 4 + i, (1023 - 430) / 4 + j, 9, f->d.name);
+    }
+  g->letters = n;
   put(g, px, 150 / 4, (1023 - 430) / 4, RED, f->d.name);
 }
 

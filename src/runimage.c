@@ -101,6 +101,8 @@ struct runimage
   uint32_t              was[W * H]; /* the screen before a reveal */
   uint32_t              reveal_at;  /* when the reveal started, or 0 */
   int                   typing;     /* the next screen shown has PROCa's typed titles */
+  uint32_t              typed_at;   /* when PROCa's typing started, or 0 */
+  int                   clicked;    /* the letters typed so far */
   uint32_t              fade_at;    /* when PROCia's fade started, or 0 */
   int                   playing;    /* the tune playing */
   struct intro          intro;
@@ -1070,23 +1072,35 @@ static void click(struct runimage *p,
 }
 
 /* PROCa (line 14130) types a title letter by letter: after each letter a
- * "Start" click one time in 2 and a vsync's wait one time in 8. Not with
- * Fast Menu (go% = FALSE).
- * ponytail: the text shows whole and then the clicks rattle, 5 ms a letter;
- * a letter at a time needs front_draw to stop part way.
+ * "Start" click one time in 2 and a vsync's wait one time in 8, about 7 ms
+ * a letter. Not with Fast Menu (go% = FALSE). The screen's glyphs are
+ * typed in the order front_draw puts them.
  */
-static void chatter(struct runimage *p, int letters)
-{
-  int i;
+#define LETTER_MS 7
 
-  if (p->f.fast)
-    return;
-  for (i = 0; i < letters; i++)
-  {
+static void type_start(struct runimage *p)
+{
+  p->typing = 0;
+  p->typed_at = p->f.fast ? 0 : ticks(p) | 1;
+  p->clicked = 0;
+}
+
+/* The glyphs typed by now, for g->shown. */
+static int type_shown(const struct runimage *p)
+{
+  return p->typed_at ? 1 + (int)((ticks(p) - p->typed_at) / LETTER_MS) : 0;
+}
+
+/* After a frame of `letters` glyphs: the clicks of the letters typed in it,
+ * and the end of the typing once they all are.
+ */
+static void type_clicks(struct runimage *p, int letters)
+{
+  for (; p->clicked < letters && p->clicked < p->g->shown - 1; p->clicked++)
     if (rand() % 2 == 0)
       click(p, "Start", -10, 16640);
-    delay(p, rand() % 8 == 0 ? 20 : 5);
-  }
+  if (p->clicked >= letters)
+    p->typed_at = 0;
 }
 
 /* Load the track and the session's settings: 4 when the session is ready
@@ -1253,6 +1267,7 @@ static int run(struct runimage *p)
       if (ev.type == SR_PRESS)
       {
         idle = ticks(p);
+        p->typed_at = 0;  /* PROCa takes no keys: a key ends the typing */
         panel_at -= 5000; /* PROCg(5): a key ends the panel */
         if (p->lb.at)    /* PROClb: keys wait */
           continue;
@@ -1528,15 +1543,19 @@ static int run(struct runimage *p)
       menu_sound(p);
     if (!racing)
       grid = -1;
+    if (p->browse.on && p->browse.step >= 0)
+    {
+      lock(p);
+      browse_frame(p);  /* the flight's end types its screen */
+      unlock(p);
+    }
+    if (p->typing && !racing)
+      type_start(p);
+    p->typing = 0;
     g->letters = 0;
+    g->shown = type_shown(p);
     if (p->browse.on)
     {
-      if (p->browse.step >= 0)
-      {
-        lock(p);
-        browse_frame(p);
-        unlock(p);
-      }
       scr = screen_at(g, (uint32_t)rd32(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
       for (i = 0; i < W * H / 2; i++)
       {
@@ -1682,7 +1701,13 @@ static int run(struct runimage *p)
           reveal(p);
           p->backdrop.step = -2;
           story_at = (ticks(p) + (story >= 6 ? 3000 : 0)) | 1; /* PROCg(3), line 12570 */
-          p->typing = front_typed(f);
+          if (front_typed(f))   /* the panel typed from its first frame */
+          {
+            type_start(p);
+            g->letters = 0;
+            g->shown = type_shown(p);
+            front_draw(g, f, menu, bound);
+          }
         }
         if (p->backdrop.step >= 0)
         {
@@ -1713,9 +1738,8 @@ static int run(struct runimage *p)
         front_scroll(g, menu, 0, (int32_t)((ticks(p) - scroll_at) / 20));
       present(p, frame == shot_at, menu, picture(p, front_picture(f)));
     }
-    if (p->typing && !racing)
-      chatter(p, g->letters);
-    p->typing = 0;
+    if (p->typed_at)
+      type_clicks(p, g->letters);
     if (frame++ == shot_at)
       quit = 1;
     next += FRAME_MS;

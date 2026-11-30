@@ -31,6 +31,7 @@ struct sr
   uint32_t     font[SR_GLYPHS][8];     /* the front end's font, from the memory image */
   uint8_t      text[256][8];           /* Code.SRText's characters (load_text) */
   int          letters;                /* glyphs the front end has drawn, for PROCa's typing */
+  int          shown;                  /* 0, or 1 + the glyphs drawn so far of PROCa's typing */
   uint8_t      icons[0x8000];          /* Code.Icons, a sprite file without its size word */
   struct snd   snd;
   struct music music;
