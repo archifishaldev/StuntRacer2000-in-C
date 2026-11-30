@@ -67,6 +67,7 @@ struct browse
   int     to;     /* sn%: the car the flight goes to */
   int     step;   /* the flight's frame, or -1 */
   int     player;   /* a%(i%, 25): the player's grid slot */
+  int     button;   /* the button chosen (front_browse_key) */
   int     league;
   int     track;
   int32_t path[FLIGHT][5];  /* Ac%: w%!56, !100, !104, !60 and !240 */
@@ -803,6 +804,7 @@ static void browse_begin(struct runimage *p, int league, int track)
 
   g = p->g;
   b = &p->browse;
+  b->button = 5;    /* Play */
   cam = grid_car(g, 6);
   detail(g, p->f.detail, 1); /* !rk% = 0 */
   wr32(g, 0x6FC5C, 1);
@@ -1243,6 +1245,7 @@ static int run(struct runimage *p)
           p->browse.info = k != KEY_OK && k != KEY_BACK ? p->browse.info : 0;
           continue;
         }
+        k = front_browse_key(&p->browse.button, k);
         if (k == 'i' || k == 'I') /* Information: PROCib */
         {
           browse_info(p, 1);
@@ -1483,7 +1486,7 @@ static int run(struct runimage *p)
                      p->browse.slot,
                      game_rating(g, &f->d, p->browse.league, p->browse.track, p->browse.slot, p->browse.player),
                      game_rating_name(game_rating(g, &f->d, p->browse.league, p->browse.track, p->browse.slot,
-                                                  p->browse.player)));
+                                                  p->browse.player)), p->browse.button);
       present(p, frame == shot_at, menu, NULL);
     }
     else if (racing && panel && ticks(p) - panel_at < 5000)

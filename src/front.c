@@ -139,6 +139,20 @@ static const struct button option_button[] =
   { "return", "Main Menu", 20, 8, 10, 4, 2 }
 };
 
+/* FNk's (lines 13350-13370), in front_browse_key's order. ponytail:
+ * Previous and Next Driver stay at the first and last car, where the
+ * original hides them.
+ */
+static const struct button browse_button[] =
+{
+  { "previous", "Previous Driver", 0, 0, 0, 11, 2 },
+  { "next", "Next Driver", 0, 0, 2, 11, 2 },
+  { "info", "Information", 0, 0, 4, 11, 2 },
+  { "advice", "Advice for Racers", 0, 0, 6, 11, 2 },
+  { "graph", "Performance", 0, 0, 8, 11, 2 },
+  { "go", "Play", 0, 0, 10, 11, 2 }
+};
+
 #define N(a) (int)(sizeof a / sizeof a[0])
 static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
 static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
@@ -1016,49 +1030,6 @@ static void decimals(char *out, size_t size, double v)
  * Rec file's times at de% (&7BCD8, qualifying), ge% (&7BCF0, race) and
  * distances at fe% (&7BE1C, 1/100 mile).
  */
-/* PROCLa (line 10710): the plan in a window of 257 x 160 at (32, 78) on
- * colour 14, drawn on the game's screen by &C480 and gl% then copied, with
- * the compass, the zoom and the offsets (Tk% and Uk% / 81731) over it.
- */
-static void map(struct sr *g, uint8_t *px, const struct front *f)
-{
-  const uint32_t win = 0x1FEC000u + 160 * 78 + 16;
-  const uint8_t *s;
-  char line[48];
-  char text[49];
-  int x;
-  int y;
-
-  for (y = 0; y < 160; y++)
-    for (x = 0; x < 129; x++)
-      *screen_at(g, win + (uint32_t)(y * 160 + x)) = 0xEE;
-  poly_window(g, win, 256, 159);
-  world_map(g, 0, f->map_zoom, f->map_x, f->map_y, 0, 3);  /* F% = 0, G% as PROCda leaves it */
-  for (y = 0; y < 160; y++)
-  {
-    s = screen_at(g, win + (uint32_t)(y * 160));
-    for (x = 0; x < 128; x++)
-    {
-      px[(78 + y) * FRONT_W + 32 + 2 * x] = s[x] & 15;
-      px[(78 + y) * FRONT_W + 33 + 2 * x] = s[x] >> 4;
-    }
-  }
-  snprintf(line, sizeof line, "League %ld  Track %ld", (long)f->practice_league, (long)f->practice_track);
-  centre(g, px, 28, YELLOW, line);
-  text_at(g, text, sizeof text, 0x5A84Cu + 24);
-  snprintf(line, sizeof line, "'%s'", text);
-  centre(g, px, 44, WHITE, line);
-  snprintf(line, sizeof line, "Zoom %d", (int)f->map_zoom - 6);
-  put(g, px, 34, 80, WHITE, line);
-  put(g, px, 157, 80, WHITE, "N");
-  put(g, px, 157, 228, WHITE, "S");
-  put(g, px, 34, 154, WHITE, "W");
-  put(g, px, 278, 154, WHITE, "E");
-  snprintf(line, sizeof line, "%.1f  %.1f", fabs(f->map_x / 81731.0), fabs(f->map_y / 81731.0));
-  centre(g, px, 60, GREEN, line);
-  centre(g, px, 244, GREY, "Arrows move  +/- zoom  Escape back");
-}
-
 static void info(struct sr *g, uint8_t *px)
 {
   static const char *const rating[] =
@@ -1327,6 +1298,65 @@ static void panel(uint8_t *px, int style, int cx, int cy, int w, int h)
   box(px, x >> 2, (1023 - y - h) >> 2, w >> 2, h >> 2, style == 1 ? 0 : style == 4 ? 3 : 6);
   for (i = 0; i < 5; i++)
     outline(px, x - 4 * (i + 1), y - 4 * (i + 1), w + 8 * (i + 1), h + 8 * (i + 1), ring[i]);
+}
+
+/* PROCLa (line 10710): the plan in a window of 257 x 160 at (32, 78) on
+ * colour 14, drawn on the game's screen by &C480 and gl% then copied, with
+ * the compass, the zoom and the offsets (Tk% and Uk% / 81731) over it.
+ */
+static void map(struct sr *g, uint8_t *px, const struct front *f)
+{
+  static const char *const arrow[] = { "previous", "next", "up", "down", "zoomup", "zoomdown", "return" };
+  const uint32_t win = 0x1FEC000u + 160 * 78 + 16;
+  const uint8_t *s;
+  struct button  b;
+  char line[48];
+  char text[49];
+  int x;
+  int y;
+  int i;
+
+  panel(px, 3, 640, 900, 1024, 128);
+  panel(px, 1, 640, 392, 1024, 630);
+  for (i = 0; i < 7; i++)   /* line 10720: PROCe(40, 0), shown only */
+  {
+    b.ox = 40;
+    b.oy = 0;
+    b.col = i + 2;
+    b.row = 2;
+    b.type = 1;
+    button_at(&b, &x, &y);
+    sprite(g, px, arrow[i], x, y, 1);
+    outline(px, x - 4, y - 4, button_size(1), button_size(1), 9);
+  }
+  for (y = 0; y < 160; y++)
+    for (x = 0; x < 129; x++)
+      *screen_at(g, win + (uint32_t)(y * 160 + x)) = 0xEE;
+  poly_window(g, win, 256, 159);
+  world_map(g, 0, f->map_zoom, f->map_x, f->map_y, 0, 3);  /* F% = 0, G% as PROCda leaves it */
+  for (y = 0; y < 160; y++)
+  {
+    s = screen_at(g, win + (uint32_t)(y * 160));
+    for (x = 0; x < 128; x++)
+    {
+      px[(78 + y) * FRONT_W + 32 + 2 * x] = s[x] & 15;
+      px[(78 + y) * FRONT_W + 33 + 2 * x] = s[x] >> 4;
+    }
+  }
+  snprintf(line, sizeof line, "League %ld  Track %ld", (long)f->practice_league, (long)f->practice_track);
+  centre(g, px, 28, YELLOW, line);
+  text_at(g, text, sizeof text, 0x5A84Cu + 24);
+  snprintf(line, sizeof line, "'%s'", text);
+  centre(g, px, 44, WHITE, line);
+  snprintf(line, sizeof line, "Zoom %d", (int)f->map_zoom - 6);
+  put(g, px, 34, 80, WHITE, line);
+  put(g, px, 157, 80, WHITE, "N");
+  put(g, px, 157, 228, WHITE, "S");
+  put(g, px, 34, 154, WHITE, "W");
+  put(g, px, 278, 154, WHITE, "E");
+  snprintf(line, sizeof line, "%.1f  %.1f", fabs(f->map_x / 81731.0), fabs(f->map_y / 81731.0));
+  put(g, px, 66, (1023 - 104) >> 2, GREEN, line);   /* PROCf at 264, 104 and 332, 104 */
+  centre(g, px, 244, GREY, "Arrows move  +/- zoom  Escape back");
 }
 
 /* PROCv and PROCw (lines 15080 and 9160): GCOL 16,1's pattern (VDU 23,2,
@@ -1669,15 +1699,32 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
   memcpy(px, top, sizeof top);
 }
 
+int front_browse_key(int *chosen, int key)
+{
+  static const int act[] = { KEY_LEFT, KEY_RIGHT, 'i', 'a', 'p', KEY_OK };
+
+  if (key == KEY_LEFT || key == KEY_RIGHT || key == KEY_UP || key == KEY_DOWN)
+  {
+    *chosen = nearest(browse_button, N(browse_button), *chosen, key);
+    return 0;
+  }
+  return key == KEY_OK ? act[*chosen] : key;
+}
+
 void front_browse(struct sr  *g,
                   uint8_t    *px,
                   const char *name,
                   int         slot,
                   int         rating,
-                  const char *word)
+                  const char *word,
+                  int         chosen)
 {
   static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th" };
-  char line[48];
+  const char *label;
+  char        line[48];
+  int         x;
+  int         y;
+  int         i;
 
   snprintf(line, sizeof line, "Entrant : %s", name);  /* line 13380 */
   centre(g, px, 70, YELLOW, line);
@@ -1685,10 +1732,15 @@ void front_browse(struct sr  *g,
   centre(g, px, 150, WHITE, line);
   snprintf(line, sizeof line, "RATING : %d (%s)", rating, word);
   centre(g, px, 162, 4, line);
-  /* PROCb's buttons, as keys */
-  put(g, px, 8, 220, WHITE, slot > 0 ? "< Previous" : "");
-  put(g, px, 264, 220, WHITE, slot < 5 ? "Next >" : "");
-  centre(g, px, 236, WHITE, "Return Play I Info P Perf A Advice");
+  panel(px, 3, 640, 248, 900, 64);
+  for (i = 0; i < N(browse_button); i++)
+  {
+    button_at(&browse_button[i], &x, &y);
+    sprite(g, px, browse_button[i].sprite, x, y, 2);
+    outline(px, x - 4, y - 4, button_size(2), button_size(2), i == chosen ? WHITE : 9);
+  }
+  label = browse_button[chosen].label;   /* PROCu(640, 256) */
+  put(g, px, (640 + 16) / 4 - 4 * (int)strlen(label), (1024 - 256 - 4) / 4, WHITE, label);
 }
 
 void front_entrants(struct sr           *g,
@@ -1841,7 +1893,8 @@ void front_draw(struct sr          *g,
 
   d = &f->d;
   memset(px, BLACK, FRONT_W * FRONT_H);
-  centre(g, px, 8, RED, "STUNT RACER 2000");
+  if (f->screen != MAP)
+    centre(g, px, 8, RED, "STUNT RACER 2000");
   switch (f->screen)
   {
   case MAIN:

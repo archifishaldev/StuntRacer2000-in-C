@@ -143,14 +143,24 @@ int front_picture(const struct front *f);
 void front_video(struct sr *g, uint8_t *px, const char *date);
 
 /* FNk (line 13350): the entrant browser's text over its view of grid slot
- * `slot`: the entrant's name, position and rating with its word.
+ * `slot`: the entrant's name, position and rating with its word, and its
+ * buttons with `chosen` framed.
  */
 void front_browse(struct sr  *g,
                   uint8_t    *px,
                   const char *name,
                   int         slot,
                   int         rating,
-                  const char *word);
+                  const char *word,
+                  int         chosen);
+
+/* A key in the entrant browser: the arrows move `chosen` between its
+ * buttons (and give 0); Return gives the chosen button's key: KEY_LEFT and
+ * KEY_RIGHT for Previous and Next Driver, 'i', 'a' and 'p' for
+ * Information, Advice and Performance and KEY_OK for Play. Others are
+ * given back.
+ */
+int front_browse_key(int *chosen, int key);
 
 /* PROCib (line 13840): the browser's Information, a table of the six
  * entrants (the player in slot `player`) on the loaded track.
