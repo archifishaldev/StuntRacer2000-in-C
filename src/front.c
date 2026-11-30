@@ -1632,62 +1632,6 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
   put(g, px, (x + 16) / 4 - 4 * (int)strlen(chosen), (1024 - y - 4) / 4, WHITE, chosen);
 }
 
-/* PROCG (line 5190): a bar of height k at OS units x, y, in two colours a
- * side, lo below 80 (or 1), mid to 140 (or 2) and hi above, k / 2 over it.
- * ponytail: the arrowhead at the top is left out.
- */
-static void bar(struct sr *g,
-                uint8_t   *px,
-                int        x,
-                int        k,
-                int        step,
-                const int  c[6],
-                int        number)
-{
-  char line[8];
-  int  edge[4];
-  int  i;
-  int  y;
-  int  top;
-
-  edge[0] = 0;
-  edge[1] = step == 1 ? 1 : 80;
-  edge[2] = step == 1 ? 2 : 140;
-  edge[3] = 1 << 20;
-  for (i = 0; i < 3 && k > edge[i]; i++)
-  {
-    top = k < edge[i + 1] ? k : edge[i + 1];
-    y = (1023 - (272 + top - 16)) >> 2;
-    box(px, (x + 4) >> 2, y, 50 >> 2, (top - edge[i]) >> 2, c[i * 2]);
-    box(px, (x + 54) >> 2, y, 50 >> 2, (top - edge[i]) >> 2, c[i * 2 + 1]);
-  }
-  if (number)
-  {
-    snprintf(line, sizeof line, "%d", k / 2);
-    put(g, px, (x + 32) >> 2, (1023 - (272 + k + 8)) >> 2, WHITE, line);
-  }
-}
-
-/* PROCwa's player sprite, money (PROCPa) and bars (lines 4950-4980) */
-static void garage(struct sr *g, uint8_t *px, const struct front *f)
-{
-  static const int c[5][6] =
-  {
-    { 7, 8, 0, 1, 1, 2 }, { 7, 8, 3, 4, 4, 5 }, { 0, 2, 6, 7, 7, 8 }, { 0, 2, 0, 2, 0, 2 }, { 7, 8, 7, 8, 7, 8 }
-  };
-  char line[24];
-
-  sprite(g, px, f->who ? "newplayer2" : "newplayer1", 64, 584, 2);
-  box(px, 280 >> 2, (1023 - 734) >> 2, 916 >> 2, 154 >> 2, 3);
-  snprintf(line, sizeof line, "%ld cr", (long)f->d.money);
-  put(g, px, 576 >> 2, (1023 - 680) >> 2, WHITE, line);
-  bar(g, px, 72, (int)f->d.grip, 0, c[0], 1);
-  bar(g, px, 272, (int)f->d.engine * 200 / 300, 0, c[1], 1);
-  bar(g, px, 472, (int)f->d.nitro * 2, 0, c[2], 1);
-  bar(g, px, 672, (int)f->d.turbo * 200, 1, c[3], 0);
-  bar(g, px, 872, (int)f->d.scanner * 200, 1, c[4], 0);
-}
-
 /* Text at OS units x, y (its top left, as VDU 5 prints it) */
 static void os_put(struct sr  *g,
                    uint8_t    *px,
@@ -1773,6 +1717,129 @@ static void procf(struct sr *g,
     ch[0] = (char)189;
     os_put(g, px, x + 4, y, c, ch);
   }
+}
+
+/* PLOT 117 (VDU 25,117) in colour c: the parallelogram with corners a, b,
+ * c and a + c - b, OS units.
+ */
+static void quad(uint8_t *px,
+                 int      ax,
+                 int      ay,
+                 int      bx,
+                 int      by,
+                 int      cx,
+                 int      cy,
+                 int      c)
+{
+  int vx[4];
+  int vy[4];
+  int k;
+  int x0;
+  int x1;
+  int y0;
+  int y1;
+  int i;
+  int j;
+  int x;
+  int y;
+  int cross;
+  int sign;
+
+  vx[0] = ax, vy[0] = ay, vx[1] = bx, vy[1] = by, vx[2] = cx, vy[2] = cy;
+  vx[3] = ax + cx - bx, vy[3] = ay + cy - by;
+  x0 = FRONT_W, x1 = 0, y0 = FRONT_H, y1 = 0;
+  for (k = 0; k < 4; k++)
+  {
+    x0 = vx[k] / 4 < x0 ? vx[k] / 4 : x0;
+    x1 = vx[k] / 4 + 1 > x1 ? vx[k] / 4 + 1 : x1;
+    y0 = (1023 - vy[k]) / 4 < y0 ? (1023 - vy[k]) / 4 : y0;
+    y1 = (1023 - vy[k]) / 4 + 1 > y1 ? (1023 - vy[k]) / 4 + 1 : y1;
+  }
+  for (j = y0 < 0 ? 0 : y0; j < y1 && j < FRONT_H; j++)
+    for (i = x0 < 0 ? 0 : x0; i < x1 && i < FRONT_W; i++)
+    {
+      x = i * 4 + 2;
+      y = 1023 - (j * 4 + 2);
+      sign = 0;
+      for (k = 0; k < 4; k++)
+      {
+        cross = (vx[(k + 1) & 3] - vx[k]) * (y - vy[k]) - (vy[(k + 1) & 3] - vy[k]) * (x - vx[k]);
+        if (cross != 0 && sign != 0 && (cross > 0) != (sign > 0))
+          break;
+        if (cross != 0)
+          sign = cross;
+      }
+      if (k == 4)
+        px[j * FRONT_W + i] = (uint8_t)c;
+    }
+}
+
+/* PROCG (line 5190) with bf% TRUE: a bar of height k at OS units x, y
+ * from the top down, a band at a time, each in two colours a side and
+ * slanted: lo to 80 (or 1), mid to 140 (or 2) and hi above, with lines in
+ * colour 9 down its middle and along its top. The first band has an
+ * arrowhead in colour top over a patch of 6, and with number PROCf's k / 2
+ * and "%" over it.
+ */
+static void bar(struct sr *g,
+                uint8_t   *px,
+                int        x,
+                int        y,
+                int        k,
+                int        step,
+                int        top,
+                const int  c[6],
+                int        number)
+{
+  int lo;
+  int hi;
+  int first;
+  int base;
+  int i;
+
+  lo = step ? 1 : 80;
+  hi = step ? 2 : 140;
+  first = 1;
+  do
+  {
+    if (first)
+    {
+      quad(px, x + 4, y + k + 20, x + 4, y + k - 16, x + 104, y + k - 16, 6);
+      quad(px, x + 54, y + k, x + 4, y + k - 16, x + 54, y + k - 32, top);
+    }
+    base = k > hi ? hi : k > lo ? lo : 0;
+    i = k > hi ? 2 : k > lo ? 1 : 0;
+    quad(px, x + 54, y + k - 32, x + 4, y + k - 16, x + 4, y + base - 16, c[i * 2]);
+    quad(px, x + 54, y + k - 32, x + 54, y + base - 32, x + 104, y + base - 16, c[i * 2 + 1]);
+    line(px, x + 54, y + k - 32, x + 54, y + base - 32, 9);
+    line(px, x + 54, y + k - 32, x + 4, y + k - 16, 9);
+    line(px, x + 54, y + k - 32, x + 104, y + k - 16, 9);
+    if (first && number)
+      procf(g, px, 1, x + 32, y + k + 8, k / 2, WHITE);
+    k = k < lo ? -1 : k < hi ? lo - 1 : hi - 1;
+    first = 0;
+  }
+  while (k != -1);
+}
+
+/* PROCwa's player sprite, money (PROCPa) and bars (lines 4950-4980) */
+static void garage(struct sr *g, uint8_t *px, const struct front *f)
+{
+  static const int c[5][6] =
+  {
+    { 7, 8, 0, 1, 1, 2 }, { 7, 8, 3, 4, 4, 5 }, { 0, 2, 6, 7, 7, 8 }, { 0, 2, 0, 2, 0, 2 }, { 7, 8, 7, 8, 7, 8 }
+  };
+  char line[24];
+
+  sprite(g, px, f->who ? "newplayer2" : "newplayer1", 64, 584, 2);
+  box(px, 280 >> 2, (1023 - 734) >> 2, 916 >> 2, 154 >> 2, 3);
+  snprintf(line, sizeof line, "%ld cr", (long)f->d.money);
+  put(g, px, 576 >> 2, (1023 - 680) >> 2, WHITE, line);
+  bar(g, px, 72, 272, (int)f->d.grip, 0, 0, c[0], 1);
+  bar(g, px, 272, 272, (int)f->d.engine * 200 / 300, 0, 3, c[1], 1);
+  bar(g, px, 472, 272, (int)f->d.nitro * 2, 0, 7, c[2], 1);
+  bar(g, px, 672, 264, (int)f->d.turbo * 200, 1, 12, c[3], 0);
+  bar(g, px, 872, 264, (int)f->d.scanner * 200, 1, 12, c[4], 0);
 }
 
 /* FNq (lines 7730-7990) with ci% TRUE and di% 0, over the origin 164,
