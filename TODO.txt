@@ -14,8 +14,6 @@ Front end
 Approximations to revisit
 - Gear optimiser: a fixed count of tries stands for the original's 7.5 s
   search (src/game.c).
-- load.c: numbered driver names until PROCA's league tables (FNe) are used
-  (check whether this comment is now stale).
 - race.c: attract-mode exit on any key ([&6FB4C], &70174) and the
   attract-mode countdown with its restarts ([&6FCC8]) are left out.
 - model.c: OS_Word 4 interval timer (&249E4) left 0.

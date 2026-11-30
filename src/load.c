@@ -225,8 +225,8 @@ int load_race(struct sr  *g,
   /* PROC`a: the computer cars follow their recordings, the player does not */
   for (s = 0; s < 6; s++)
     wr32(g, 0x75024 + s * 4, s != 4);
-  /* ponytail: PROCA takes the drivers from the league tables (FNe);
-   * numbered names until the front end exists.
+  /* Numbered names for a track loaded alone (the tests): game_setup puts
+   * PROCA's in from the driver and the league tables.
    */
   for (s = 0; s < 6; s++)
   {
