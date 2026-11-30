@@ -395,6 +395,13 @@ The game never sets the palette with VDU 19 or OS_Word &0C (only the fade in
 the EventV handler touches it). The race palette was read from the kernel's
 VIDC copy at `&1388` in the race dump: `&008 &00A &00F &050 &0A0 &0F0 &500 &A00
 &F44 &000 &555 &666 &0FF &F83 &181 &FFF` (VIDC1 `&BGR`, 4 bits a gun).
+BASIC's PROCfb(?Ma%) (line 16670, before a race at line 10500 and in FNk)
+sets colours 13 and 14, the sky and the ground, with COLOUR from the track
+type's 8 bytes at Zp% (`&6E09C`, Control's word 126): Country (the dump's),
+Arctic, Desert and Lunar (series 1 tracks 21 and 32, series 2 tracks 14 and
+23: a purple sky over grey). The colours stay until the next call, so the
+menus after a race keep them. The port calls it at the same places: PROCq's
+`start` and FNk's `browse_begin` and `backdrop_begin` in `src/runimage.c`.
 
 ## Input
 

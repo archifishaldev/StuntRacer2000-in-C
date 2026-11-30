@@ -671,6 +671,23 @@ static int confirm(struct runimage *p)
   return 1;
 }
 
+/* PROCfb(?Ma%) (line 16670): colours 13 and 14, the sky and the ground,
+ * from the track type's 8 bytes at Zp% (Control's word 126): Country,
+ * Arctic, Desert or Lunar. COLOUR's 8 bits a gun are cut to VIDC1's 4.
+ * PROCq (line 10500: start) and FNk (line 13140: browse_begin and
+ * backdrop_begin) call it; the colours stay until the next call.
+ */
+static void procfb(struct runimage *p)
+{
+  uint32_t eq;
+  int      c;
+
+  eq = (uint32_t)rd32(p->g, 0x6DE54u + 504) + (uint32_t)rd8(p->g, 0x5A84Cu + 4) * 8;  /* Zp%, ?Ma% */
+  for (c = 0; c < 2; c++, eq += 4)
+    p->pal[13 + c] = 0xFF000000u | (rd8(p->g, eq) >> 4) * 0x110000u | (rd8(p->g, eq + 1) >> 4) * 0x1100u |
+                     (rd8(p->g, eq + 2) >> 4) * 0x11u;
+}
+
 /* The race screen, or the front end's screen `menu` over the picture `pic`
  * (or none), into px.
  */
@@ -1029,6 +1046,7 @@ static int start(struct runimage *p, const struct front *f)
   /* runimage 10510: with music while driving the car sounds move to
    * channels 5-8 (Ok% = 4)
    */
+  procfb(p);  /* line 10500 */
   base = f->drive_music ? 4 : 0;
   wr32(g, 0x70D8C, base);
   wr32(g, 0x5ACDC, base);
@@ -1071,6 +1089,7 @@ static void browse_begin(struct runimage *p, int league, int track)
   g = p->g;
   b = &p->browse;
   b->button = 5;    /* Play */
+  procfb(p);        /* line 13140 */
   cam = grid_car(g, 6);
   detail(g, p->f.detail, 1); /* !rk% = 0 */
   wr32(g, 0x6FC5C, 1);
@@ -1121,6 +1140,7 @@ static void backdrop_begin(struct runimage *p)
   int        i;
 
   g = p->g;
+  procfb(p);  /* line 13140 */
   detail(g, p->f.detail, 1);
   wr32(g, 0x6FC5C, 1); /* !Qk% = 1: CALL od% */
   race_start(g);
@@ -1530,6 +1550,7 @@ static int run(struct runimage *p)
   {
     if (load_race(g, h->dir, 1, h->league, h->track) != 0)
       return 1;
+    procfb(p);
     detail(g, 0, 1);
     if (!race_start(g))
       return 1;
