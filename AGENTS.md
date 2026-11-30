@@ -8,8 +8,8 @@ Engine reimplementation of the Acorn Archimedes game Stunt Racer 2000 in C99, wi
 
 ## Build and test
 
-- `make` builds `build/sr2000` and runs the unit tests (`make test` for the tests alone).
-- `make difftest` compares the C against the original code (needs `orig/` and the `.venv`).
+- `cmake -B build && cmake --build build` builds `build/sr2000`; `ctest --test-dir build` runs the unit tests.
+- `cmake --build build --target difftest` compares the C against the original code (needs `orig/` and the `.venv`).
 
 ## Code style
 

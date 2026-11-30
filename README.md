@@ -27,13 +27,15 @@ The port is tested against the 1998 figures. The 1993 release has no `Tracks-S2`
 
 ## Building
 
-You need a C99 compiler, `make`, `pkg-config` and SDL3.
+You need a C99 compiler, CMake 3.20 or later and SDL3.
 
 ```sh
-make
+cmake -B build
+cmake --build build
+ctest --test-dir build
 ```
 
-This builds `build/sr2000` and runs the unit tests. `make test` runs the tests alone.
+This builds `build/sr2000` and runs the unit tests.
 
 ## Running
 
@@ -86,7 +88,7 @@ Redefine them, keyboard or controller, from Controls on the main menu.
 
 ## Testing against the original
 
-`make difftest` runs translated routines side by side with the original ARM code under emulation and compares their results. It needs the game files and a memory dump under `orig/`, and a Python virtual environment in `.venv` with `unicorn` and `capstone`.
+`cmake --build build --target difftest` runs translated routines side by side with the original ARM code under emulation and compares their results. It needs the game files and a memory dump under `orig/`, and a Python virtual environment in `.venv` with `unicorn` and `capstone`.
 
 ## Status
 

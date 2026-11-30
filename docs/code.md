@@ -155,8 +155,8 @@ only `sr2000.h`.
 | `&5D830` nearest car each side                                                                                | `car_nearest`                                        | `loop`                            |
 | `&6FCD0` race start, `&710F8` setup, `&6EA40` grid, `&750DC` streams                                          | `race_start`                                         | `start`                           |
 | front end file loads and race settings                                                                        | `load_race`                                          | `start`                           |
-| front end season rules (`PROCN`, `PROCq`, `PROC_a`, `PROC\`a`, `PROCA`, `FN\``, `PROCSa`, `PROCGa`, `PROCwa`) | `game_setup`, `game_finish`, `game_buy`, `game_gear` | `make test`                       |
-| SoundChannels SWIs (ROM) and the voice modules                                                                | `snd_attach`, `snd_control`, `snd_mix`               | every test (SWI log), `make test` |
+| front end season rules (`PROCN`, `PROCq`, `PROC_a`, `PROC\`a`, `PROCA`, `FN\``, `PROCSa`, `PROCGa`, `PROCwa`) | `game_setup`, `game_finish`, `game_buy`, `game_gear` | `ctest`                       |
+| SoundChannels SWIs (ROM) and the voice modules                                                                | `snd_attach`, `snd_control`, `snd_mix`               | every test (SWI log), `ctest` |
 
 ## Starting a race from the files
 

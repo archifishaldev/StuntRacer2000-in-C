@@ -5,7 +5,7 @@ Both start from the same memory image (a race dump). Each test calls one routine
 in Unicorn (tools/armcall.py) and its C version (build/libsr.so, loaded with
 ctypes), then compares the results and the whole memory image &0-&80000.
 
-Usage: difftest.py DUMP [TEST ...]     (make difftest)
+Usage: difftest.py DUMP [TEST ...]     (cmake --build build --target difftest)
        difftest.py GAMEDIR start tracks music fuzz   (from the game files)
 """
 import ctypes
