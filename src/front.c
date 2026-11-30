@@ -1097,7 +1097,12 @@ int front_faded(const struct front *f)
 
 int front_revealed(const struct front *f)
 {
-  return f->screen == PRACTICE || f->screen == MAP;
+  return f->screen == PRACTICE || f->screen == MAP || f->screen == GEARS;
+}
+
+int front_garage(const struct front *f)
+{
+  return f->screen == GARAGE;
 }
 
 int front_u(const struct front *f)
