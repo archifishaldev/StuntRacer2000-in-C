@@ -2191,17 +2191,21 @@ static void garage(struct sr *g, uint8_t *px, const struct front *f)
  * labels, ki%'s two runs from a standing start drawn each 12 steps (full
  * nitro in 2 and "Full", a boost each fourth step in 5 and "1/3 Full")
  * and lines in 8 from the steps where the first reaches 60 and 120 mph
- * (N%!36 and N%!40).
+ * (N%!36 and N%!40). With bi% TRUE (lines 8010-8050) each run's 0-60 and
+ * 0-120 times in seconds and top speed (130 * N%!0 / 81731) go beside the
+ * graph, the first's in 2 and the second's in 5 and 192 lower.
  */
 static void fnq(struct sr    *g,
                 uint8_t      *px,
                 const int32_t gear[4],
                 int32_t       engine,
-                int           ai)
+                int           ai,
+                int           bi)
 {
+  static const char *const label[3] = { "\xC0\xC1", "\xC0\xC2\xC3", "\xC6\xC7\xC8\xC9" };
   int32_t n[GEAR_WORDS];
   int32_t v[GEAR_STEPS];
-  int32_t at[2];
+  int32_t at[2][3];
   int     ox;
   int     oy;
   int     c;
@@ -2249,11 +2253,9 @@ static void fnq(struct sr    *g,
     for (i = 0; i < 4; i++)
       n[4 + i] = (int32_t)(gear[i] * 628.7);
     game_gear_test(n, v);
-    if (run == 0)
-    {
-      at[0] = n[9];
-      at[1] = n[10];
-    }
+    at[run][0] = n[9];
+    at[run][1] = n[10];
+    at[run][2] = n[0];
     c = run == 0 ? 2 : 5;
     x = 4;
     y = 32;
@@ -2278,10 +2280,29 @@ static void fnq(struct sr    *g,
   }
   for (i = 0; i < 2; i++)
   {
-    if (at[i] != -1)
+    if (at[0][i] != -1)
     {
-      line(px, ox + 2 * at[i], oy + 32, ox + 2 * at[i], oy + 96 + 96 * i, 8);
-      line(px, ox + 2 * at[i], oy + 96 + 96 * i, ox + 770, oy + 96 + 96 * i, 8);
+      line(px, ox + 2 * at[0][i], oy + 32, ox + 2 * at[0][i], oy + 96 + 96 * i, 8);
+      line(px, ox + 2 * at[0][i], oy + 96 + 96 * i, ox + 770, oy + 96 + 96 * i, 8);
+    }
+  }
+  if (!bi)
+    return;
+  for (run = 0; run < 2; run++)
+  {
+    c = run == 0 ? 2 : 5;
+    y = oy - 192 * run;   /* ORIGIN 164 + `h%, ai% - 128 */
+    for (i = 0; i < 3; i++)
+    {
+      if (i < 2 && at[run][i] == -1)
+        continue;
+      ringed(g, px, ox + 780, y + 400 - 50 * i, 4, label[i], 0);
+      procf(g, px, 0, ox + 956, y + 400 - 50 * i,
+            i < 2 ? at[run][i] / 10.0 : 130.0 * at[run][2] / 81731, c);
+      if (i < 2)
+        ringed(g, px, ox + 1010, y + 400 - 50 * i, 4, "\xC4\xC5", 0);
+      else
+        ringed(g, px, ox + 1014, y + 304, 4, "\xD7\xD8", 0);
     }
   }
 }
@@ -2296,7 +2317,7 @@ static void gears(struct sr *g, uint8_t *px, const struct front *f)
   int  k;
   int  y;
 
-  fnq(g, px, f->d.gear, f->d.engine, 0);
+  fnq(g, px, f->d.gear, f->d.engine, 0, 1);
   box(px, 48 >> 2, (1023 - 468) >> 2, 32 >> 2, 420 >> 2, 6);
   for (i = 0; i < 4; i++)
   {
@@ -2750,7 +2771,7 @@ void front_performance(struct sr           *g,
                game_rating_name(rating), 4);
   memmove(px, px + 53 * FRONT_W, 128 * FRONT_W);  /* RECTANGLE 0,302,1280,512 TO 0,512 */
   panel(px, 3, 640, 260, 1200, 470);
-  fnq(g, px, s + 4, s[0], 4);
+  fnq(g, px, s + 4, s[0], 4, 0);
   v[0] = s[0] / 3.0;  /* lines 14050-14060 */
   v[1] = s[1] / 2.0;
   v[2] = s[2];

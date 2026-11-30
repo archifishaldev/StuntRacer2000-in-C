@@ -4,7 +4,6 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 ## Front end differences
 
-- Gear Ratios: FNq's times and top speeds beside the graph when `bi%` is TRUE (lines 8010-8050).
 - View Track's map offsets (PROCf at 264, 104 and 332, 104) are drawn in colour 14, the map's background, following line 10730's GCOL 14: confirm against the original.
 
 ## RISC OS only (probably not worth porting)
