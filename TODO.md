@@ -2,10 +2,6 @@
 
 Features of the original game that the port lacks. Line numbers are those of `!RunImage` (`orig/re/runimage.bas`).
 
-## Front end differences
-
-- View Track's map offsets (PROCf at 264, 104 and 332, 104) are drawn in colour 14, the map's background, following line 10730's GCOL 14: confirm against the original.
-
 ## RISC OS only (probably not worth porting)
 
 - Make Players Disk (PROCya, line 12680).

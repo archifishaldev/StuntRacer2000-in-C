@@ -1992,7 +1992,7 @@ static void map(struct sr *g, uint8_t *px, const struct front *f)
   small(g, px, 160, 229, "S");
   small(g, px, 32, 151, "W");
   small(g, px, 280, 151, "E");
-  procf(g, px, 0, 264, 104, fabs(f->map_x / 81731.0), 14);   /* GCOL 14 from line 10730 */
+  procf(g, px, 0, 264, 104, fabs(f->map_x / 81731.0), 14);   /* GCOL 14 from line 10730: invisible, as in the original */
   procf(g, px, 0, 332, 104, fabs(f->map_y / 81731.0), 14);
 }
 
