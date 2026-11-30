@@ -15,4 +15,4 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 ## Missing
 
-- Two players racing together: FNk's entrant browser before the race; the final's pictures and story for player 2.
+- Two players racing together: the final's pictures and story for player 2.

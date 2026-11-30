@@ -67,6 +67,7 @@ struct browse
   int     to;     /* sn%: the car the flight goes to */
   int     step;   /* the flight's frame, or -1 */
   int     player;   /* a%(i%, 25): the player's grid slot */
+  int     player2;  /* a%(2, 25) when two race (FNe's Yb% = 2), else -1 */
   int     button;   /* the button chosen (front_browse_key) */
   int     league;
   int     track;
@@ -1363,16 +1364,23 @@ static int session(struct runimage *p)
     f->warn_style = 4;
     return 0;
   }
+  p->browse.player2 = -1;
   if (f->two)
+  {
     game_setup2(g, &f->d, &f->other, f->kind, league, track, f->others, f->lives);
+    p->browse.player = f->d.grid;
+    p->browse.player2 = f->other.grid;
+  }
   else
+  {
     p->browse.player = game_setup(g, &f->d, f->kind, league, track, f->others);
+  }
   if (adjusted)
   {
     front_adjusted(f);
     return 5;
   }
-  if (f->kind == GAME_RACE && !f->two)
+  if (f->kind == GAME_RACE)
   {
     lock(p);
     browse_begin(p, league, track);
@@ -1611,7 +1619,10 @@ static int run(struct runimage *p)
         else if (k == KEY_OK)   /* Play: PROCq again, then the race */
         {
           p->browse.on = 0;
-          game_setup(g, &f->d, f->kind, p->browse.league, p->browse.track, f->others);
+          if (f->two)
+            game_setup2(g, &f->d, &f->other, f->kind, p->browse.league, p->browse.track, f->others, f->lives);
+          else
+            game_setup(g, &f->d, f->kind, p->browse.league, p->browse.track, f->others);
           if (start(p, f))
           {
             racing = 1;
@@ -1863,6 +1874,11 @@ static int run(struct runimage *p)
     g->shown = type_shown(p);
     if (p->browse.on)
     {
+      const struct driver *ed;  /* FNe's Mn%: the player looked at, and their slot */
+      int                  ep;
+
+      ed = p->browse.slot == p->browse.player2 ? &f->other : &f->d;
+      ep = p->browse.slot == p->browse.player2 ? p->browse.slot : p->browse.player;
       scr = screen_at(g, (uint32_t)rd32(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
       for (i = 0; i < W * H / 2; i++)
       {
@@ -1872,15 +1888,16 @@ static int run(struct runimage *p)
       if (p->browse.info == 2)
         front_advice(g, menu);
       else if (p->browse.info == 3)
-        front_performance(g, menu, &f->d, p->browse.league, p->browse.track, p->browse.slot, p->browse.player);
+        front_performance(g, menu, ed, p->browse.league, p->browse.track, p->browse.slot, ep);
       else if (p->browse.info)
-        front_entrants(g, menu, &f->d, p->browse.league, p->browse.track, p->browse.player, f->who);
+        front_entrants(g, menu, &f->d, &f->other, p->browse.league, p->browse.track, p->browse.player,
+                       p->browse.player2, f->who);
       else if (p->browse.step < 0)
-        front_browse(g, menu, game_entrant(g, &f->d, p->browse.league, p->browse.track, p->browse.slot, p->browse.player),
+        front_browse(g, menu, game_entrant(g, ed, p->browse.league, p->browse.track, p->browse.slot, ep),
                      p->browse.slot,
-                     game_rating(g, &f->d, p->browse.league, p->browse.track, p->browse.slot, p->browse.player),
-                     game_rating_name(game_rating(g, &f->d, p->browse.league, p->browse.track, p->browse.slot,
-                                                  p->browse.player)), p->browse.button);
+                     game_rating(g, ed, p->browse.league, p->browse.track, p->browse.slot, ep),
+                     game_rating_name(game_rating(g, ed, p->browse.league, p->browse.track, p->browse.slot, ep)),
+                     p->browse.button);
       present(p, frame == shot_at, menu, NULL);
     }
     else if (racing && panel && ticks(p) - panel_at < 5000)

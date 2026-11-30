@@ -2467,9 +2467,11 @@ void front_browse(struct sr  *g,
 void front_entrants(struct sr           *g,
                     uint8_t             *px,
                     const struct driver *d,
+                    const struct driver *d2,
                     int                  league,
                     int                  track,
                     int                  player,
+                    int                  player2,
                     int                  who)
 {
   /* l%() (line 14410): where each grid slot's car is in the view */
@@ -2494,7 +2496,7 @@ void front_entrants(struct sr           *g,
   best_grip = -1;
   for (i = 0; i < 6; i++)   /* u and v: the best engine / 3 and tyres / 2 */
   {
-    game_stats(g, d, i, player, s[i]);
+    game_stats(g, i == player2 ? d2 : d, i, i == player2 ? i : player, s[i]);
     if (s[i][0] / 3 > best_engine)
       best_engine = s[i][0] / 3;
     if (s[i][1] / 2 > best_grip)
@@ -2520,13 +2522,13 @@ void front_entrants(struct sr           *g,
   {
     y = 260 - 36 * i;
     shadowed(g, px, 64, y, 15, place[i]);
-    procf(g, px, 0, 300, y, game_rating(g, d, league, track, i, player), 8);
+    procf(g, px, 0, 300, y, game_rating(g, i == player2 ? d2 : d, league, track, i, i == player2 ? i : player), 8);
     procf(g, px, 1, 390, y, s[i][0] / 3, s[i][0] / 3 >= best_engine ? 2 : 12);
     procf(g, px, 1, 520, y, s[i][1] / 2, s[i][1] / 2 >= best_grip ? 2 : 5);
     procf(g, px, 0, 640, y, s[i][2], s[i][3] == 1 ? 2 : 15);
-    centred(g, px, 960, y, 15, game_entrant(g, d, league, track, i, player));
-    if (i == player)
-      sprite(g, px, who ? "perspex2" : "perspex1", car[i][0], car[i][1] + 12, 1);
+    centred(g, px, 960, y, 15, game_entrant(g, i == player2 ? d2 : d, league, track, i, i == player2 ? i : player));
+    if (i == player || i == player2)  /* FNe(7): the player's number */
+      sprite(g, px, who || i == player2 ? "perspex2" : "perspex1", car[i][0], car[i][1] + 12, 1);
   }
 }
 

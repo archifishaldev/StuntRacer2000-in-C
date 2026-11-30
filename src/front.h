@@ -216,15 +216,18 @@ void front_browse(struct sr  *g,
 int front_browse_key(int *chosen, int slot, int key);
 
 /* PROCib (line 13840): the browser's Information over its view of the
- * grid, a table of the six entrants (the player in slot `player`) on the
- * loaded track, the player's car marked PERSPEX1 or 2 by `who` (0 or 1).
+ * grid, a table of the six entrants (the player in slot `player`, and d2
+ * in `player2` when two race, else -1) on the loaded track, the player's
+ * car marked PERSPEX1 or 2 by `who` (0 or 1), d2's PERSPEX2.
  */
 void front_entrants(struct sr           *g,
                     uint8_t             *px,
                     const struct driver *d,
+                    const struct driver *d2,
                     int                  league,
                     int                  track,
                     int                  player,
+                    int                  player2,
                     int                  who);
 
 /* The browser's Advice (line 13460): PROCMa(FALSE), the loaded track's
