@@ -1934,7 +1934,7 @@ static int run(struct runimage *p)
           if (!f->fast)
             click(p, "Zoom", -15, ZOOM_PITCH);
         }
-        else if (f->r.penalty)
+        else if (f->r.penalty[0] || f->r.penalty[1])
         {
           reveal(p);  /* line 11120 */
         }

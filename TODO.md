@@ -15,4 +15,4 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 
 ## Missing
 
-- Two players qualifying and racing together (`ob%` = 3 with two drivers loaded, `j%` = 2 in PROC\` and PROCDa, lines 3680 to 3760): the split-screen session against the computer cars, both drivers' results, PROCRa's penalty for player 2 and "Incompatible qualifications" (line 3900). The port has two players only in practice and Killer.
+- Two players racing together (`ob%` = 3, `j%` = 2 in PROCDa, lines 4330 to 4760): the split-screen race from both grid places, PROCAa's adjusted positions (line 12440) when they share one, both drivers' prizes and advances. Two players already practise, qualify and play Killer together.

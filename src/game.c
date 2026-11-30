@@ -505,42 +505,6 @@ static void stats(struct sr *g, struct driver *d, int player, int crashed)
     d->speed = (int32_t)(y * 100);
 }
 
-void game_finish2(struct sr     *g,
-                  struct driver *d1,
-                  struct driver *d2,
-                  struct result *r)
-{
-  int i;
-  int32_t t;
-
-  memset(r, 0, sizeof *r);
-  r->n = 2;
-  r->place = -1;
-  if (rd32(g, 0x6FC8C) == GAME_KILLER && rd32(g, 0x701B0) != rd32(g, 0x701B4)) /* PROCEa */
-    r->place = rd32(g, 0x701B0) > rd32(g, 0x701B4) ? 0 : 1;
-  for (i = 0; i < 2; i++)
-  {
-    t = rd32(g, 0x71094 + (uint32_t)i * 4);  /* ee%, ee%!4 */
-    r->time[i] = rd32(g, 0x6FC8C) == GAME_KILLER ? rd32(g, 0x701B0 + (uint32_t)i * 4) : t == 0 ? 35999 : t;
-    snprintf(r->name[i], sizeof r->name[i], "%s", i == 0 ? d1->name : d2->name);
-  }
-  if (rd32(g, 0x6FC8C) == GAME_KILLER)   /* line 3580 */
-  {
-    d1->killers++;
-    d2->killers++;
-    d1->killer_wins += r->place == 0;
-    d2->killer_wins += r->place == 1;
-  }
-  else            /* line 3840 */
-  {
-    d1->practices++;
-    d2->practices++;
-  }
-  /* a%(player, 25): the slots !md% and !nd% */
-  stats(g, d1, 0, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0);
-  stats(g, d2, 1, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0);
-}
-
 /* FN`'s sort: ascending by time, stable as the original's exchange sort. */
 static void sort(int n, int *id, int32_t *t)
 {
@@ -582,53 +546,32 @@ static void car_back(struct sr *g, struct driver *d, uint32_t slot)
     d->nitro = 100;
 }
 
-static void qualify(struct sr     *g,
-                    struct driver *d,
-                    int            league,
-                    int            track,
-                    struct result *r)
+/* PROC`'s rest for the player in `slot` (!md% or !nd%): the pole, the
+ * bonus, PROCSa and the grid place, the old one kept when it was better
+ */
+static void qualified(struct sr     *g,
+                      struct driver *d,
+                      int            place,
+                      uint32_t       slot,
+                      int32_t       *award)
 {
-  int id[7];
-  int place;
   int32_t old_best;
   int32_t old_grid;
   int32_t old_qualified;
-  int i;
 
   old_best = d->best;
   old_grid = d->grid;
   old_qualified = d->qualified;
-  d->best = rd32(g, 0x71094);
-  /* FN`: the recorded drivers' laps (!de%) and the player's */
-  for (i = 0; i < 6; i++)
-  {
-    id[i] = i;
-    r->time[i] = rd32(g, 0x7BCD8 + (uint32_t)i * 4);
-  }
-  id[6] = 6;
-  r->time[6] = d->best;
-  r->n = 7;
-  sort(7, id, r->time);
-  for (place = 0; id[place] != 6; place++)
-    ;
-  /* the grid places keep their drivers' names: the one pushed out takes
-   * the name of the place the player took
-   */
-  for (i = 0; i < 7; i++)
-    if (id[i] == 6)
-      snprintf(r->name[i], sizeof r->name[i], "%s", d->name);
-    else
-      snprintf(r->name[i], sizeof r->name[i], "%s", game_ai_name(g, league, track, (i < 6 ? i : place) + 1));
-  r->place = place;
+  d->best = rd32(g, 0x71094 + slot * 4);  /* ee%, ee%!4 */
   if (place == 0)
     d->poles++;
   if (place == 0 && !d->qualified)
   {
     d->money += 500;
-    r->award = 500;
+    *award = 500;
   }
   if (d->qualified ? place < old_grid : place < 6)
-    car_back(g, d, 0);
+    car_back(g, d, slot);
   d->qualified = place <= 5;
   d->grid = place;
   if (old_qualified && (!d->qualified || old_grid < d->grid))
@@ -637,6 +580,49 @@ static void qualify(struct sr     *g,
     d->grid = old_grid;
     d->qualified = old_qualified;
   }
+}
+
+/* FN` (Jl% TRUE): the recorded drivers' laps (!de%) and the players' */
+static void qualify(struct sr           *g,
+                    struct driver *const d[],
+                    int                  players,
+                    int                  league,
+                    int                  track,
+                    struct result       *r)
+{
+  int id[8];
+  int place[2];
+  int taken[2];
+  int i;
+  int k;
+  int j;
+
+  r->n = 6 + players;
+  for (i = 0; i < r->n; i++)
+  {
+    id[i] = i;
+    r->time[i] = rd32(g, (i < 6 ? 0x7BCD8 : 0x71094 - 6 * 4) + (uint32_t)i * 4);
+  }
+  sort(r->n, id, r->time);
+  /* the grid places keep their drivers' names: those pushed out take the
+   * names of the places the players took
+   */
+  for (i = 0, k = 0, j = 0; i < r->n; i++)
+    if (id[i] >= 6)
+    {
+      place[id[i] - 6] = i;
+      taken[k++] = i;
+      snprintf(r->name[i], sizeof r->name[i], "%s", d[id[i] - 6]->name);
+    }
+    else
+    {
+      snprintf(r->name[i], sizeof r->name[i], "%s", game_ai_name(g, league, track, (i < 6 ? i : taken[j++]) + 1));
+    }
+  r->place = place[0];
+  for (k = 0; k < players; k++)
+    qualified(g, d[k], place[k], (uint32_t)k, k == 0 ? &r->award : &r->award2);
+  if (players == 2)
+    r->place2 = place[1];
 }
 
 static void race(struct sr     *g,
@@ -692,38 +678,101 @@ static void race(struct sr     *g,
   advance(d);
 }
 
-/* PROCRa (line 10980), player 1: the distance driven (yl%) under the
- * minimum loses the session's times. The minimum is 95% of the shortest
- * distance (fe%, &7BE1C) the computer cars drove, f; in qualifying the
- * laps finished (!ze%, &6FC30) times f a lap (?Qa% laps), in a race f
- * once all the laps are finished.
+/* PROCRa (line 10980), each player: the distance driven (yl%, zl%) under
+ * the minimum loses the session's times. The minimum is 95% of the
+ * shortest distance (fe%, &7BE1C) the computer cars drove, f; in
+ * qualifying the laps finished (!ze%, ze%!4 at &6FC30) times f a lap
+ * (?Qa% laps), in a race f once all the laps are finished.
  */
-static void penalty(struct sr *g, int kind, struct result *r)
+static void penalty(struct sr *g, int kind, int player, struct result *r)
 {
-  int32_t least;
-  int32_t k;
-  int32_t need;
-  int     laps;
-  int     i;
+  int32_t  least;
+  int      laps;
+  uint32_t at;
+  int32_t  need;
+  int32_t  k;
+  int      i;
 
   for (i = 0, least = 0; i < 6; i++)
     if (i == 0 || rd32(g, 0x7BE1C + (uint32_t)i * 4) < least)
       least = rd32(g, 0x7BE1C + (uint32_t)i * 4);
   r->least = least * .95;
   laps = rd8(g, 0x5A84C + 13);
-  r->laps = rd32(g, 0x6FC30);
+  at = (uint32_t)player * 4;
+  r->laps[player] = rd32(g, 0x6FC30 + at);
   if (kind == GAME_RACE)
-    need = r->laps < laps ? 0 : (int32_t)r->least;
+    need = r->laps[player] < laps ? 0 : (int32_t)r->least;
   else
-    need = laps > 0 ? (int32_t)(r->least / laps * r->laps) : 0;
-  k = (int32_t)(130.0 * rd32(g, 0x708B8) / 81731);  /* PROCS's p */
-  r->miles = (int32_t)(100.0 * k / 36000);
-  if (r->miles < need)
+    need = laps > 0 ? (int32_t)(r->least / laps * r->laps[player]) : 0;
+  k = (int32_t)(130.0 * rd32(g, 0x708B8 + at) / 81731);  /* PROCS's p, b */
+  r->miles[player] = (int32_t)(100.0 * k / 36000);
+  if (r->miles[player] < need)
   {
-    r->penalty = 1;
-    wr32(g, 0x71094, 35999);
-    wr32(g, 0x6FC38, 35999);
+    r->penalty[player] = 1;
+    wr32(g, 0x71094 + at, 35999);
+    wr32(g, 0x6FC38 + at, 35999);
   }
+}
+
+void game_finish2(struct sr     *g,
+                  struct driver *d1,
+                  struct driver *d2,
+                  struct result *r)
+{
+  int            i;
+  struct driver *both[2];
+  int32_t        t;
+
+  memset(r, 0, sizeof *r);
+  r->place2 = -1;
+  if (rd32(g, 0x6FC8C) == GAME_QUALIFY) /* PROC` (lines 3950-4310) */
+  {
+    r->place = 7;
+    if (rd32(g, 0x71094) == 0 && rd32(g, 0x71098) == 0)  /* FNM */
+    {
+      r->incomplete = 1;
+      return;
+    }
+    d1->qualifies++;
+    d2->qualifies++;
+    for (i = 0; i < 2; i++)  /* PROCQa */
+      if (rd32(g, 0x71094 + (uint32_t)i * 4) == 0)
+        wr32(g, 0x71094 + (uint32_t)i * 4, 35999);
+    r->crashed = rd32(g, (uint32_t)rd32(g, 0x6ECF0) + 252) != 0;
+    stats(g, d1, 0, r->crashed);
+    stats(g, d2, 1, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + 4) + 252) != 0);
+    penalty(g, GAME_QUALIFY, 0, r);
+    penalty(g, GAME_QUALIFY, 1, r);
+    both[0] = d1;
+    both[1] = d2;
+    qualify(g, both, 2, d1->league, d1->track, r);
+    return;
+  }
+  r->n = 2;
+  r->place = -1;
+  if (rd32(g, 0x6FC8C) == GAME_KILLER && rd32(g, 0x701B0) != rd32(g, 0x701B4)) /* PROCEa */
+    r->place = rd32(g, 0x701B0) > rd32(g, 0x701B4) ? 0 : 1;
+  for (i = 0; i < 2; i++)
+  {
+    t = rd32(g, 0x71094 + (uint32_t)i * 4);  /* ee%, ee%!4 */
+    r->time[i] = rd32(g, 0x6FC8C) == GAME_KILLER ? rd32(g, 0x701B0 + (uint32_t)i * 4) : t == 0 ? 35999 : t;
+    snprintf(r->name[i], sizeof r->name[i], "%s", i == 0 ? d1->name : d2->name);
+  }
+  if (rd32(g, 0x6FC8C) == GAME_KILLER)   /* line 3580 */
+  {
+    d1->killers++;
+    d2->killers++;
+    d1->killer_wins += r->place == 0;
+    d2->killer_wins += r->place == 1;
+  }
+  else            /* line 3840 */
+  {
+    d1->practices++;
+    d2->practices++;
+  }
+  /* a%(player, 25): the slots !md% and !nd% */
+  stats(g, d1, 0, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0);
+  stats(g, d2, 1, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0);
 }
 
 void game_finish(struct sr     *g,
@@ -735,6 +784,7 @@ void game_finish(struct sr     *g,
 {
   memset(r, 0, sizeof *r);
   r->place = 7;
+  r->place2 = -1;
   /* FNM */
   if (kind != GAME_PRACTICE && rd32(g, 0x71094) == 0)
   {
@@ -752,7 +802,7 @@ void game_finish(struct sr     *g,
   r->crashed = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (kind == GAME_RACE ? (uint32_t)d->grid : 0) * 4) + 252) != 0;
   stats(g, d, 0, r->crashed);
   if (kind != GAME_PRACTICE)
-    penalty(g, kind, r);
+    penalty(g, kind, 0, r);
   if (kind == GAME_PRACTICE)
   {
     d->practices++;
@@ -763,7 +813,7 @@ void game_finish(struct sr     *g,
   else if (kind == GAME_QUALIFY)
   {
     d->qualifies++;
-    qualify(g, d, league, track, r);
+    qualify(g, &d, 1, league, track, r);
   }
   else
   {

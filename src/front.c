@@ -42,7 +42,7 @@ static const struct button main_button[] =
   { "practice", "Practice tracks", 20, 8, 2, 4, 2 },
   { "qualify", "Qualify", 20, 8, 4, 4, 2 },
   { "race", "Race", 20, 8, 6, 4, 2 },
-  { "2play3", "Two Players", 20, 8, 8, 4, 2 },
+  { "2play1", "Player 1 Only", 20, 8, 8, 4, 2 },
   { "spend", "Garage", 0, -48, 5, 6, 1 },
   { "stats1", "Statistics", 0, -48, 10, 6, 1 },
   { "graph", "Gear Ratios", 0, -48, 8, 6, 1 },
@@ -514,6 +514,11 @@ static const char *face(const struct front *f,
     return option_face(f, i, name, tc, buf, size);
   if (f->screen == OPTIONS && i == 4)
     *tc = (int)f->series;
+  if (f->screen == MAIN && i == 3)   /* ob% (lines 750-800) */
+  {
+    *name = f->both ? "2play3" : f->who ? "2play2" : "2play1";
+    return f->both ? "Both Players" : f->who ? "Player 2 Only" : "Player 1 Only";
+  }
   if (f->screen == PRACTICE && i == 1)
   {
     *name = f->others ? "solo0" : "solo1";
@@ -753,8 +758,7 @@ static int pick_main(struct front *f)
   switch (f->row)
   {
   case 0:
-  case 3:
-    f->two = f->row == 3;
+    f->two = f->both;
     go(f, PRACTICE);
     /* PROCna: a league reached by the driver (and in two, by both) */
     top = f->d.league;
@@ -770,11 +774,19 @@ static int pick_main(struct front *f)
   case 2:
     f->kind = f->row;
     f->others = 1;
-    f->two = 0;
+    /* ponytail: both players race from the next change */
+    f->two = f->both && f->kind == GAME_QUALIFY;
     f->killer = 0;
     f->warn = game_refuse(&f->d, f->kind);
+    if (f->warn == NULL && f->two && f->d.league * 4 + f->d.track != f->other.league * 4 + f->other.track)
+      f->warn = "    Incompatible qualifications"; /* line 3900 */
     f->warn_style = 4;
     return f->warn == NULL ? FRONT_RACE : FRONT_MENU;
+  case 3:   /* PROCxa (line 1860): ob% 1, 2 and 3 in turn */
+    if (!f->both)
+      front_swap(f);
+    f->both = !f->both && f->who == 0;
+    return FRONT_MENU;
   case 4:
     go(f, GARAGE);
     return FRONT_MENU;
@@ -1191,7 +1203,7 @@ int front_main(const struct front *f)
 
 void front_results(struct front *f)
 {
-  go(f, f->r.penalty ? PENALTY : RESULTS);
+  go(f, f->r.penalty[0] || f->r.penalty[1] ? PENALTY : RESULTS);
 }
 
 void front_font(struct sr *g)
@@ -1406,12 +1418,13 @@ static void row(struct sr          *g,
 
 static void results(struct sr *g, uint8_t *px, const struct front *f)
 {
-  static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th" };
+  static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th" };
   const struct result *r;
   char line[48];
   char t[16];
   int i;
   int y;
+  int ink;
 
   r = &f->r;
   centre(g, px, 24, YELLOW, kind_name[f->kind]);
@@ -1426,10 +1439,11 @@ static void results(struct sr *g, uint8_t *px, const struct front *f)
       snprintf(t, sizeof t, "%ld lives", (long)r->time[i]);
     else
       game_time(t, r->time[i]);
-    put(g, px, 24, y, i == r->place ? YELLOW : WHITE,
+    ink = i == r->place || i == r->place2 ? YELLOW : WHITE;
+    put(g, px, 24, y, ink,
         f->kind == GAME_KILLER ? (i == r->place ? "Winner" : "") : f->kind == GAME_PRACTICE ? "Best lap" : nth[i]);
-    put(g, px, 72, y, i == r->place ? YELLOW : WHITE, r->name[i]);
-    put(g, px, 224, y, i == r->place ? YELLOW : WHITE, t);
+    put(g, px, 72, y, ink, r->name[i]);
+    put(g, px, 224, y, ink, t);
   }
   y += 14;
   if (r->suspended)
@@ -1442,6 +1456,11 @@ static void results(struct sr *g, uint8_t *px, const struct front *f)
   {
     snprintf(line, sizeof line, "%s %ld cr", f->kind == GAME_QUALIFY ? "Bonus" : "Prize", (long)r->award);
     centre(g, px, y, GREEN, line);
+  }
+  if (r->award2 > 0)  /* v$ (line 4060) */
+  {
+    snprintf(line, sizeof line, "%s Bonus %ld cr", f->other.name, (long)r->award2);
+    centre(g, px, y + 12, GREEN, line);
   }
   if (r->advance)
     centre(g, px, y + 12, GREEN, f->d.track == 1 ? "League Advance" : "Track Advance");
@@ -2770,11 +2789,13 @@ static void penalty(struct sr *g, uint8_t *px, const struct front *f)
 {
   const struct result *r;
   char                 lap[16];
+  int                  n;
+  int                  i;
+  const char          *ink;
   char                 a[16];
   char                 b[16];
-  char                 line[2][80];
-  const char          *text[2];
-  int                  i;
+  char                 line[5][80];
+  const char          *text[5];
   int                  most;
   const char          *c;
   int                  m;
@@ -2782,21 +2803,28 @@ static void penalty(struct sr *g, uint8_t *px, const struct front *f)
   r = &f->r;
   warning(g, px, 4, 1, 812, "    Race Marshalls Issue Penalty");
   decimals(lap, sizeof lap, r->least / 100 / rd8(g, 0x5A84Cu + 13));   /* S$ */
-  decimals(a, sizeof a, r->miles / 100.0);
-  decimals(b, sizeof b, r->least / 100 / rd8(g, 0x5A84Cu + 13) * r->laps);
-  snprintf(line[0], sizeof line[0], "#02%s Completed #15%s #02Miles", f->d.name, a);
-  snprintf(line[1], sizeof line[1], "#15Minimum =%d laps * %sM = #02%s M", r->laps, lap, b);
-  text[0] = line[0];
-  text[1] = line[1];
-  for (i = 0, most = 0; i < 2; i++)  /* p% TRUE: the panel fitted */
+  for (n = 0, i = 0; i < 2; i++)  /* Bl%: player 2's after a blank line, in colour 8 */
   {
+    if (!r->penalty[i])
+      continue;
+    if (n > 0)
+      line[n++][0] = '\0';
+    ink = i == 0 ? "02" : "08";
+    decimals(a, sizeof a, r->miles[i] / 100.0);
+    decimals(b, sizeof b, r->least / 100 / rd8(g, 0x5A84Cu + 13) * r->laps[i]);
+    snprintf(line[n++], sizeof line[0], "#%s%s Completed #15%s #%sMiles", ink, i == 0 ? f->d.name : f->other.name, a, ink);
+    snprintf(line[n++], sizeof line[0], "#15Minimum =%d laps * %sM = #%s%s M", r->laps[i], lap, ink, b);
+  }
+  for (i = 0, most = 0; i < n; i++)  /* p% TRUE: the panel fitted */
+  {
+    text[i] = line[i];
     for (c = line[i], m = 0; *c != '\0'; c++)
       m += *c == '#' ? -2 : 1;
     if (m > most)
       most = m;
   }
-  panel(px, 3, 640, 312, most * 32 + 32, 2 * 36 + 32);
-  lines(g, px, 640, 312, 2 * 36 + 32, text, 2, 0);
+  panel(px, 3, 640, 312, most * 32 + 32, n * 36 + 32);
+  lines(g, px, 640, 312, n * 36 + 32, text, n, 0);
   decimals(a, sizeof a, r->least / 100);
   snprintf(line[0], sizeof line[0], "#05Minimum distance (Race) \x89#15%s #05Miles", a);
   snprintf(line[1], sizeof line[1], "#05Minimum distance (Lap)  \x89#12%s #05Miles", lap);

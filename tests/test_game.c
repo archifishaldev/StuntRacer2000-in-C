@@ -189,11 +189,24 @@ int main(void)
   wr32(g, 0x708B8, 81731 * 50);
   wr32(g, 0x71094, 300);
   game_finish(g, &e, GAME_QUALIFY, 1, 1, &r);
-  assert(r.penalty && r.miles == 18 && r.laps == 2 && r.time[r.place] == 35999);
+  assert(r.penalty[0] && r.miles[0] == 18 && r.laps[0] == 2 && r.time[r.place] == 35999);
   wr32(g, 0x6FC30, 0);
   wr32(g, 0x71094, 300);
   game_finish(g, &e, GAME_QUALIFY, 1, 1, &r);
-  assert(!r.penalty);
+  assert(!r.penalty[0]);
+
+  /* two players qualify: 405 second and 415 fourth of 8 */
+  game_new(&d, "ACE");
+  game_new(&e, "BEE");
+  cars(g);
+  for (i = 0; i < 6; i++)
+    wr32(g, 0x7BCD8 + (uint32_t)i * 4, 400 + i * 10);
+  wr32(g, 0x6FC8C, GAME_QUALIFY);
+  wr32(g, 0x71094, 415);
+  wr32(g, 0x71098, 405);
+  game_finish2(g, &d, &e, &r);
+  assert(r.n == 8 && r.place == 3 && r.place2 == 1 && !r.penalty[1]);
+  assert(d.qualified && d.grid == 3 && e.qualified && e.grid == 1 && e.best == 405 && e.qualifies == 1);
 
   game_time(t, 754);
   assert(strcmp(t, "01:15.4") == 0);

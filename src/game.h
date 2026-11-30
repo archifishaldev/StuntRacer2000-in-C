@@ -55,17 +55,19 @@ void game_series(struct driver *d, int32_t s);
 struct result
 {
   int n;      /* entries */
-  char name[7][16];
-  int32_t time[7];  /* 1/10 s; 35998 and up: no time */
+  char name[8][16];
+  int32_t time[8];  /* 1/10 s; 35998 and up: no time */
   int place;    /* the driver's place 0..n-1, or 7 for no place */
+  int place2;   /* player 2's in two-player qualifying, or -1 */
   int32_t award;    /* credits won */
+  int32_t award2;   /* player 2's */
   int advance;    /* the driver moved to the next track */
   int suspended;    /* more than three cars wrecked */
   int incomplete;   /* no lap finished: nothing counts */
   int crashed;    /* the driver's car was wrecked (PROCT's j%()) */
-  int penalty;    /* PROCRa: too short a distance driven, the times lost */
-  int laps;   /* !ze%: the laps the driver finished */
-  int32_t miles;    /* yl%: the distance driven, 1/100 mile */
+  int penalty[2];   /* PROCRa, each player: too short a distance driven, the times lost */
+  int laps[2];    /* !ze%, ze%!4: the laps each player finished */
+  int32_t miles[2]; /* yl%, zl%: the distance each drove, 1/100 mile */
   double least;   /* f: 95% of the computer cars' shortest, 1/100 mile */
 };
 
@@ -169,10 +171,12 @@ void game_finish(struct sr     *g,
                  struct result *r);
 
 /* A two-player session in split screen after load_race: a practice with d1
- * in slot 4 (top) and d2 in slot 5 (bottom), or Killer (PROCEa, league 9)
- * in slots 0 and 1 with `lives` each. game_finish2 lists their best laps,
- * or for Killer the lives left, the winner the one with more, and add to
- * both drivers' statistics (PROCS, line 3580).
+ * in slot 4 (top) and d2 in slot 5 (bottom), qualifying (PROC`, line 3890)
+ * in slots 0 and 1 on d1's league and track, or Killer (PROCEa, league 9)
+ * in slots 0 and 1 with `lives` each. game_finish2 lists their best laps
+ * (in qualifying with the computer cars', and both drivers' grids as
+ * game_finish's), or for Killer the lives left, the winner the one with
+ * more, and add to both drivers' statistics (PROCS, line 3580).
  */
 void game_setup2(struct sr           *g,
                  const struct driver *d1,
