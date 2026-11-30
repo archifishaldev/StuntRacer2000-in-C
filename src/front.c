@@ -993,12 +993,26 @@ static int typable(int key, int space)
   return (key >= '0' && key <= 'z') || key == '|' || key == '~' || (space && key == ' ');
 }
 
+/* FNC (lines 9620-9640): PROCeb greets any name typed that is a developer's */
+static void greet(struct front *f, const char *name)
+{
+  size_t i;
+
+  for (i = 0; i < sizeof developers / sizeof developers[0]; i++)
+    if (strcmp(name, developers[i]) == 0)
+    {
+      f->warn = hiya;
+      f->warn_style = 1 + rand() % 4;   /* RND(4) */
+    }
+}
+
 static int name_key(struct front *f, int key)
 {
   size_t n;
-  size_t i;
 
   n = strlen(f->name);
+  if (key == KEY_OK && n > 0)
+    greet(f, f->name);
   if (key == KEY_DELETE && n > 0)
   {
     f->name[n - 1] = '\0';
@@ -1024,12 +1038,6 @@ static int name_key(struct front *f, int key)
     f->have = 1;
     f->second = f->second || f->who;  /* PROCka(2): a%(2,2) = TRUE */
     go(f, MAIN);
-    for (i = 0; i < sizeof developers / sizeof developers[0]; i++)
-      if (strcmp(f->name, developers[i]) == 0)
-      {
-        f->warn = hiya;
-        f->warn_style = 1 + rand() % 4;   /* RND(4) */
-      }
     return FRONT_SAVE;
   }
   else if (typable(key, 1) && n < 9)    /* vj% = 9 (line 2660) */
@@ -1094,6 +1102,8 @@ static int video_key(struct front *f, int key)
   else if (key == KEY_OK && n > 0)
   {
     go(f, f->back);
+    if (f->saving)  /* FNC's file name (lines 7070 and 7400) */
+      greet(f, f->file);
     if (f->drivers)
       return f->saving ? FRONT_SAVE_DRIVER : FRONT_LOAD_DRIVER;
     return f->saving ? FRONT_SAVE_VIDEO : FRONT_LOAD_VIDEO;
