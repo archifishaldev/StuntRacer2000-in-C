@@ -230,11 +230,17 @@ static int gcol13(int c, int t)
 }
 
 /* Pictures/Pic2-8 and Intro/Pic1 (picture 1), loaded when first shown;
- * NULL if missing.
+ * NULL if missing. Pic2-8 get PROCU(TRUE)'s bevelled frame (line 15060):
+ * five nested rectangles in GCOL 21, 42, 63, 42 and 21, the outermost
+ * from OS units 0, 4 to 1276, 1020, so the bottom row is left bare.
  */
 static const uint8_t *picture(struct runimage *p, int n)
 {
-  char name[32];
+  char     name[32];
+  uint8_t *pic;
+  int      k;
+  int      c;
+  int      i;
 
   if (n < 1 || n > 8)
     return NULL;
@@ -242,6 +248,15 @@ static const uint8_t *picture(struct runimage *p, int n)
   {
     snprintf(name, sizeof name, n == 1 ? "Intro/Pic%d" : "Pictures/Pic%d", n);
     p->pic_state[n] = load_unpacked(p->h->dir, name, p->pic[n], W * H) == 0 ? 1 : -1;
+    pic = p->pic[n];
+    for (k = 0; k < 5 && n > 1 && p->pic_state[n] == 1; k++)
+    {
+      c = gcol13(k == 2 ? 63 : k & 1 ? 42 : 21, 0);
+      for (i = k; i < W - k; i++)
+        pic[k * W + i] = pic[(H - 2 - k) * W + i] = (uint8_t)c;
+      for (i = k; i < H - 1 - k; i++)
+        pic[i * W + k] = pic[i * W + W - 1 - k] = (uint8_t)c;
+    }
   }
   return p->pic_state[n] == 1 ? p->pic[n] : NULL;
 }
