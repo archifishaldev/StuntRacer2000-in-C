@@ -16,6 +16,10 @@ Dump 00 and `orig/re/runimage.bas` are from the 1998 build. Its files match the 
 
 The port targets the 1998 build. Its packed files carry either `,154` or `,ffd`, so the loader must ignore the type suffix.
 
+## The BASIC front end
+
+`orig/re/runimage.bas` is `!RunImage` detokenised by `tools/basic.py`. The program was crunched before release: its first line reads `REM>RAM::RamDisc0.$.!RunImage squished by MH's BASIC cruncher v1.30 16/9/89 On 23 Jul 1993`. The cruncher removed the comments and spaces, joined statements onto long lines and renamed every procedure, function and variable to a short generated name (`PROCaa`, `FNk`, `PROCja`, `Jl%`, `zg%` and so on). The original names are lost. The names in these notes and in the port's comments are the crunched ones, so they can be found in `runimage.bas`, and line numbers are those of `runimage.bas`. What a routine does has to be worked out from its code: a name says nothing about it.
+
 ## Memory layout (from the BASIC `b%()` table, line 14380)
 
 | `b%()` | Address  | File        | Role                                                                                                            |
