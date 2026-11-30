@@ -111,6 +111,7 @@ struct runimage
   uint32_t              slide_at;   /* when h% A%=6's slide started, or 0 */
   uint32_t              wb_at;      /* when wb%'s wipe started, or 0 */
   uint32_t              scroll_at;  /* when h% A%=8's scroll started, or 0 */
+  int                   wb_next;    /* wb% once the race's results are shown */
   int                   wb_done;    /* wb%'s steps run on was */
   int                   playing;    /* the tune playing */
   struct intro          intro;
@@ -684,6 +685,16 @@ static void present(struct runimage *p,
     wb_frame(p);
   if (p->scroll_at)
     scroll_frame(p);
+  p->wb_next = p->wb_next && front_typed(&p->f);
+  if (p->wb_next && !p->reveal_at && !p->typed_at && (!p->backdrop.on || p->backdrop.step < 0))
+  {
+    /* ponytail: the original wipes from the results to the results with
+     * the Advance line, the port has drawn that already, so only the
+     * darkening fronts show
+     */
+    p->wb_next = 0;
+    wb(p);
+  }
   if (menu == NULL || save || p->ptr_x < 0)
     show(p, p->px, W, save);
   else
@@ -1834,6 +1845,9 @@ static int run(struct runimage *p)
         else
           game_finish(g, &f->d, f->kind, f->d.league, f->d.track, &f->r);
         front_results(f);
+        /* PROCDa's wb% when every lap was finished (lines 4580 and 4740) */
+        p->wb_next = f->kind == GAME_RACE && rd32(g, 0x6FC30) >= rd8(g, 0x5A84C + 13) &&
+                     (!f->two || rd32(g, 0x6FC34) >= rd8(g, 0x5A84C + 13));
         story = front_story(f);
         story_at = 0;
         if (story)
