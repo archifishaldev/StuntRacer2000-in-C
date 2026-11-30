@@ -65,6 +65,7 @@ struct front
   int fast;   /* ma%: Fast Menu, no zoom (FNk) before a screen (default off) */
   int pressed;    /* fb%: "Do not press" was pressed once */
   int starting;   /* Track information before the session loaded */
+  int from;   /* the screen Gear Ratios returns to: the garage or the main menu */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */

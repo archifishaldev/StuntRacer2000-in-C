@@ -98,12 +98,48 @@ static const struct button garage_button[] =
   { "return", "Return to Menu", 20, -144, 10, 9, 2 }
 };
 
+/* PROCTa's (lines 5360-5390), in pick_gears' order: PROCb's tc% puts the
+ * gear's number on the gears1 sprites; Nitro's sprite and label come from
+ * face.
+ */
+static const struct button gears_button[] =
+{
+  { "gears1", "Change 2nd Gear", 20, 0, 2, 3, 1 },
+  { "gears1", "Change 3rd Gear", 20, 0, 4, 3, 1 },
+  { "gears1", "Change 4th Gear", 20, 0, 6, 3, 1 },
+  { "gears1", "Change 5th Gear", 20, 0, 8, 3, 1 },
+  { "gears", "High Top Speed 50cr", 20, 0, 10, 3, 1 },
+  { "gears", "Acceleration 50cr", 20, 0, 11, 3, 1 },
+  { "gears", "Mid Range Power 50cr", 20, 0, 10, 4, 1 },
+  { "gears", "Top Range Power 50cr", 20, 0, 11, 4, 1 },
+  { "nitro", NULL, 28, 0, 9, 4, 1 },
+  { "return", "Return to Garage", 20, 8, 0, 4, 2 }
+};
+
+/* PROCza's (lines 15310-15480), in pick_options' order: sprites, labels
+ * and tc% come from face. The port's Load and Save Driver take Load and
+ * Save Configuration's buttons. ponytail: Save Status and Speaker, which
+ * the port has not, are left out.
+ */
+static const struct button option_button[] =
+{
+  { NULL, NULL, -10, 88, 1, 8, 0 },   /* Menu Music */
+  { NULL, NULL, -10, 88, 1, 9, 0 },   /* Driving Music */
+  { NULL, NULL, -10, 88, 1, 10, 0 },  /* Music (tune) */
+  { NULL, NULL, -10, 88, 7, 7, 0 },   /* Pictures */
+  { "series", "Alter Track Series", 20, 8, 2, 4, 2 },
+  { "g", NULL, -10, 88, 1, 11, 0 },   /* Detail */
+  { NULL, NULL, -10, 88, 7, 11, 0 },  /* Car Detail */
+  { NULL, NULL, 20, 8, 0, 4, 2 },     /* Volume */
+  { NULL, NULL, -10, 88, 7, 10, 0 },  /* Sound FX */
+  { NULL, NULL, -10, 88, 7, 9, 0 },   /* Fast Menu */
+  { NULL, NULL, -10, 88, 1, 12, 0 },  /* Do not press */
+  { "loadplayer", "Load Driver", 20, 8, 6, 4, 2 },
+  { "saveplayer", "Save Driver", 20, 8, 8, 4, 2 },
+  { "return", "Main Menu", 20, 8, 10, 4, 2 }
+};
+
 #define N(a) (int)(sizeof a / sizeof a[0])
-static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Track series", "Detail", "Car detail", "Volume",
-                                          "Sound FX", "Fast menu", "", "Load driver", "Save driver", "Back"
-                                        };
-static const char *const volume_name[] = { "Off", "1", "2", "3", "Full" };
-static const char *const detail_name[] = { "V.High", "High", "Medium", "Low" };
 static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
 static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
 
@@ -113,12 +149,8 @@ static int rows(int screen)
 {
   switch (screen)
   {
-  case GEARS:
-    return 10;
   case KEYS:
     return BINDINGS + 1;
-  case OPTIONS:
-    return 14;
   default:
     return 1;
   }
@@ -302,10 +334,68 @@ static const struct button *buttons(const struct front *f, int *n)
   case GARAGE:
     *n = N(garage_button);
     return garage_button;
+  case GEARS:
+    *n = N(gears_button);
+    return gears_button;
+  case OPTIONS:
+    *n = N(option_button);
+    return option_button;
   default:
     *n = 0;
     return NULL;
   }
+}
+
+/* PROCza's buttons that show a setting (lines 15310-15480): FNo's
+ * "(on)" or "(off)" with STR$ of the setting for the sprite.
+ */
+static const char *option_face(const struct front *f,
+                               int                 i,
+                               const char        **name,
+                               int                *tc,
+                               char               *buf,
+                               size_t              size)
+{
+  static const char *const label[] = { "Menu Music", "Driving Music", "", "Pictures", "", "", "", "", "Sound FX",
+                                       "Fast Menu"
+                                     };
+  static const char *const detail_name[] = { "V.High", "High", "Medium", "Low" };
+  int                      v;
+
+  v = i == 0 ? f->menu_music : i == 1 ? f->drive_music : i == 3 ? f->pictures : i == 6 ? f->car_detail : i == 8 ? f->sound_fx : f->fast;
+  if (*name == NULL)
+    *name = v ? "1" : "0";
+  switch (i)
+  {
+  case 2:   /* line 15330: Ja$ and Ka$ */
+    *name = "s";
+    snprintf(buf, size, "Music (%s)", tune_name[f->tune]);
+    break;
+  case 5:
+    snprintf(buf, size, "Detail (%s)", detail_name[f->detail]);
+    break;
+  case 6:
+    snprintf(buf, size, "Car Detail (%s)", f->car_detail ? "High" : "Amiga");
+    break;
+  case 7:   /* lines 15430-15480: L$ */
+    *name = f->volume ? "vol1" : "vol0";
+    *tc = f->volume ? f->volume : -1;
+    if (f->volume == 0)
+      snprintf(buf, size, "Sound Off");
+    else if (f->volume == 4)
+      snprintf(buf, size, "Volume (Full)");
+    else
+      snprintf(buf, size, "Volume (%d)", f->volume);
+    break;
+  case 10:    /* line 15340: La$ and Ma$ */
+    *name = f->pressed ? "!!" : "!";
+    snprintf(buf, size, f->pressed ? "Do not press again" : "Do not press");
+    break;
+  default:
+    snprintf(buf, size, "%s %s", label[i], v ? "(on)" : "(off)");
+    break;
+  }
+  return buf;
 }
 
 /* Button i's sprite and label (into buf when they change with a setting)
@@ -325,6 +415,10 @@ static const char *face(const struct front *f,
   b = &buttons(f, &n)[i];
   *name = b->sprite;
   *tc = -1;
+  if (f->screen == OPTIONS && b->label == NULL)
+    return option_face(f, i, name, tc, buf, size);
+  if (f->screen == OPTIONS && i == 4)
+    *tc = (int)f->series;
   if (f->screen == PRACTICE && i == 1)
   {
     *name = f->others ? "solo0" : "solo1";
@@ -342,6 +436,13 @@ static const char *face(const struct front *f,
     snprintf(buf, size, "Track %ld", (long)f->practice_track);
     return buf;
   }
+  if (f->screen == GEARS && i < 4)
+    *tc = i + 2;
+  if (f->screen == GEARS && i == 8)   /* jf% */
+  {
+    *name = f->full ? "nitro" : "nitro3";
+    return f->full ? "Nitro  (Full)" : "Nitro  (1/3)";
+  }
   if (f->screen == KILLER && i == 1)
   {
     *tc = f->killer;
@@ -358,6 +459,7 @@ static int pick_garage(struct front *f, int dir)
 {
   if (f->row == 7)
   {
+    f->from = f->screen;
     go(f, GEARS);
     f->full = 1;
     return FRONT_MENU;
@@ -369,6 +471,106 @@ static int pick_garage(struct front *f, int dir)
   }
   f->note = game_buy(&f->d, f->row, dir) ? NULL : dir > 0 ? "Not possible" : "Cannot sell that";
   return FRONT_MENU;
+}
+
+/* PROCTa's choices (lines 5400-5440): Return moves a gear up, Delete down
+ * (the original's Select and Adjust)
+ */
+static int pick_gears(struct front *f, int dir)
+{
+  if (f->row < 4)
+  {
+    game_gear(&f->d, f->row, dir);
+  }
+  else if (dir < 0)
+  {
+    return FRONT_MENU;
+  }
+  else if (f->row < 8)    /* PROCVa */
+  {
+    if (!game_optimise(&f->d, f->row - 3, f->full))
+      f->note = "Not enough money";
+  }
+  else if (f->row == 8)
+  {
+    f->full = !f->full;
+  }
+  else
+  {
+    go(f, f->from);
+    return FRONT_SAVE;
+  }
+  return FRONT_MENU;
+}
+
+/* PROCza's choices (lines 15520-15670): Return, or Delete for the other
+ * way (the original's Select and Adjust)
+ */
+static int pick_options(struct front *f, int dir)
+{
+  if (f->row == 13)
+  {
+    go(f, MAIN);
+    return FRONT_MENU;
+  }
+  if (f->row >= 10 && dir < 0)
+    return FRONT_MENU;
+  if (f->row == 10)   /* PROCtb (line 15710): fb% = 1, or the wipes and fb% = 0 */
+  {
+    f->pressed = !f->pressed;
+    return f->pressed ? FRONT_MENU : FRONT_WIPE;
+  }
+  if (f->row >= 11)
+    return file_screen(f, f->row == 12, 1);
+  if (f->row == 9)    /* line 15570: ma% = 1 - ma% */
+  {
+    f->fast = !f->fast;
+    return FRONT_OPTION;
+  }
+  if (f->row == 7)    /* PROCB (line 1820): cb% += p%, wrapping 0-4 */
+  {
+    f->volume = (f->volume + dir + 5) % 5;
+    return FRONT_OPTION;
+  }
+  if (f->row == 8)    /* line 15620: la% = 1 - la% */
+  {
+    f->sound_fx = !f->sound_fx;
+    return FRONT_OPTION;
+  }
+  if (f->row == 5)    /* line 15640: na% -= p%, PROCL wraps 0-3 */
+  {
+    f->detail = (f->detail - dir + 4) % 4;
+    return FRONT_OPTION;
+  }
+  if (f->row == 6)    /* line 15660: oa% = 1 - oa% */
+  {
+    f->car_detail = !f->car_detail;
+    return FRONT_OPTION;
+  }
+  if (f->row == 0)
+  {
+    f->menu_music = !f->menu_music;
+  }
+  else if (f->row == 1)
+  {
+    f->drive_music = !f->drive_music;
+  }
+  else if (f->row == 2)
+  {
+    f->tune = (f->tune + dir + 3) % 3;
+  }
+  else if (f->row == 4)
+  {
+    f->series = 3 - f->series;
+    front_series(f);
+    return FRONT_OPTION;
+  }
+  else
+  {
+    f->pictures = !f->pictures;
+    return FRONT_OPTION;
+  }
+  return FRONT_MUSIC;
 }
 
 /* PROCna's choices (lines 3080-3180) */
@@ -473,6 +675,7 @@ static int pick_main(struct front *f)
     go(f, SERIES);
     return FRONT_MENU;
   case 6:
+    f->from = f->screen;
     go(f, GEARS);
     f->full = 1;
     return FRONT_MENU;
@@ -605,12 +808,16 @@ int front_key(struct sr *g, struct front *f, int key)
   {
     if (f->screen == GARAGE && (key == KEY_OK || key == KEY_DELETE))
       return pick_garage(f, key == KEY_OK ? 1 : -1);
+    if (f->screen == GEARS && (key == KEY_OK || key == KEY_DELETE))
+      return pick_gears(f, key == KEY_OK ? 1 : -1);
+    if (f->screen == OPTIONS && (key == KEY_OK || key == KEY_DELETE))
+      return pick_options(f, key == KEY_OK ? 1 : -1);
     if (key == KEY_OK)
       return f->screen == MAIN ? pick_main(f) : f->screen == PRACTICE ? pick_practice(f) : pick_killer(f);
     if (key == KEY_BACK && f->screen != MAIN)
     {
-      dir = f->screen == GARAGE;
-      go(f, MAIN);
+      dir = f->screen == GARAGE || f->screen == GEARS;
+      go(f, f->screen == GEARS ? f->from : MAIN);
       return dir ? FRONT_SAVE : FRONT_MENU;
     }
     else if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT)
@@ -629,99 +836,13 @@ int front_key(struct sr *g, struct front *f, int key)
   }
   if (key == KEY_BACK || (key == KEY_OK && f->row == n - 1))
   {
-    dir = f->screen == GEARS;
     go(f, MAIN);
-    return dir ? FRONT_SAVE : FRONT_MENU;
-  }
-  dir = key == KEY_LEFT ? -1 : key == KEY_RIGHT || key == KEY_OK ? 1 : 0;
-  switch (f->screen)
-  {
-  case GEARS:
-    if (f->row < 4)
-    {
-      if (dir != 0 && key != KEY_OK)
-        game_gear(&f->d, f->row, dir);
-    }
-    else if (key != KEY_OK)
-    {
-      return FRONT_MENU;
-    }
-    else if (f->row < 8)    /* PROCVa */
-    {
-      if (!game_optimise(&f->d, f->row - 3, f->full))
-        f->note = "Not enough money";
-    }
-    else
-    {
-      f->full = !f->full; /* jf% */
-    }
     return FRONT_MENU;
-  case KEYS:
-    if (key != KEY_OK)
-      return FRONT_MENU;
-    f->bind = f->row;
-    return FRONT_BIND;
-  case OPTIONS:
-    if (dir == 0 || (f->row >= 10 && key != KEY_OK))
-      return FRONT_MENU;
-    if (f->row == 10)   /* PROCtb (line 15710): fb% = 1, or the wipes and fb% = 0 */
-    {
-      f->pressed = !f->pressed;
-      return f->pressed ? FRONT_MENU : FRONT_WIPE;
-    }
-    if (f->row >= 11)
-      return file_screen(f, f->row == 12, 1);
-    if (f->row == 9)    /* line 15570: ma% = 1 - ma% */
-    {
-      f->fast = !f->fast;
-      return FRONT_OPTION;
-    }
-    if (f->row == 7)    /* PROCB (line 1820): cb% += p%, wrapping 0-4 */
-    {
-      f->volume = (f->volume + dir + 5) % 5;
-      return FRONT_OPTION;
-    }
-    if (f->row == 8)    /* line 15620: la% = 1 - la% */
-    {
-      f->sound_fx = !f->sound_fx;
-      return FRONT_OPTION;
-    }
-    if (f->row == 5)    /* line 15640: na% -= p%, PROCL wraps 0-3 */
-    {
-      f->detail = (f->detail - dir + 4) % 4;
-      return FRONT_OPTION;
-    }
-    if (f->row == 6)    /* line 15660: oa% = 1 - oa% */
-    {
-      f->car_detail = !f->car_detail;
-      return FRONT_OPTION;
-    }
-    if (f->row == 0)
-    {
-      f->menu_music = !f->menu_music;
-    }
-    else if (f->row == 1)
-    {
-      f->drive_music = !f->drive_music;
-    }
-    else if (f->row == 2)
-    {
-      f->tune = (f->tune + dir + 3) % 3;
-    }
-    else if (f->row == 4)
-    {
-      f->series = 3 - f->series;
-      front_series(f);
-      return FRONT_OPTION;
-    }
-    else
-    {
-      f->pictures = !f->pictures;
-      return FRONT_OPTION;
-    }
-    return FRONT_MUSIC;
   }
-  return FRONT_MENU;
+  if (f->screen != KEYS || key != KEY_OK)
+    return FRONT_MENU;
+  f->bind = f->row;
+  return FRONT_BIND;
 }
 
 int front_won(const struct front *f)
@@ -1023,26 +1144,6 @@ static void row(struct sr          *g,
     put(g, px, 12, y, YELLOW, ">");
 }
 
-static void status(struct sr *g, uint8_t *px, const struct driver *d)
-{
-  char line[48];
-
-  snprintf(line, sizeof line, "%s  %ld cr", d->name, (long)d->money);
-  centre(g, px, 32, WHITE, line);
-  if (d->league == 5 && d->track > 1)
-    snprintf(line, sizeof line, "Season complete");
-  else if (d->league == 5)
-    snprintf(line, sizeof line, "The Final");
-  else
-    snprintf(line, sizeof line, "League %ld  Track %ld  Series %ld", (long)d->league, (long)d->track, (long)d->series);
-  centre(g, px, 44, GREEN, line);
-  if (d->qualified)
-    snprintf(line, sizeof line, "Qualified: grid %ld", (long)d->grid + 1);
-  else
-    snprintf(line, sizeof line, "Not qualified");
-  centre(g, px, 56, d->qualified ? GREEN : GREY, line);
-}
-
 static void results(struct sr *g, uint8_t *px, const struct front *f)
 {
   static const char *const nth[] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th" };
@@ -1256,8 +1357,9 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
     for (i = 0; i < FRONT_W; i++)
       px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
   sprite(g, px, "sr1", 36, 764, 1);
-  panel(px, f->screen == MAIN ? 1 : f->screen == GARAGE ? 4 : 3, 640, 654, f->screen == MAIN ? 1180 : 1200, 156);
-  panel(px, 3, 640, 256, 1200, 470);
+  panel(px, f->screen == MAIN || f->screen == OPTIONS ? 1 : f->screen == GARAGE ? 4 : 3, 640, 654,
+        f->screen == MAIN || f->screen == OPTIONS ? 1180 : 1200, 156);
+  panel(px, f->screen == OPTIONS ? 1 : 3, 640, 256, 1200, 470);
   chosen = "";
   for (i = 0; i < n; i++)
   {
@@ -1275,10 +1377,12 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
     }
     outline(px, x - 4, y - 4, button_size(b[i].type), button_size(b[i].type), f->row == i ? WHITE : 9);
   }
-  if (f->screen == GARAGE)   /* PROCu(660, 212) */
-    put(g, px, 169 - 4 * (int)strlen(chosen), (1024 - 216) / 4, WHITE, chosen);
-  else
-    put(g, px, 164 - 4 * (int)strlen(chosen), (1024 - 242) / 4, WHITE, chosen);
+  /* PROCu: 640, 238; the garage's 660, 212, the gears' 640, 608 and the
+   * options' 670, 64
+   */
+  x = f->screen == GARAGE ? 660 : f->screen == OPTIONS ? 670 : 640;
+  y = f->screen == GARAGE ? 212 : f->screen == GEARS ? 608 : f->screen == OPTIONS ? 64 : 238;
+  put(g, px, (x + 16) / 4 - 4 * (int)strlen(chosen), (1024 - y - 4) / 4, WHITE, chosen);
 }
 
 /* PROCG (line 5190): a bar of height k at OS units x, y, in two colours a
@@ -1335,6 +1439,97 @@ static void garage(struct sr *g, uint8_t *px, const struct front *f)
   bar(g, px, 472, (int)f->d.nitro * 2, 0, c[2], 1);
   bar(g, px, 672, (int)f->d.turbo * 200, 1, c[3], 0);
   bar(g, px, 872, (int)f->d.scanner * 200, 1, c[4], 0);
+}
+
+/* FNq's curve (lines 7860-7970): the speed after each step of ki%'s run,
+ * full nitro (N%!12 = 1) or not, over the origin 164, 64, in colour c.
+ */
+static void curve(uint8_t *px, const struct driver *d, int full, int c)
+{
+  int32_t n[GEAR_WORDS];
+  int32_t v[GEAR_STEPS];
+  int     i;
+  int     y0;
+  int     y1;
+  int     y;
+
+  memset(n, 0, sizeof n);
+  n[2] = (int32_t)(d->engine / 100.0 * 65536);
+  n[3] = full;
+  for (i = 0; i < 4; i++)
+    n[4 + i] = (int32_t)(d->gear[i] * 628.7);
+  game_gear_test(n, v);
+  for (i = 1; i <= 384; i++)
+  {
+    if (v[i] <= 32 || v[i] >= 428 || v[i - 1] <= 32 || v[i - 1] >= 428)
+      continue;
+    y0 = (1023 - 64 - v[i - 1]) >> 2;
+    y1 = (1023 - 64 - v[i]) >> 2;
+    for (y = y0 < y1 ? y0 : y1; y <= (y0 < y1 ? y1 : y0); y++)
+      px[y * FRONT_W + ((164 + 2 * i) >> 2)] = (uint8_t)c;
+  }
+}
+
+/* PROCTa's (line 5360): FNq's axes and its two curves, PROCUa's markers for
+ * the change speeds (line 5750) and the money (PROCa at 946, 56).
+ * ponytail: FNq's labels in glyphs (\xD7-\xDA, 128-131) and the lines
+ * marking the times to speed are left out.
+ */
+static void gears(struct sr *g, uint8_t *px, const struct front *f)
+{
+  char line[24];
+  int  i;
+  int  k;
+  int  y;
+
+  for (i = 40; i <= 356; i += 40)   /* the time axis, 15 at the tens */
+  {
+    box(px, (164 + 2 * i) >> 2, (1023 - 64 - 24) >> 2, 1, 6, WHITE);
+    snprintf(line, sizeof line, "%d", i / 10);
+    put(g, px, (164 + 2 * i - 8) >> 2, (1023 - 64 + 12) >> 2, WHITE, line);
+  }
+  for (i = 0; i <= 26; i++)   /* the speed axis: 2 at 230-250 */
+  {
+    box(px, (164 - 16) >> 2, (1023 - 64 - 16 * i) >> 2, 4, 1, i >= 23 && i <= 25 ? 2 : WHITE);
+    if (i == 0 || i == 6 || i == 12 || i == 15 || i == 20 || i == 22 || i == 26)
+    {
+      snprintf(line, sizeof line, "%d", i * 10);
+      put(g, px, (164 - 64) >> 2, (1023 - 64 - 16 * i - 8) >> 2, WHITE, line);
+    }
+  }
+  box(px, (164 - 16) >> 2, (1023 - 64) >> 2, 656 >> 2, 1, 3);
+  box(px, (164 - 16) >> 2, (1023 - 64 - 352) >> 2, 1, 352 >> 2, 3);
+  curve(px, &f->d, 1, 2);
+  curve(px, &f->d, 0, 5);
+  box(px, 48 >> 2, (1023 - 468) >> 2, 32 >> 2, 420 >> 2, 6);
+  for (i = 0; i < 4; i++)
+  {
+    y = (int)(1.6 * f->d.gear[i]) + 48;
+    for (k = 0; k < 8; k++)
+      box(px, 48 >> 2, ((1023 - y - 32) >> 2) + k, k < 4 ? k * 2 + 1 : (7 - k) * 2 + 1, 1, 2 + i * 3);
+    snprintf(line, sizeof line, "%d", i + 2);
+    put(g, px, 48 >> 2, (1023 - y - 28) >> 2, 9, line);
+    box(px, (348 + i * 198) >> 2, (1023 - 704) >> 2, 72 >> 2, 32 >> 2, 6);
+    snprintf(line, sizeof line, "%ld", (long)f->d.gear[i]);
+    put(g, px, (348 + i * 198 + 24) >> 2, (1023 - 700) >> 2, 2 + i * 3, line);
+  }
+  snprintf(line, sizeof line, "%ld cr", (long)f->d.money);
+  put(g, px, 946 >> 2, (1023 - 56 - 8) >> 2, GREEN, line);
+}
+
+/* PROCza's PROCa labels (lines 15490-15510): 15 when on, 0 (unseen on
+ * the panel) when off; Select Music 15 and Graphics Detail 8.
+ */
+static void options(struct sr *g, uint8_t *px, const struct front *f)
+{
+  put(g, px, 848 >> 2, (1023 - 460) >> 2, f->pictures ? WHITE : 0, "Pictures");
+  put(g, px, 240 >> 2, (1023 - 380) >> 2, f->menu_music ? WHITE : 0, "Menu Music");
+  put(g, px, 240 >> 2, (1023 - 300) >> 2, f->drive_music ? WHITE : 0, "Driving Music");
+  put(g, px, 848 >> 2, (1023 - 300) >> 2, f->fast ? WHITE : 0, "Fast Menu");
+  put(g, px, 240 >> 2, (1023 - 220) >> 2, WHITE, "Select Music");
+  put(g, px, 848 >> 2, (1023 - 220) >> 2, f->sound_fx ? WHITE : 0, "Toggle FX");
+  put(g, px, 240 >> 2, (1023 - 140) >> 2, 8, "Graphics Detail");
+  put(g, px, 848 >> 2, (1023 - 140) >> 2, f->car_detail ? WHITE : 0, "Car Detail");
 }
 
 /* PROCha's clock (line 770) and driver's name (line 590) */
@@ -1638,8 +1833,6 @@ void front_draw(struct sr          *g,
                 uint8_t            *px,
                 const char *const   bound[BINDINGS])
 {
-  static const char *const gear_name[] = { "2nd gear", "3rd gear", "4th gear", "5th gear" };
-  static const char *const optimise_name[] = { "High top speed", "Acceleration", "Mid range power", "Top range power" };
   const struct driver *d;
   char line[48];
   int  i;
@@ -1685,22 +1878,12 @@ void front_draw(struct sr          *g,
     garage(g, px, f);
     break;
   case GEARS:
-    status(g, px, d);
-    for (i = 0, y = 72; i < 4; i++, y += 13)
-    {
-      row(g, px, f, i, y, gear_name[i]);
-      snprintf(line, sizeof line, "%3ld", (long)d->gear[i]);
-      put(g, px, 232, y, GREEN, line);
-    }
-    for (i = 0; i < 4; i++, y += 13)
-      row(g, px, f, 4 + i, y, optimise_name[i]);
-    row(g, px, f, 8, y, f->full ? "Nitro (Full)" : "Nitro (1/3)");
-    row(g, px, f, 9, y + 13, "Back");
+    grid(g, px, f);
+    gears(g, px, f);
     game_gear_run(d->gear, d->engine, f->full, &run);
-    snprintf(line, sizeof line, "Top speed %ld mph", (long)run.top);
-    centre(g, px, 204, GREEN, line);
-    if (f->row < 8)
-      centre(g, px, 220, GREY, f->row < 4 ? "Left and right change speed" : "Search for gears: 50 cr");
+    put(g, px, 204, (1023 - 412) >> 2, WHITE, "Top speed");
+    snprintf(line, sizeof line, "%ld mph", (long)run.top);
+    put(g, px, 204, ((1023 - 412) >> 2) + 10, WHITE, line);
     break;
   case KEYS:
     for (i = 0, y = 32; i < BINDINGS; i++, y += 14)
@@ -1712,21 +1895,8 @@ void front_draw(struct sr          *g,
     row(g, px, f, BINDINGS, y, "Back");
     break;
   case OPTIONS:
-    /* line 15340: La$ and Ma$ for "Do not press" */
-    for (i = 0, y = 66; i < 14; i++, y += 12)
-      row(g, px, f, i, y, i != 10 ? option_row[i] : f->pressed ? "Do not press again" : "Do not press");
-    put(g, px, 176, 66 + 12 * 10, GREEN, f->pressed ? "!!" : "!");
-    put(g, px, 176, 66 + 12 * 9, GREEN, f->fast ? "On" : "Off");
-    put(g, px, 176, 66 + 12 * 7, GREEN, volume_name[f->volume]);
-    put(g, px, 176, 66 + 12 * 8, GREEN, f->sound_fx ? "On" : "Off");
-    put(g, px, 176, 66 + 12 * 5, GREEN, detail_name[f->detail]);
-    put(g, px, 176, 66 + 12 * 6, GREEN, f->car_detail ? "High" : "Amiga");
-    snprintf(line, sizeof line, "%d", (int)f->series);
-    put(g, px, 176, 66 + 12 * 4, GREEN, line);
-    put(g, px, 176, 66 + 12 * 3, GREEN, f->pictures ? "On" : "Off");
-    put(g, px, 176, 66, GREEN, f->menu_music ? "On" : "Off");
-    put(g, px, 176, 66 + 12, GREEN, f->drive_music ? "On" : "Off");
-    put(g, px, 176, 66 + 12 * 2, GREEN, tune_name[f->tune]);
+    grid(g, px, f);
+    options(g, px, f);
     break;
   case NAME:
     centre(g, px, 80, WHITE, "Enter your name");
