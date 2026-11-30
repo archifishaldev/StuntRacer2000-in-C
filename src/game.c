@@ -924,9 +924,27 @@ int game_buy(struct driver *d, int item, int dir)
     int min;
     int max;
   } range[3] = { { 2, 40, 200 }, { 3, 60, 300 }, { 2, 0, 100 } };
+  /* FNE's cost, step and cap (lines 5010-5050): nitro by single units */
+  static const int32_t all[3][3] = { { 25, 2, 201 }, { 250, 3, 302 }, { 10, 1, 100 } };
   int32_t *v;
   int32_t cost;
+  int bought;
 
+  if (dir == 0 && item < 3)
+  {
+    /* FNE (line 5160): as many steps as the money and the cap allow */
+    v = item == 0 ? &d->grip : item == 1 ? &d->engine : &d->nitro;
+    for (bought = 0; d->money >= all[item][0] && *v + all[item][1] <= all[item][2]; bought = 1)
+    {
+      d->money -= all[item][0];
+      *v += all[item][1];
+    }
+    if (*v > range[item].max)
+      *v = range[item].max;
+    return bought;
+  }
+  if (dir == 0)
+    dir = 1;  /* line 4990: Shift buys one turbo or scanner */
   cost = game_price[item];
   if (dir > 0 && d->money < cost)
     return 0;

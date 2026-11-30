@@ -214,7 +214,8 @@ void game_season(const struct driver *d, int32_t s, int32_t out[5]);
 
 /* The garage (PROCwa): item 0 grip, 1 engine, 2 nitro, 3 turbo, 4 scanner,
  * 5 Masonic help (one grid place up), 6 sabotage. dir 1 buys, -1 sells
- * where the original allows it. Returns 1 if something changed.
+ * where the original allows it and 0 buys as many of grip, engine or
+ * nitro as the money allows (else as 1). Returns 1 if something changed.
  */
 enum { GARAGE_ITEMS = 7 };
 extern const int32_t game_price[GARAGE_ITEMS];

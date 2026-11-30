@@ -18,8 +18,10 @@ struct sr;
 
 #define SND_RATE 20833  /* samples a second per channel (48 us, the game's Sound_Configure) */
 
-/* The front end's keys: a printable character or one of these. */
-enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_DELETE };
+/* The front end's keys: a printable character or one of these. KEY_ALL is
+ * the original's Shift (FNm, line 940): as many as possible in the garage.
+ */
+enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_DELETE, KEY_ALL };
 
 /* The redefinable controls, bit c of a player's control bits for control
  * c: steer left, steer right, accelerate, brake, nitro and turbo boost.

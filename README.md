@@ -58,6 +58,7 @@ To jump straight into a practice on one track of series 1:
 | Arrows    | Move between buttons                                     |
 | Return    | Choose (the original's Select)                           |
 | Backspace | Adjust: the other way, for example selling in the garage |
+| Shift     | Buy as much as the money allows in the garage            |
 | Escape    | Back                                                     |
 
 A game controller's D-pad, south and east buttons work too. So does the

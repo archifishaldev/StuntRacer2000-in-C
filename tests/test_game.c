@@ -124,6 +124,10 @@ int main(void)
   assert(game_buy(&d, 5, 1) == 0);    /* not qualified */
   d.engine = 299;
   assert(game_buy(&d, 1, 1) && d.engine == 300);
+  assert(game_buy(&d, 0, 0) && d.grip == 200 && d.money == 50);  /* Shift: 60 steps */
+  assert(game_buy(&d, 0, 0) == 0 && game_buy(&d, 2, 0) == 0);
+  d.nitro = 95;
+  assert(game_buy(&d, 2, 0) && d.nitro == 100 && d.money == 0);   /* single units at 10 */
   game_gear(&d, 1, -1);
   game_gear(&d, 1, -1);
   game_gear(&d, 1, -1);

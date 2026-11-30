@@ -268,6 +268,9 @@ static int menu_key(const SDL_Event *ev)
     return KEY_BACK;
   case SDL_SCANCODE_BACKSPACE:
     return KEY_DELETE;
+  case SDL_SCANCODE_LSHIFT:
+  case SDL_SCANCODE_RSHIFT:
+    return KEY_ALL;
   default:
     return 0;
   }

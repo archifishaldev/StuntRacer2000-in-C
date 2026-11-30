@@ -667,8 +667,8 @@ static const char *face(const struct front *f,
   return b->label;
 }
 
-/* PROCwa's choices (lines 5000-5150): Return buys, Delete sells (the
- * original's Select and Adjust)
+/* PROCwa's choices (lines 5000-5150): Return buys, Delete sells and Shift
+ * buys as many as possible (dir 1, -1 and 0)
  */
 static int pick_garage(struct front *f, int dir)
 {
@@ -684,7 +684,7 @@ static int pick_garage(struct front *f, int dir)
     go(f, MAIN);
     return FRONT_SAVE;
   }
-  f->note = game_buy(&f->d, f->row, dir) ? NULL : dir > 0 ? "Not possible" : "Cannot sell that";
+  f->note = game_buy(&f->d, f->row, dir) ? NULL : dir >= 0 ? "Not possible" : "Cannot sell that";
   /* the last grid place or the sabotage bought (lines 5100 and 5110) */
   f->again = f->note == NULL && (f->row == 6 || (f->row == 5 && f->d.grid == 0));
   return FRONT_MENU;
@@ -1201,8 +1201,8 @@ static int screen_key(struct sr *g, struct front *f, int key)
   b = buttons(f, &n);
   if (b != NULL)
   {
-    if (f->screen == GARAGE && (key == KEY_OK || key == KEY_DELETE))
-      return pick_garage(f, key == KEY_OK ? 1 : -1);
+    if (f->screen == GARAGE && (key == KEY_OK || key == KEY_DELETE || key == KEY_ALL))
+      return pick_garage(f, key == KEY_OK ? 1 : key == KEY_ALL ? 0 : -1);
     if (f->screen == GEARS && (key == KEY_OK || key == KEY_DELETE))
       return pick_gears(f, key == KEY_OK ? 1 : -1);
     if (f->screen == OPTIONS && (key == KEY_OK || key == KEY_DELETE))
