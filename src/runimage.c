@@ -154,15 +154,15 @@ static void save_options(const char *path, const struct front *f)
   o = fopen(path, "w");
   if (o == NULL)
     return;
-  fprintf(o, "%d %d %d %d %d %d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series,
-          f->detail, f->car_detail, f->volume, f->sound_fx, f->fast);
+  fprintf(o, "%d %d %d %d %d %d %d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series,
+          f->detail, f->car_detail, f->volume, f->sound_fx, f->fast, f->speaker);
   fclose(o);
 }
 
 static void load_options(const char *path, struct front *f)
 {
   FILE *o;
-  int v[10];
+  int v[11];
 
   o = fopen(path, "r");
   if (o == NULL)
@@ -187,6 +187,8 @@ static void load_options(const char *path, struct front *f)
     }
     if (fscanf(o, "%d", &v[9]) == 1)
       f->fast = v[9] != 0;
+    if (fscanf(o, "%d", &v[10]) == 1)
+      f->speaker = v[10] != 0;
   }
   fclose(o);
 }

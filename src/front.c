@@ -118,8 +118,9 @@ static const struct button gears_button[] =
 
 /* PROCza's (lines 15310-15480), in pick_options' order: sprites, labels
  * and tc% come from face. The port's Load and Save Driver take Load and
- * Save Configuration's buttons. ponytail: Save Status and Speaker, which
- * the port has not, are left out.
+ * Save Configuration's buttons. Speaker is kept but does nothing: there is
+ * no internal speaker to switch. ponytail: Save Status, which the port has
+ * not, is left out.
  */
 static const struct button option_button[] =
 {
@@ -136,7 +137,8 @@ static const struct button option_button[] =
   { NULL, NULL, -10, 88, 1, 12, 0 },  /* Do not press */
   { "loadplayer", "Load Driver", 20, 8, 6, 4, 2 },
   { "saveplayer", "Save Driver", 20, 8, 8, 4, 2 },
-  { "return", "Main Menu", 20, 8, 10, 4, 2 }
+  { "return", "Main Menu", 20, 8, 10, 4, 2 },
+  { NULL, NULL, -10, 88, 7, 8, 0 }    /* Speaker */
 };
 
 /* FNk's (lines 13350-13370), in front_browse_key's order: browse_hidden()
@@ -195,6 +197,7 @@ void front_init(struct front *f, int have_driver)
   f->volume = 4;
   f->sound_fx = 1;
   f->fast = 0;
+  f->speaker = 1;
   f->pressed = 0;
   go(f, have_driver ? MAIN : NAME);
 }
@@ -404,12 +407,12 @@ static const char *option_face(const struct front *f,
                                size_t              size)
 {
   static const char *const label[] = { "Menu Music", "Driving Music", "", "Pictures", "", "", "", "", "Sound FX",
-                                       "Fast Menu"
+                                       "Fast Menu", "", "", "", "", "Speaker"
                                      };
   static const char *const detail_name[] = { "V.High", "High", "Medium", "Low" };
   int                      v;
 
-  v = i == 0 ? f->menu_music : i == 1 ? f->drive_music : i == 3 ? f->pictures : i == 6 ? f->car_detail : i == 8 ? f->sound_fx : f->fast;
+  v = i == 0 ? f->menu_music : i == 1 ? f->drive_music : i == 3 ? f->pictures : i == 6 ? f->car_detail : i == 8 ? f->sound_fx : i == 14 ? f->speaker : f->fast;
   if (*name == NULL)
     *name = v ? "1" : "0";
   switch (i)
@@ -559,6 +562,11 @@ static int pick_options(struct front *f, int dir)
   {
     go(f, MAIN);
     return FRONT_MENU;
+  }
+  if (f->row == 14)   /* line 15560: pp% = 1 - pp%, *SPEAKER at line 16150 */
+  {
+    f->speaker = !f->speaker;
+    return FRONT_OPTION;
   }
   if (f->row >= 10 && dir < 0)
     return FRONT_MENU;
@@ -1780,6 +1788,7 @@ static void options(struct sr *g, uint8_t *px, const struct front *f)
 {
   put(g, px, 848 >> 2, (1023 - 460) >> 2, f->pictures ? WHITE : 0, "Pictures");
   put(g, px, 240 >> 2, (1023 - 380) >> 2, f->menu_music ? WHITE : 0, "Menu Music");
+  put(g, px, 848 >> 2, (1023 - 380) >> 2, f->speaker ? WHITE : 0, "Speaker");
   put(g, px, 240 >> 2, (1023 - 300) >> 2, f->drive_music ? WHITE : 0, "Driving Music");
   put(g, px, 848 >> 2, (1023 - 300) >> 2, f->fast ? WHITE : 0, "Fast Menu");
   put(g, px, 240 >> 2, (1023 - 220) >> 2, WHITE, "Select Music");

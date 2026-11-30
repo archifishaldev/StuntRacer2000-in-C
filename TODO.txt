@@ -10,8 +10,6 @@ Screen wipes (Vb% &7460C, h% &749F8)
 Front end
 - FNk(TRUE) zoom backdrop before the attract-mode title (PROCua) and the
   race marshals' notices (PROCab, line 7330).
-- Speaker option (the machine's internal speaker).
-- Engine sound choice EMOD (src/sound.c loads Engine only).
 
 Approximations to revisit
 - Gear optimiser: a fixed count of tries stands for the original's 7.5 s
