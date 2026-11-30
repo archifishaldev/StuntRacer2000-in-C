@@ -97,6 +97,29 @@ static int load_file(struct sr  *g,
   return unpack_file(dir, name, g->mem + at, ARC_MEM_SIZE - at) != 0 ? 0 : -1;
 }
 
+int load_icons(const char *dir, uint8_t *out, uint32_t size)
+{
+  char   path[512];
+  FILE  *f;
+  size_t got;
+
+  snprintf(path, sizeof path, "%s/Code/Icons,ff9", dir);
+  f = fopen(path, "rb");
+  if (f == NULL)
+  {
+    snprintf(path, sizeof path, "%s/Code/Icons", dir);
+    f = fopen(path, "rb");
+  }
+  if (f == NULL)
+  {
+    fprintf(stderr, "%s/Code/Icons: not found\n", dir);
+    return -1;
+  }
+  got = fread(out, 1, size, f);
+  fclose(f);
+  return got >= 12 ? 0 : -1;
+}
+
 int load_names(const char *dir, uint8_t *out, uint32_t size)
 {
   return load_unpacked(dir, "Code/Names", out, size);

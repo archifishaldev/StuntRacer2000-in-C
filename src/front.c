@@ -4,6 +4,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "mem.h"
 #include "poly.h"
@@ -22,10 +23,37 @@ const char *const front_control[CONTROLS] =
   "Steer left", "Steer right", "Accelerate", "Brake", "Nitro", "Turbo boost"
 };
 
-static const char *const main_row[] =
+/* PROCb's buttons (line 2190): sprite, label (PROCX shows it), PROCe's
+ * offset, column, row and type (FNB: 2 is drawn twice the size).
+ */
+struct button
 {
-  "Practice", "Qualify", "Race", "Two players", "Garage", "Series table", "Gear ratios", "Controls", "Driver", "New driver", "Load video", "Options", "Quit"
+  const char *sprite;
+  const char *label;
+  int         ox, oy, col, row, type;
 };
+
+/* PROCha's (lines 570-810) for one player, in pick_main's order. The port's
+ * own items take the buttons of their nearest originals.
+ */
+static const struct button main_button[] =
+{
+  { "practice", "Practice tracks", 20, 8, 2, 4, 2 },
+  { "qualify", "Qualify", 20, 8, 4, 4, 2 },
+  { "race", "Race", 20, 8, 6, 4, 2 },
+  { "2play3", "Two Players", 20, 8, 8, 4, 2 },
+  { "spend", "Garage", 0, -48, 5, 6, 1 },
+  { "stats1", "Statistics", 0, -48, 10, 6, 1 },
+  { "graph", "Gear Ratios", 0, -48, 8, 6, 1 },
+  { "keys", "Controls", 0, -48, 11, 8, 1 },
+  { "next", "Change Driver", 0, -48, 7, 6, 1 },
+  { "newplayer1", "New Player", 0, -48, 6, 6, 1 },
+  { "loadrecord", "Play Recording", 20, 16, 0, 11, 2 },
+  { "config", "Configure Game", 8, -48, 0, 8, 1 },
+  { "desktop", "Quit Game", 20, 16, 10, 11, 2 }
+};
+
+#define MAIN_BUTTONS (int)(sizeof main_button / sizeof main_button[0])
 static const char *const practice_row[] =
 {
   "Practice alone", "With the other cars", "Demonstration", "League", "Track", "Track information", "View track",
@@ -55,7 +83,7 @@ static int rows(const struct front *f, int screen)
   switch (screen)
   {
   case MAIN:
-    return 13;
+    return MAIN_BUTTONS;
   case PRACTICE:
     return f->two ? 10 : 8;
   case GARAGE:
@@ -175,6 +203,60 @@ static int map_key(struct sr *g, struct front *f, int key)
     return FRONT_MENU;
   world_animate(g);
   return FRONT_MENU;
+}
+
+/* FNB (line 16220): a button's frame, in OS units square. */
+static int button_size(int type)
+{
+  return type == 2 ? 148 : type == 1 ? 76 : 68;
+}
+
+/* PROCb's position: the sprite's bottom left in OS units. */
+static void button_at(const struct button *b, int *x, int *y)
+{
+  *x = b->ox + (b->col + 1) * 100 - 50;
+  *y = b->oy + 1024 - 128 - b->row * 80;
+  if (b->type == 2)
+    *x = *x >> 3 << 3;
+}
+
+/* FNm moves the pointer with the arrow keys; the port moves from button
+ * to the nearest one in the arrow's direction instead.
+ */
+static int nearest(const struct button *b, int n, int from, int key)
+{
+  int best;
+  int cost;
+  int x0;
+  int y0;
+  int x;
+  int y;
+  int dx;
+  int dy;
+  int c;
+  int i;
+
+  best = from;
+  cost = 1 << 30;
+  button_at(&b[from], &x0, &y0);
+  x0 += button_size(b[from].type) / 2;
+  y0 += button_size(b[from].type) / 2;
+  for (i = 0; i < n; i++)
+  {
+    button_at(&b[i], &x, &y);
+    dx = x + button_size(b[i].type) / 2 - x0;
+    dy = y + button_size(b[i].type) / 2 - y0;
+    if (key == KEY_LEFT || key == KEY_RIGHT)
+      c = (key == KEY_RIGHT ? dx : -dx) > 0 ? abs(dx) + 2 * abs(dy) : -1;
+    else
+      c = (key == KEY_UP ? dy : -dy) > 0 ? abs(dy) + 2 * abs(dx) : -1;
+    if (i != from && c >= 0 && c < cost)
+    {
+      best = i;
+      cost = c;
+    }
+  }
+  return best;
 }
 
 static int pick_main(struct front *f)
@@ -334,6 +416,17 @@ int front_key(struct sr *g, struct front *f, int key)
       return file_screen(f, 1, 0);
     return key == 'r' || key == 'R' ? FRONT_REPLAY : FRONT_MENU;
   }
+  if (f->screen == MAIN)
+  {
+    if (key == KEY_OK)
+      return pick_main(f);
+    if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT)
+    {
+      f->row = nearest(main_button, MAIN_BUTTONS, f->row, key);
+      f->note = NULL;
+    }
+    return FRONT_MENU;
+  }
   n = rows(f, f->screen);
   if (key == KEY_UP || key == KEY_DOWN)
   {
@@ -352,10 +445,6 @@ int front_key(struct sr *g, struct front *f, int key)
   dir = key == KEY_LEFT ? -1 : key == KEY_RIGHT || key == KEY_OK ? 1 : 0;
   switch (f->screen)
   {
-  case MAIN:
-    if (f->row == 8 && dir != 0)
-      front_swap(f);
-    return key == KEY_OK && f->row != 8 ? pick_main(f) : FRONT_MENU;
   case PRACTICE:
     if (f->two && f->row == 4)    /* PROCva: 1 to 99 lives */
     {
@@ -883,6 +972,162 @@ static void box(uint8_t *px, int x, int y, int w, int h, int c)
       px[j * FRONT_W + i] = (uint8_t)c;
 }
 
+static uint32_t le32(const uint8_t *p)
+{
+  return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+/* OS_SpriteOp 34 (and CALL ia%'s double size for scale 2): Code.Icons'
+ * mode 9 sprite `name` with its bottom left at OS units x, y. Pixels a
+ * mask clears are left.
+ */
+static void sprite(struct sr  *g,
+                   uint8_t    *px,
+                   const char *name,
+                   int         x,
+                   int         y,
+                   int         scale)
+{
+  const uint8_t *a;
+  uint32_t       n;
+  uint32_t       at;
+  uint32_t       words;
+  uint32_t       h;
+  uint32_t       img;
+  uint32_t       msk;
+  uint32_t       cols;
+  uint32_t       r;
+  uint32_t       c;
+  uint32_t       o;
+  int            v;
+  int            top;
+  int            i;
+  int            j;
+  int            sx;
+  int            sy;
+
+  a = g->icons;
+  n = le32(a);
+  at = le32(a + 4) - 4;
+  for (; n > 0 && at + 44 <= sizeof g->icons; n--, at += le32(a + at))
+  {
+    if (strncmp((const char *)a + at + 4, name, 12) != 0)
+    {
+      if (le32(a + at) == 0)
+        return;
+      continue;
+    }
+    words = le32(a + at + 16) + 1;
+    h = le32(a + at + 20) + 1;
+    cols = (words - 1) * 8 + (le32(a + at + 28) + 1) / 4;
+    img = at + le32(a + at + 32);
+    msk = at + le32(a + at + 36);
+    if ((msk > img ? msk : img) + words * 4 * h > sizeof g->icons)
+      return;
+    top = ((1023 - y) >> 2) - ((int)h * scale - 1);
+    for (r = 0; r < h; r++)
+      for (c = 0; c < cols; c++)
+      {
+        o = r * words * 4 + c / 2;
+        if (msk != img && (a[msk + o] >> (c & 1) * 4 & 15) == 0)
+          continue;
+        v = a[img + o] >> (c & 1) * 4 & 15;
+        for (j = 0; j < scale; j++)
+          for (i = 0; i < scale; i++)
+          {
+            sx = (x >> 2) + (int)c * scale + i;
+            sy = top + (int)r * scale + j;
+            if (sx >= 0 && sx < FRONT_W && sy >= 0 && sy < FRONT_H)
+              px[sy * FRONT_W + sx] = (uint8_t)v;
+          }
+      }
+    return;
+  }
+}
+
+/* RECTANGLE x, y, w, h (an outline), OS units from the bottom left. */
+static void outline(uint8_t *px, int x, int y, int w, int h, int c)
+{
+  int x0;
+  int x1;
+  int y0;
+  int y1;
+  int i;
+
+  x0 = x >> 2;
+  x1 = (x + w) >> 2;
+  y0 = (1023 - y - h) >> 2;
+  y1 = (1023 - y) >> 2;
+  for (i = x0; i <= x1; i++)
+    if (i >= 0 && i < FRONT_W)
+    {
+      if (y0 >= 0 && y0 < FRONT_H)
+        px[y0 * FRONT_W + i] = (uint8_t)c;
+      if (y1 >= 0 && y1 < FRONT_H)
+        px[y1 * FRONT_W + i] = (uint8_t)c;
+    }
+  for (i = y0; i <= y1; i++)
+    if (i >= 0 && i < FRONT_H)
+    {
+      if (x0 >= 0 && x0 < FRONT_W)
+        px[i * FRONT_W + x0] = (uint8_t)c;
+      if (x1 >= 0 && x1 < FRONT_W)
+        px[i * FRONT_W + x1] = (uint8_t)c;
+    }
+}
+
+/* PROCd's panel (lines 8730-8790) without text: style 1 filled with 0 and
+ * 3 with 6, centred on OS units cx, cy, in frames of 9, 10, 11, 10 and 9.
+ */
+static void panel(uint8_t *px, int style, int cx, int cy, int w, int h)
+{
+  static const int ring[5] = { 9, 10, 11, 10, 9 };
+  int              x;
+  int              y;
+  int              i;
+
+  x = cx - w / 2;
+  y = cy - h / 2;
+  box(px, x >> 2, (1023 - y - h) >> 2, w >> 2, h >> 2, style == 3 ? 6 : 0);
+  for (i = 0; i < 5; i++)
+    outline(px, x - 4 * (i + 1), y - 4 * (i + 1), w + 8 * (i + 1), h + 8 * (i + 1), ring[i]);
+}
+
+/* PROCv and PROCw (lines 15080 and 9160): GCOL 16,1's pattern (VDU 23,2,
+ * 169,154...: 9 and 10 in a check) and the SR1 sprite at the top; PROCha's
+ * panels (line 550), its buttons (PROCo, line 2220) framed in 9, the
+ * chosen one in 15 with its label (PROCX) at PROCu's 640, 238, and the
+ * driver's name (line 590).
+ */
+static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
+{
+  const struct button *b;
+  int                  x;
+  int                  y;
+  int                  i;
+  int                  j;
+
+  for (j = 0; j < FRONT_H; j++)
+    for (i = 0; i < FRONT_W; i++)
+      px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
+  sprite(g, px, "sr1", 36, 764, 1);
+  panel(px, 1, 640, 654, 1180, 156);
+  panel(px, 3, 640, 256, 1200, 470);
+  sprite(g, px, "clock", 20 + 9 * 100 - 50, 16 + 896 - 11 * 80, 1);
+  for (i = 0; i < MAIN_BUTTONS; i++)
+  {
+    b = &main_button[i];
+    button_at(b, &x, &y);
+    sprite(g, px, b->sprite, x, y, b->type == 2 ? 2 : 1);
+    outline(px, x - 4, y - 4, button_size(b->type), button_size(b->type), f->row == i ? WHITE : 9);
+  }
+  put(g, px, 164 - 4 * (int)strlen(main_button[f->row].label), (1024 - 242) / 4, WHITE, main_button[f->row].label);
+  for (j = -2; j <= 2; j++)
+    for (i = -2; i <= 2; i++)
+      put(g, px, 150 / 4 + i, (1023 - 430) / 4 + j, 9, f->d.name);
+  put(g, px, 150 / 4, (1023 - 430) / 4, RED, f->d.name);
+}
+
 /* FNf: at most two decimals, cut off. */
 static void decimal(char *out, size_t n, int32_t hundredths)
 {
@@ -1186,11 +1431,7 @@ void front_draw(struct sr          *g,
   switch (f->screen)
   {
   case MAIN:
-    status(g, px, d);
-    for (i = 0; i < rows(f, MAIN); i++)
-      row(g, px, f, i, 74 + i * 12, main_row[i]);
-    snprintf(line, sizeof line, "%d of 2", f->who + 1);
-    put(g, px, 152, 74 + 8 * 12, GREEN, line);
+    main_menu(g, px, f);
     break;
   case PRACTICE:
     status(g, px, d);

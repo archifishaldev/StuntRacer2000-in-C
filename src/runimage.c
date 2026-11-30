@@ -1160,6 +1160,8 @@ static int run(struct runimage *p)
   if (bad)
     return 1;
   front_font(g);
+  if (load_icons(h->dir, g->icons, sizeof g->icons) != 0)
+    memset(g->icons, 0, sizeof g->icons); /* no sprites: the buttons go blank */
   snprintf(p->driver_path, sizeof p->driver_path, "%sdriver.txt", h->pref_dir);
   snprintf(p->driver2_path, sizeof p->driver2_path, "%sdriver2.txt", h->pref_dir);
   snprintf(p->options_path, sizeof p->options_path, "%soptions.txt", h->pref_dir);

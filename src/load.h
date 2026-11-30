@@ -26,6 +26,11 @@ int load_race(struct sr  *g,
  */
 int load_names(const char *dir, uint8_t *out, uint32_t size);
 
+/* *SLOAD Code.Icons (line 240): the front end's sprite file, read from
+ * `dir` to out, which holds size bytes. Returns 0 or -1.
+ */
+int load_icons(const char *dir, uint8_t *out, uint32_t size);
+
 /* *CLOAD: unpack dir/name (a ,154 packed file such as Pictures/Pic2) to
  * out, which holds size bytes, the file's unpacked size. Returns 0 or -1.
  */
