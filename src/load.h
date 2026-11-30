@@ -41,7 +41,7 @@ int load_icons(const char *dir, uint8_t *out, uint32_t size);
 int load_pointer(const char *dir, uint8_t out[256]);
 
 /* Code.SRText (line 50): VDU 23 definitions of the characters the front
- * end prints; those from 128 to 255 go to glyph, a byte a row, the left
+ * end prints (' ' to '~' and 128 to 255) go to glyph, a byte a row, the left
  * pixel in bit 7 (all 0 if the file is missing). Returns 0 or -1.
  */
 int load_text(const char *dir, uint8_t glyph[256][8]);

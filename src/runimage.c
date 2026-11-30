@@ -1532,7 +1532,7 @@ static int run(struct runimage *p)
   unlock(p);
   if (bad)
     return 1;
-  load_text(h->dir, g->text); /* none: FNq's labels and PROCf's digits go blank */
+  load_text(h->dir, g->text); /* none: the menus' text goes blank */
   if (load_icons(h->dir, g->icons, sizeof g->icons) != 0)
     memset(g->icons, 0, sizeof g->icons); /* no sprites: the buttons go blank */
   if (load_pointer(h->dir, p->ptr) != 0)
