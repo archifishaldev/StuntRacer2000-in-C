@@ -77,6 +77,10 @@ struct front
   int page;   /* PROCla's page: the series table, then two of statistics */
   int again;  /* PROCwa's Be% FALSE: the garage fades in again */
   int recorded;   /* kb%: the last session's recording is there to replay or save */
+  int second;   /* a%(2,2): player 2 exists (P% = 2) */
+  int lent;   /* a main menu button swapped d and other for player 2's (or 1's) screen */
+  int drive;    /* T%: Change Drive's hard disc (else floppy); nothing to change */
+  int serial_speed; /* G%: Serial Speed, 1-4; no serial link to set */
 };
 
 /* Start at the main menu, or the name entry when there is no driver. */
@@ -109,6 +113,9 @@ void front_series(struct front *f);
 
 /* Choose the other driver (the original's menu items for drivers 1 and 2). */
 void front_swap(struct front *f);
+
+/* Back on the main menu, swap back the drivers a player's button swapped. */
+void front_settle(struct front *f);
 
 /* The screen shows FNk(TRUE)'s view of the loaded track behind it: Track
  * information, and the results when there is no picture for them.

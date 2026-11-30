@@ -32,28 +32,51 @@ struct button
   int         ox, oy, col, row, type;
 };
 
-/* PROCha's (lines 570-810) for one player, in pick_main's order. The port's
- * own items take the buttons of their nearest originals.
+/* PROCha's (lines 570-810), all of them: hidden() keeps those the players
+ * (P%), ob% and kb% show. The top row is PROCe(20, 8)'s for one player and
+ * PROCe(216, 8)'s for two (line 700). Player 1's are first so that go()'s
+ * row 0 is Practice. The control buttons show con0, Keyboard (FNt).
  */
 static const struct button main_button[] =
 {
   { "practice", "Practice tracks", 20, 8, 2, 4, 2 },
   { "qualify", "Qualify", 20, 8, 4, 4, 2 },
-  { "race", "Race", 20, 8, 6, 4, 2 },
-  { "2play1", "Player 1 Only", 20, 8, 8, 4, 2 },
-  { "spend", "Garage", 0, -48, 5, 6, 1 },
-  { "stats1", "Statistics", 0, -48, 10, 6, 1 },
-  { "graph", "Gear Ratios", 0, -48, 8, 6, 1 },
-  { "keys", "Show Keys", 0, -48, 11, 8, 1 },
-  { "next", "Change Driver", 0, -48, 7, 6, 1 },
-  { "newplayer1", "New Player", 0, -48, 6, 6, 1 },
-  { "loadrecord", "Play Recording", 20, 16, 0, 11, 2 },
-  { "config", "Configure Game", 8, -48, 0, 8, 1 },
-  { "desktop", "Quit Game", 20, 16, 10, 11, 2 },
   { "killer", "Killer", 20, 8, 0, 4, 2 },
+  { "race", "Race", 20, 8, 6, 4, 2 },
+  { "serial_game0", "Serial Game", 20, 8, 8, 4, 2 },
+  { "sspeed", "Serial Speed", 20, 8, 10, 4, 2 },
+  { "practice", "Practice tracks", 216, 8, 2, 4, 2 },
+  { "qualify", "Qualify", 216, 8, 4, 4, 2 },
+  { "killer", "Killer", 216, 8, 0, 4, 2 },
+  { "race", "Race", 216, 8, 6, 4, 2 },
+  { "spend", "Garage", 0, -48, 5, 6, 1 },
+  { "newplayer1", "New Player 1", 0, -48, 6, 6, 1 },
+  { "loadplayer", "Load Player 1", 0, -48, 7, 6, 1 },
+  { "saveplayer", "Save Player 1", 0, -48, 8, 6, 1 },
+  { "con0", "Keyboard", 0, -48, 9, 6, 1 },
+  { "stats1", "Statistics", 0, -48, 10, 6, 1 },
+  { "prepare", "Make players disk", 0, -48, 11, 6, 1 },
+  { "newplayer2", "New Player 2", 0, -48, 6, 7, 1 },
+  { "loadplayer", "Load Player 2", 0, -48, 7, 7, 1 },
+  { "spend", "Garage", 0, -48, 5, 7, 1 },
+  { "saveplayer", "Save Player 2", 0, -48, 8, 7, 1 },
+  { "con0", "Keyboard", 0, -48, 9, 7, 1 },
+  { "stats2", "Statistics", 0, -48, 10, 7, 1 },
+  { "killplayer2", "Kill Player 2", 0, -48, 11, 7, 1 },
+  { "keys", "Show Keys", 0, -48, 11, 8, 1 },
+  { "config", "Configure Game ", 8, -48, 0, 8, 1 },
+  { "harddisk", "Change Drive (4)", 8, -48, 1, 8, 1 },
+  { "loadrecord", "Play Recording", 20, 16, 0, 11, 2 },
   { "saverecord", "Save Recording", 20, 16, 2, 11, 2 },
   { "replay", "Instant Replay", 20, 16, 4, 11, 2 },
-  { "con1", "Controls", 0, -48, 9, 6, 1 }
+  { "desktop", "Quit Game", 20, 16, 10, 11, 2 },
+  { "2play1", "Player 1 Only", 20, 16, 6, 11, 2 }
+};
+
+/* FNU's choice for each of main_button (PROCb's eighth argument) */
+static const int main_code[] =
+{
+  12, 13, 25, 14, 15, 17, 12, 13, 25, 14, 26, 0, 1, 2, 3, 4, 29, 5, 6, 27, 7, 8, 9, 20, 22, 30, 31, 10, 11, 16, 21, 28
 };
 
 /* PROCna's (lines 3030-3060), in pick_practice's order: the labels of the
@@ -209,6 +232,9 @@ void front_init(struct front *f, int have_driver)
   f->fast = 0;
   f->speaker = 1;
   f->pressed = 0;
+  f->both = 1;    /* ob% = 3 (line 300) */
+  f->drive = 1;   /* T% = k%: a hard disc */
+  f->serial_speed = 3;  /* G% = 3 */
   go(f, have_driver ? MAIN : NAME);
 }
 
@@ -226,6 +252,27 @@ void front_swap(struct front *f)
   f->d = f->other;
   f->other = d;
   f->who = 1 - f->who;
+}
+
+void front_settle(struct front *f)
+{
+  if (f->lent && f->screen == MAIN)
+  {
+    front_swap(f);
+    f->lent = 0;
+  }
+}
+
+/* A main menu button for player k: d becomes that player's driver until
+ * the main menu shows again (front_settle).
+ */
+static void lend(struct front *f, int k)
+{
+  if (k != f->who)
+  {
+    front_swap(f);
+    f->lent = 1;
+  }
 }
 
 /* the file screen for a video (PROCma and FNj) or a driver (PROCO and
@@ -413,6 +460,32 @@ static const struct button *buttons(const struct front *f, int *n)
  * unless qualified outside the final, with a grid place to gain or no
  * sabotage yet (lines 4930-4940)
  */
+static unsigned main_hidden(const struct front *f)
+{
+  unsigned hide;
+  int      i;
+  int      c;
+  int      shown;
+
+  hide = 0;
+  for (i = 0; i < N(main_button); i++)
+  {
+    c = main_code[i];
+    if (main_button[i].row == 4)  /* line 700's PROCe and line 710's Killer */
+      shown = (main_button[i].ox == 216) == f->second && (c != 25 || !f->second || f->both);
+    else
+      shown = 1;
+    if (c == 15 || c == 17)   /* lines 720-740 */
+      shown = !f->second;
+    if (c == 27 || (c >= 7 && c <= 9) || c == 20 || c == 28)
+      shown = f->second;  /* lines 600-610 and 800 */
+    if (c == 11 || c == 16)   /* kb% (line 680) */
+      shown = f->recorded;
+    hide |= !shown * (1u << i);
+  }
+  return hide;
+}
+
 static unsigned hidden(const struct front *f)
 {
   unsigned hide;
@@ -420,7 +493,7 @@ static unsigned hidden(const struct front *f)
 
   hide = 0;
   if (f->screen == MAIN)
-    hide = !f->recorded * (3u << 14);
+    hide = main_hidden(f);
   if (f->screen == PRACTICE)
     hide = !f->recorded << 8;
   if (f->screen == KILLER)
@@ -491,6 +564,53 @@ static const char *option_face(const struct front *f,
   return buf;
 }
 
+/* PROCha's buttons that show a setting: the final's qualify and race (G$
+ * and y$, lines 430-490), ob%'s players (750-800), G%'s serial speed
+ * (730-740) and T%'s drive (640)
+ */
+static const char *main_face(const struct front *f,
+                             int                 i,
+                             const char        **name,
+                             int                *tc,
+                             char               *buf,
+                             size_t              size)
+{
+  int final;
+  int qualified;
+
+  final = f->d.league == 5 && f->d.track == 1;
+  qualified = final && f->d.qualified;
+  if (f->second && f->both)
+  {
+    final = final && f->other.league == 5;
+    qualified = qualified && f->other.league == 5 && f->other.qualified;
+  }
+  switch (main_code[i])
+  {
+  case 13:
+    *name = final ? "qualifyf" : "qualify";
+    return final ? "Final Qualify" : "Qualify";
+  case 14:
+    *name = qualified ? "racef" : "race";
+    return qualified ? "Final Race" : "Race";
+  case 28:
+    *name = f->both ? "2play3" : f->who ? "2play2" : "2play1";
+    return f->both ? "Both Players" : f->who ? "Player 2 Only" : "Player 1 Only";
+  case 17:
+    *tc = f->serial_speed;
+    if (f->serial_speed < 4)
+      snprintf(buf, size, "Serial Speed (%d)", f->serial_speed);
+    else
+      snprintf(buf, size, "Serial Speed (Max)");
+    return buf;
+  case 31:
+    *name = f->drive ? "harddisk" : "floppydisk";
+    return f->drive ? "Change Drive (4)" : "Change Drive (0)";
+  default:
+    return main_button[i].label;
+  }
+}
+
 /* Button i's sprite and label (into buf when they change with a setting)
  * and PROCb's tc%: -1, or a digit PROCf prints over the sprite, 10 more
  * to print it lower.
@@ -512,11 +632,8 @@ static const char *face(const struct front *f,
     return option_face(f, i, name, tc, buf, size);
   if (f->screen == OPTIONS && i == 4)
     *tc = (int)f->series;
-  if (f->screen == MAIN && i == 3)   /* ob% (lines 750-800) */
-  {
-    *name = f->both ? "2play3" : f->who ? "2play2" : "2play1";
-    return f->both ? "Both Players" : f->who ? "Player 2 Only" : "Player 1 Only";
-  }
+  if (f->screen == MAIN)
+    return main_face(f, i, name, tc, buf, size);
   if (f->screen == PRACTICE && i == 1)
   {
     *name = f->others ? "solo0" : "solo1";
@@ -749,14 +866,18 @@ static int pick_killer(struct front *f)
   }
 }
 
+/* FNU's choices (lines 1140-1440) */
 static int pick_main(struct front *f)
 {
   int32_t top;
+  int     code;
 
-  switch (f->row)
+  front_settle(f);
+  code = main_code[f->row];
+  switch (code)
   {
-  case 0:
-    f->two = f->both;
+  case 12:
+    f->two = f->second && f->both;
     go(f, PRACTICE);
     /* PROCna: a league reached by the driver (and in two, by both) */
     top = f->d.league;
@@ -768,11 +889,11 @@ static int pick_main(struct front *f)
       f->practice_track = 1;
     }
     return FRONT_MENU;
-  case 1:
-  case 2:
-    f->kind = f->row;
+  case 13:
+  case 14:
+    f->kind = code == 13 ? GAME_QUALIFY : GAME_RACE;
     f->others = 1;
-    f->two = f->both;
+    f->two = f->second && f->both;
     f->killer = 0;
     /* PROC` and PROCDa: the season complete, the leagues and tracks
      * (lines 3900 and 4350), then a racer not qualified (4380)
@@ -786,50 +907,69 @@ static int pick_main(struct front *f)
       f->warn = game_refuse(&f->other, f->kind);
     f->warn_style = 4;
     return f->warn == NULL ? FRONT_RACE : FRONT_MENU;
-  case 3:   /* PROCxa (line 1860): ob% 1, 2 and 3 in turn */
+  case 28:  /* PROCxa (line 1860): ob% 1, 2 and 3 in turn */
     if (!f->both)
       front_swap(f);
     f->both = !f->both && f->who == 0;
     return FRONT_MENU;
-  case 4:
+  case 26:  /* PROCwa(1) and PROCwa(2) */
+  case 27:
+    lend(f, code == 27);
     go(f, GARAGE);
     return FRONT_MENU;
-  case 5:
+  case 4:   /* PROCla(1) and PROCla(2) */
+  case 9:
+    lend(f, code == 9);
     go(f, SERIES);
     return FRONT_MENU;
-  case 6:
-    f->from = f->screen;
-    go(f, GEARS);
-    f->full = 1;
-    return FRONT_MENU;
-  case 7:   /* WHEN22: PROCua (line 1360) */
+  case 22:  /* PROCua (line 1360) */
     go(f, SHOW);
     return FRONT_SHOW_KEYS;
+  case 3:   /* PROCY: the port's keys to redefine, not a control method */
   case 8:
-    front_swap(f);
+    go(f, KEYS);
     return FRONT_MENU;
-  case 9:
+  case 0:   /* PROCka(1) and PROCka(2) */
+  case 5:
+    lend(f, code == 5);
     go(f, NAME);
     f->name[0] = '\0';
     return FRONT_MENU;
-  case 10:
+  case 1:   /* PROCO and PROCP for players 1 and 2 */
+  case 2:
+  case 6:
+  case 7:
+    lend(f, code >= 6);
+    return file_screen(f, code == 2 || code == 7, 1);
+  case 20:  /* a%(2,2) = FALSE: player 1 drives alone */
+    if (f->who)
+      front_swap(f);
+    f->second = 0;
+    return FRONT_SAVE;
+  case 10:  /* PROCQ(TRUE) */
     return file_screen(f, 0, 0);
-  case 11:
-    go(f, OPTIONS);
-    return FRONT_MENU;
-  case 13:
+  case 11:  /* PROCma */
+    return file_screen(f, 1, 0);
+  case 16:  /* PROCQ(FALSE) */
+    return FRONT_REPLAY;
+  case 25:  /* PROCva */
     go(f, KILLER);
     if (f->killer == 0)
       f->killer = 1;
     return FRONT_MENU;
-  case 14:
-    return file_screen(f, 1, 0);
-  case 15:
-    return FRONT_REPLAY;
-  case 16:
-    go(f, KEYS);
+  case 30:  /* PROCza */
+    go(f, OPTIONS);
     return FRONT_MENU;
-  default:
+  case 17:  /* PROCra: G% 1 to 4 */
+    f->serial_speed = f->serial_speed % 4 + 1;
+    return FRONT_MENU;
+  case 31:  /* T% */
+    f->drive = !f->drive;
+    return FRONT_MENU;
+  case 15:  /* PROCqa and PROCya: no serial link or players disk */
+  case 29:
+    return FRONT_MENU;
+  default:  /* PROCta */
     return FRONT_QUIT;
   }
 }
@@ -874,6 +1014,7 @@ static int name_key(struct front *f, int key)
     game_new(&f->d, f->name);
     game_series(&f->d, f->series);
     f->have = 1;
+    f->second = f->second || f->who;  /* PROCka(2): a%(2,2) = TRUE */
     go(f, MAIN);
     for (i = 0; i < sizeof developers / sizeof developers[0]; i++)
       if (strcmp(f->name, developers[i]) == 0)
@@ -2328,7 +2469,7 @@ static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
     line(px, 940, 102, (int)(sin(o) * 36) + 940, (int)(cos(o) * 36) + 102, YELLOW);
   }
   /* lines 580-610: "1\x89" with PROCa's Rm% = 8, each name with 4 */
-  for (k = 0; k <= f->two; k++)
+  for (k = 0; k <= f->second; k++)
   {
     ringed(g, px, 60, 430 - k * 100, k ? 8 : RED, k ? "\xFE\x89" : "\xFD\x89", 8);
     shadowed(g, px, 150, 430 - k * 100, k ? 8 : RED, k == f->who ? f->d.name : f->other.name);

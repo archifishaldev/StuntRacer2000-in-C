@@ -877,13 +877,18 @@ static void video_date(char *out, size_t n, const char *path)
   strftime(out, n, "%a,%d %b %Y.%H:%M:%S", localtime(&t));
 }
 
-/* Driver 1 to driver.txt, driver 2 to driver2.txt, whichever is chosen. */
+/* Driver 1 to driver.txt, driver 2 to driver2.txt, whichever is chosen;
+ * no driver2.txt without a player 2 (a%(2,2)).
+ */
 static void save_drivers(const struct front *f,
                          const char         *path1,
                          const char         *path2)
 {
   game_save(&f->d, f->who == 0 ? path1 : path2);
-  game_save(&f->other, f->who == 0 ? path2 : path1);
+  if (f->second)
+    game_save(&f->other, f->who == 0 ? path2 : path1);
+  else
+    remove(path2);
 }
 
 /* A video's or driver's name from a file name: <sub>.<name> in the
@@ -1500,7 +1505,8 @@ static int run(struct runimage *p)
   snprintf(p->driver2_path, sizeof p->driver2_path, "%sdriver2.txt", h->pref_dir);
   snprintf(p->options_path, sizeof p->options_path, "%soptions.txt", h->pref_dir);
   front_init(f, game_load(&f->d, p->driver_path) == 0);
-  if (game_load(&f->other, p->driver2_path) != 0)
+  f->second = game_load(&f->other, p->driver2_path) == 0;
+  if (!f->second)
     game_new(&f->other, "Player 2");
   load_options(p->options_path, f);
   front_series(f);
@@ -1780,6 +1786,7 @@ static int run(struct runimage *p)
           f->d = loaded;
           game_series(&f->d, f->series);
           f->have = 1;
+          f->second = f->second || f->who;  /* Load Player 2 */
           save_drivers(f, p->driver_path, p->driver2_path);
         }
         f->note = k == 0 ? "Driver loaded" : "Cannot load the driver";
@@ -1999,6 +2006,7 @@ static int run(struct runimage *p)
     }
     else
     {
+      front_settle(f);
       for (i = 0; i < BINDINGS; i++)
         bound[i] = h->bound(h->opaque, i);
       /* PROCja after 30 s in the main menu: RND(3) of PROClb (the

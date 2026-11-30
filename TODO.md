@@ -14,5 +14,4 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 - Serial game (PROCqa, line 1920).
 - Tag game (`[&7046C]`), which needs the serial link.
 - Save Status.
-- Load and Save Player on the main menu. Options' Load driver and Save driver cover them.
 - The control method button.
