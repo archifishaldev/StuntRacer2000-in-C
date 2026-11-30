@@ -111,6 +111,7 @@ struct runimage
   uint32_t              slide_at;   /* when h% A%=6's slide started, or 0 */
   uint32_t              wb_at;      /* when wb%'s wipe started, or 0 */
   uint32_t              scroll_at;  /* when h% A%=8's scroll started, or 0 */
+  uint32_t              strips_at;  /* when h% A%=5's strips started, or 0 */
   int                   wb_next;    /* wb% once the race's results are shown */
   int                   wb_done;    /* wb%'s steps run on was */
   int                   playing;    /* the tune playing */
@@ -468,6 +469,51 @@ static void scroll_frame(struct runimage *p)
   memcpy(p->px, p->was + k * W, (size_t)(H - k) * W * sizeof *p->px);
 }
 
+/* h% A%=5 (&74BC4): the 8 strips of 32 rows in pairs from the bottom, 20
+ * vsyncs a pair; in each, the even strip comes in from the right and the
+ * odd one from the left, 16 pixels a vsync, over the screen last shown. Not
+ * with Fast Menu (ma%).
+ */
+static void strips(struct runimage *p)
+{
+  if (p->f.fast)
+    return;
+  memcpy(p->was, p->px, sizeof p->was);
+  p->strips_at = ticks(p) | 1;
+}
+
+static void strips_frame(struct runimage *p)
+{
+  int      k;
+  int      y;
+  int      pair;
+  int      shift;
+  uint32_t row[W];
+  int      x;
+
+  k = (int)((ticks(p) - p->strips_at) / 20);
+  if (k >= 80)
+  {
+    p->strips_at = 0;
+    return;
+  }
+  for (y = 0; y < H; y++)
+  {
+    pair = 3 - y / 64;
+    if (pair > k / 20)
+    {
+      memcpy(p->px + y * W, p->was + y * W, sizeof row);
+      continue;
+    }
+    if (pair < k / 20)
+      continue;
+    memcpy(row, p->px + y * W, sizeof row);
+    shift = (y / 32 & 1 ? 1 : -1) * 8 * (38 - 2 * (k % 20));
+    for (x = 0; x < W; x++)
+      p->px[y * W + x] = x - shift < 0 || x - shift >= W ? p->was[y * W + x] : row[x - shift];
+  }
+}
+
 static void darker(struct runimage *p, int y, int odd)
 {
   static const uint8_t down[16] = { 8, 0, 1, 2, 3, 4, 9, 6, 7, 9, 9, 10, 5, 2, 12, 12 };
@@ -685,6 +731,8 @@ static void present(struct runimage *p,
     wb_frame(p);
   if (p->scroll_at)
     scroll_frame(p);
+  if (p->strips_at)
+    strips_frame(p);
   p->wb_next = p->wb_next && front_typed(&p->f);
   if (p->wb_next && !p->reveal_at && !p->typed_at && (!p->backdrop.on || p->backdrop.step < 0))
   {
@@ -1579,6 +1627,8 @@ static int run(struct runimage *p)
         fade(p);    /* PROCwa's PROCia (line 4980), from the menu or the gearbox */
       else if (f->screen != was_screen && front_entry(f) == 6)
         slide(p);   /* PROCva (line 3360) */
+      else if (f->screen != was_screen && front_entry(f) == 5)
+        strips(p);  /* PROCla (line 7640) */
       f->again = 0;
       if (!was_main && front_main(f))  /* PROCha's first drawing, tb% (line 820) */
         click(p, "Finished", -15, 5376);

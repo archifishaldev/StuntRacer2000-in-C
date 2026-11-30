@@ -1103,6 +1103,8 @@ int front_entry(const struct front *f)
     return 1;
   if (f->screen == GARAGE)
     return 3;
+  if (f->screen == SERIES)
+    return 5;
   return f->screen == KILLER ? 6 : 0;
 }
 

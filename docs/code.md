@@ -247,6 +247,9 @@ of the blocks on diagonals d and d + 36 (column + row), d from 35 down to 0
 (&74E30), and the odd rows of the blocks opposite them through the centre
 (&74E58). So the even rows sweep from the middle to the top left and from
 the bottom right to the middle, the odd rows the other way.
+`A%=5` (&74BC4) brings in the series table (PROCla, line 7640) in the
+same 8 strips of 32 rows as `A%=6`, but a pair at a time from the bottom,
+20 vsyncs a pair, the even strip from the right and the odd from the left.
 `A%=10` (&74DD0) sets every other pixel of the hidden bank to colour 9 in a
 checker, darkening the view of the track before the scrolls of Show Keys (PROCua,
 line 1890) and PROCgb (line 12510), whose title stays clear in the port.

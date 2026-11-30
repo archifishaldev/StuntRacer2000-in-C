@@ -160,7 +160,8 @@ int front_faded(const struct front *f);
  * reveal, for the practice menu (PROCna, vd% FALSE, line 3060), View Track
  * (PROCLa, line 10730), the gearbox (PROCTa's kf% = 1, line 5390) and
  * Configure Game (PROCza's op% = 1, line 15310); 3, PROCia's fade, for the
- * garage (PROCwa, line 4980); 6, h%'s slide, for the Killer Tracks menu
+ * garage (PROCwa, line 4980); 5, h%'s strips, for the series table (PROCla,
+ * line 7640); 6, h%'s slide, for the Killer Tracks menu
  * (PROCva's Jd% FALSE, line 3360).
  */
 int front_entry(const struct front *f);
