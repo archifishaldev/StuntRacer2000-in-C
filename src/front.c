@@ -1913,12 +1913,16 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
   const char          *chosen;
   char                 buf[24];
   char                 chosen_buf[24];
-  char                 digit[2];
   int                  n;
   int                  tc;
   int                  s;
   int                  x;
   int                  y;
+  int                  ch;
+  int                  gx;
+  int                  gy;
+  int                  r;
+  int                  c;
   int                  i;
   int                  j;
 
@@ -1944,11 +1948,15 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
     button_at(&b[i], &x, &y);
     s = b[i].type == 2 ? 2 : 1;
     sprite(g, px, name, x, y, s);
-    if (tc >= 0)
+    if (tc >= 0)    /* PROCf's narrow digit, then CALL ia% doubles it with the sprite */
     {
-      digit[0] = (char)('0' + tc % 10);
-      digit[1] = '\0';
-      put(g, px, (x + 48 * s) >> 2, (1023 - y - (tc >= 10 ? 28 : 64) * s) >> 2, WHITE, digit);
+      ch = tc % 10 != 0 ? 167 + tc % 10 : 164;
+      gx = (x + 48 * s) >> 2;
+      gy = (1023 - y - (tc >= 10 ? 28 : 64) * s) >> 2;
+      for (r = 0; r < 8 * s; r++)
+        for (c = 0; c < 8 * s; c++)
+          if (g->text[ch][r / s] << c / s & 0x80 && gy + r < FRONT_H && gx + c < FRONT_W)
+            px[(gy + r) * FRONT_W + gx + c] = WHITE;
     }
     outline(px, x - 4, y - 4, button_size(b[i].type), button_size(b[i].type), f->row == i ? WHITE : 9);
   }
