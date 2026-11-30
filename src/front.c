@@ -1810,71 +1810,12 @@ static void panel(uint8_t *px, int style, int cx, int cy, int w, int h)
     outline(px, x - 4 * (i + 1), y - 4 * (i + 1), w + 8 * (i + 1), h + 8 * (i + 1), (style == 2 ? ring2 : ring)[i]);
 }
 
-/* PROCLa (line 10710): the plan in a window of 257 x 160 at (32, 78) on
- * colour 14, drawn on the game's screen by &C480 and gl% then copied, with
- * the compass, the zoom and the offsets (Tk% and Uk% / 81731) over it.
+/* PROCK (line 14710): s in the race's small font by Qc% (&71A24, which
+ * takes 32 from each character and word-aligns the address, then &71880:
+ * 8 by 8 glyphs at &71A54 in their own colours, ORed over the screen) at
+ * picture pixel x, y.
  */
-static void map(struct sr *g, uint8_t *px, const struct front *f)
-{
-  static const char *const arrow[] = { "previous", "next", "up", "down", "zoomup", "zoomdown", "return" };
-  const uint32_t win = 0x1FEC000u + 160 * 78 + 16;
-  const uint8_t *s;
-  struct button  b;
-  char line[48];
-  char text[49];
-  int x;
-  int y;
-  int i;
-
-  panel(px, 3, 640, 900, 1024, 128);
-  panel(px, 1, 640, 392, 1024, 630);
-  for (i = 0; i < 7; i++)   /* line 10720: PROCe(40, 0), shown only */
-  {
-    b.ox = 40;
-    b.oy = 0;
-    b.col = i + 2;
-    b.row = 2;
-    b.type = 1;
-    button_at(&b, &x, &y);
-    sprite(g, px, arrow[i], x, y, 1);
-    outline(px, x - 4, y - 4, button_size(1), button_size(1), 9);
-  }
-  for (y = 0; y < 160; y++)
-    for (x = 0; x < 129; x++)
-      *screen_at(g, win + (uint32_t)(y * 160 + x)) = 0xEE;
-  poly_window(g, win, 256, 159);
-  world_map(g, 0, f->map_zoom, f->map_x, f->map_y, 0, 3);  /* F% = 0, G% as PROCda leaves it */
-  for (y = 0; y < 160; y++)
-  {
-    s = screen_at(g, win + (uint32_t)(y * 160));
-    for (x = 0; x < 128; x++)
-    {
-      px[(78 + y) * FRONT_W + 32 + 2 * x] = s[x] & 15;
-      px[(78 + y) * FRONT_W + 33 + 2 * x] = s[x] >> 4;
-    }
-  }
-  snprintf(line, sizeof line, "League %ld  Track %ld", (long)f->practice_league, (long)f->practice_track);
-  centre(g, px, 28, YELLOW, line);
-  text_at(g, text, sizeof text, 0x5A84Cu + 24);
-  snprintf(line, sizeof line, "'%s'", text);
-  centre(g, px, 44, WHITE, line);
-  snprintf(line, sizeof line, "Zoom %d", (int)f->map_zoom - 6);
-  put(g, px, 34, 80, WHITE, line);
-  put(g, px, 157, 80, WHITE, "N");
-  put(g, px, 157, 228, WHITE, "S");
-  put(g, px, 34, 154, WHITE, "W");
-  put(g, px, 278, 154, WHITE, "E");
-  snprintf(line, sizeof line, "%.1f  %.1f", fabs(f->map_x / 81731.0), fabs(f->map_y / 81731.0));
-  put(g, px, 66, (1023 - 104) >> 2, GREEN, line);   /* PROCf at 264, 104 and 332, 104 */
-  centre(g, px, 244, GREY, "Arrows move  +/- zoom  Escape back");
-}
-
-/* PROCX's label (line 2340), centred on PROCu's OS units x, y: s in the
- * race's small font by Qc% (&71A24, which takes 32 from each character
- * and word-aligns the address, then &71880: 8 by 8 glyphs at &71A54 in
- * their own colours, ORed over the screen).
- */
-static void procx(struct sr *g, uint8_t *px, int x, int y, const char *s)
+static void small(struct sr *g, uint8_t *px, int x, int y, const char *s)
 {
   uint32_t glyph;
   uint32_t word;
@@ -1882,8 +1823,7 @@ static void procx(struct sr *g, uint8_t *px, int x, int y, const char *s)
   int      r;
   int      c;
 
-  x = ((x + 16 - 16 * (int)strlen(s)) >> 3 & ~3) * 2;
-  y = (1024 - (y + 4)) / 4;
+  x &= ~7;
   for (; *s != '\0' && x <= FRONT_W - 8; s++, x += 8)
   {
     ch = (unsigned char)*s - 32;
@@ -1897,6 +1837,12 @@ static void procx(struct sr *g, uint8_t *px, int x, int y, const char *s)
         px[(y + r) * FRONT_W + x + c] |= (uint8_t)(word >> c * 4 & 15);
     }
   }
+}
+
+/* PROCX's label (line 2340), centred on PROCu's OS units x, y */
+static void procx(struct sr *g, uint8_t *px, int x, int y, const char *s)
+{
+  small(g, px, ((x + 16 - 16 * (int)strlen(s)) >> 3) * 2, (1024 - (y + 4)) / 4, s);
 }
 
 /* PROCv and PROCw (lines 15080 and 9160): GCOL 16,1's pattern (VDU 23,2,
@@ -2064,6 +2010,66 @@ static void procf(struct sr *g,
     ch[0] = (char)189;
     os_put(g, px, x + 4, y, c, ch);
   }
+}
+
+/* PROCLa (line 10710): the plan in a window of 257 x 160 at (32, 78) on
+ * colour 14, drawn on the game's screen by &C480 and gl% then copied, with
+ * the compass, the zoom and the offsets (Tk% and Uk% / 81731) over it.
+ */
+static void map(struct sr *g, uint8_t *px, const struct front *f)
+{
+  static const char *const arrow[] = { "previous", "next", "up", "down", "zoomup", "zoomdown", "return" };
+  const uint32_t win = 0x1FEC000u + 160 * 78 + 16;
+  const uint8_t *s;
+  struct button  b;
+  char line[48];
+  char text[49];
+  int x;
+  int y;
+  int i;
+
+  panel(px, 3, 640, 900, 1024, 128);
+  panel(px, 1, 640, 392, 1024, 630);
+  for (i = 0; i < 7; i++)   /* line 10720: PROCe(40, 0), shown only */
+  {
+    b.ox = 40;
+    b.oy = 0;
+    b.col = i + 2;
+    b.row = 2;
+    b.type = 1;
+    button_at(&b, &x, &y);
+    sprite(g, px, arrow[i], x, y, 1);
+    outline(px, x - 4, y - 4, button_size(1), button_size(1), 9);
+  }
+  for (y = 0; y < 160; y++)
+    for (x = 0; x < 129; x++)
+      *screen_at(g, win + (uint32_t)(y * 160 + x)) = 0xEE;
+  poly_window(g, win, 256, 159);
+  world_map(g, 0, f->map_zoom, f->map_x, f->map_y, 0, 3);  /* F% = 0, G% as PROCda leaves it */
+  for (y = 0; y < 160; y++)
+  {
+    s = screen_at(g, win + (uint32_t)(y * 160));
+    for (x = 0; x < 128; x++)
+    {
+      px[(78 + y) * FRONT_W + 32 + 2 * x] = s[x] & 15;
+      px[(78 + y) * FRONT_W + 33 + 2 * x] = s[x] >> 4;
+    }
+  }
+  snprintf(line, sizeof line, "#05League #12%ld#05  Track #12%ld", (long)f->practice_league,
+           (long)f->practice_track);
+  coded(g, px, -1, 28, YELLOW, line);
+  text_at(g, text, sizeof text, 0x5A84Cu + 24);
+  snprintf(line, sizeof line, "'%s'", text);
+  centre(g, px, 44, WHITE, line);
+  snprintf(line, sizeof line, "Zoom %d", (int)f->map_zoom - 6);
+  small(g, px, 32, 78, line);   /* line 10740: PROCK at il% + 160 * row + byte */
+  small(g, px, 160, 78, "N");
+  small(g, px, 160, 229, "S");
+  small(g, px, 32, 151, "W");
+  small(g, px, 280, 151, "E");
+  procf(g, px, 0, 264, 104, fabs(f->map_x / 81731.0), 14);   /* GCOL 14 from line 10730 */
+  procf(g, px, 0, 332, 104, fabs(f->map_y / 81731.0), 14);
+  centre(g, px, 244, GREY, "Arrows move  +/- zoom  Escape back");
 }
 
 /* PLOT 117 (VDU 25,117) in colour c: the parallelogram with corners a, b,
@@ -2373,11 +2379,9 @@ static void gears(struct sr *g, uint8_t *px, const struct front *f)
     y = (int)(1.6 * f->d.gear[i]) + 48;
     for (k = 0; k < 8; k++)
       box(px, 48 >> 2, ((1023 - y - 32) >> 2) + k, k < 4 ? k * 2 + 1 : (7 - k) * 2 + 1, 1, 2 + i * 3);
-    snprintf(text, sizeof text, "%d", i + 2);
-    put(g, px, 48 >> 2, (1023 - y - 28) >> 2, 9, text);
+    procf(g, px, 0, 48, y + 28, i + 2, 9);
     box(px, (348 + i * 198) >> 2, (1023 - 704) >> 2, 72 >> 2, 32 >> 2, 6);
-    snprintf(text, sizeof text, "%ld", (long)f->d.gear[i]);
-    put(g, px, (348 + i * 198 + 24) >> 2, (1023 - 700) >> 2, 2 + i * 3, text);
+    procf(g, px, 0, 348 + i * 198 + 24, 700, f->d.gear[i], 2 + i * 3);
   }
   snprintf(text, sizeof text, "\xA3 %ld", (long)f->d.money);
   shadowed(g, px, 946, 56, 5, text);
