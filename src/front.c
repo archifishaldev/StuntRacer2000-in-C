@@ -81,11 +81,24 @@ static const struct button killer_button[] =
   { "return", "Return to Menu", 20, 16, 10, 11, 2 }
 };
 
-#define N(a) (int)(sizeof a / sizeof a[0])
-static const char *const garage_row[GARAGE_ITEMS] =
+/* PROCwa's (lines 4911-4940), in game_buy's order, then Gear Ratios and
+ * Return to Menu. ponytail: Masonic Help and Sabotage stay when they cannot
+ * be bought, where the original hides them.
+ */
+static const struct button garage_button[] =
 {
-  "Extra grip", "Tune engine", "2 units nitro", "Turbo boost", "Scanner", "Masonic help", "Sabotage"
+  { "wheels", "Extra Grip 25cr", 20, -144, 0, 9, 2 },
+  { "engine", "Tune Engine 250cr", 20, -144, 2, 9, 2 },
+  { "nitro", "2 Units Nitro 20cr", 20, -144, 4, 9, 2 },
+  { "boost", "Turbo Boost 200cr", 20, -144, 6, 9, 2 },
+  { "scanner", "Scanner 1000cr", 20, -144, 8, 9, 2 },
+  { "masonic", "Masonic Help 500cr", 0, -120, 10, 5, 1 },
+  { "bomb", "Sabotage 750cr", 0, -120, 11, 5, 1 },
+  { "graph", "Gear Ratios", 20, -144, 10, 7, 2 },
+  { "return", "Return to Menu", 20, -144, 10, 9, 2 }
 };
+
+#define N(a) (int)(sizeof a / sizeof a[0])
 static const char *const option_row[] = { "Menu music", "Driving music", "Tune", "Pictures", "Track series", "Detail", "Car detail", "Volume",
                                           "Sound FX", "Fast menu", "", "Load driver", "Save driver", "Back"
                                         };
@@ -100,8 +113,6 @@ static int rows(int screen)
 {
   switch (screen)
   {
-  case GARAGE:
-    return GARAGE_ITEMS + 1;
   case GEARS:
     return 10;
   case KEYS:
@@ -288,6 +299,9 @@ static const struct button *buttons(const struct front *f, int *n)
   case KILLER:
     *n = N(killer_button);
     return killer_button;
+  case GARAGE:
+    *n = N(garage_button);
+    return garage_button;
   default:
     *n = 0;
     return NULL;
@@ -335,6 +349,26 @@ static const char *face(const struct front *f,
     return buf;
   }
   return b->label;
+}
+
+/* PROCwa's choices (lines 5000-5150): Return buys, Delete sells (the
+ * original's Select and Adjust)
+ */
+static int pick_garage(struct front *f, int dir)
+{
+  if (f->row == 7)
+  {
+    go(f, GEARS);
+    f->full = 1;
+    return FRONT_MENU;
+  }
+  if (f->row == 8)
+  {
+    go(f, MAIN);
+    return FRONT_SAVE;
+  }
+  f->note = game_buy(&f->d, f->row, dir) ? NULL : dir > 0 ? "Not possible" : "Cannot sell that";
+  return FRONT_MENU;
 }
 
 /* PROCna's choices (lines 3080-3180) */
@@ -569,11 +603,15 @@ int front_key(struct sr *g, struct front *f, int key)
   b = buttons(f, &n);
   if (b != NULL)
   {
+    if (f->screen == GARAGE && (key == KEY_OK || key == KEY_DELETE))
+      return pick_garage(f, key == KEY_OK ? 1 : -1);
     if (key == KEY_OK)
       return f->screen == MAIN ? pick_main(f) : f->screen == PRACTICE ? pick_practice(f) : pick_killer(f);
     if (key == KEY_BACK && f->screen != MAIN)
     {
+      dir = f->screen == GARAGE;
       go(f, MAIN);
+      return dir ? FRONT_SAVE : FRONT_MENU;
     }
     else if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT)
     {
@@ -591,19 +629,13 @@ int front_key(struct sr *g, struct front *f, int key)
   }
   if (key == KEY_BACK || (key == KEY_OK && f->row == n - 1))
   {
-    dir = f->screen == GARAGE || f->screen == GEARS;
+    dir = f->screen == GEARS;
     go(f, MAIN);
     return dir ? FRONT_SAVE : FRONT_MENU;
   }
   dir = key == KEY_LEFT ? -1 : key == KEY_RIGHT || key == KEY_OK ? 1 : 0;
   switch (f->screen)
   {
-  case GARAGE:
-    if (dir != 0 && !game_buy(&f->d, f->row, dir))
-      f->note = dir > 0 ? "Not possible" : "Cannot sell that";
-    else
-      f->note = NULL;
-    return FRONT_MENU;
   case GEARS:
     if (f->row < 4)
     {
@@ -1179,8 +1211,8 @@ static void outline(uint8_t *px, int x, int y, int w, int h, int c)
     }
 }
 
-/* PROCd's panel (lines 8730-8790) without text: style 1 filled with 0 and
- * 3 with 6, centred on OS units cx, cy, in frames of 9, 10, 11, 10 and 9.
+/* PROCd's panel (lines 8730-8790) without text: style 1 filled with 0, 3
+ * with 6 and 4 with 3, centred on OS units cx, cy, in frames of 9, 10, 11, 10 and 9.
  */
 static void panel(uint8_t *px, int style, int cx, int cy, int w, int h)
 {
@@ -1191,7 +1223,7 @@ static void panel(uint8_t *px, int style, int cx, int cy, int w, int h)
 
   x = cx - w / 2;
   y = cy - h / 2;
-  box(px, x >> 2, (1023 - y - h) >> 2, w >> 2, h >> 2, style == 3 ? 6 : 0);
+  box(px, x >> 2, (1023 - y - h) >> 2, w >> 2, h >> 2, style == 1 ? 0 : style == 4 ? 3 : 6);
   for (i = 0; i < 5; i++)
     outline(px, x - 4 * (i + 1), y - 4 * (i + 1), w + 8 * (i + 1), h + 8 * (i + 1), ring[i]);
 }
@@ -1224,7 +1256,7 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
     for (i = 0; i < FRONT_W; i++)
       px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
   sprite(g, px, "sr1", 36, 764, 1);
-  panel(px, f->screen == MAIN ? 1 : 3, 640, 654, f->screen == MAIN ? 1180 : 1200, 156);
+  panel(px, f->screen == MAIN ? 1 : f->screen == GARAGE ? 4 : 3, 640, 654, f->screen == MAIN ? 1180 : 1200, 156);
   panel(px, 3, 640, 256, 1200, 470);
   chosen = "";
   for (i = 0; i < n; i++)
@@ -1243,7 +1275,66 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
     }
     outline(px, x - 4, y - 4, button_size(b[i].type), button_size(b[i].type), f->row == i ? WHITE : 9);
   }
-  put(g, px, 164 - 4 * (int)strlen(chosen), (1024 - 242) / 4, WHITE, chosen);
+  if (f->screen == GARAGE)   /* PROCu(660, 212) */
+    put(g, px, 169 - 4 * (int)strlen(chosen), (1024 - 216) / 4, WHITE, chosen);
+  else
+    put(g, px, 164 - 4 * (int)strlen(chosen), (1024 - 242) / 4, WHITE, chosen);
+}
+
+/* PROCG (line 5190): a bar of height k at OS units x, y, in two colours a
+ * side, lo below 80 (or 1), mid to 140 (or 2) and hi above, k / 2 over it.
+ * ponytail: the arrowhead at the top is left out.
+ */
+static void bar(struct sr *g,
+                uint8_t   *px,
+                int        x,
+                int        k,
+                int        step,
+                const int  c[6],
+                int        number)
+{
+  char line[8];
+  int  edge[4];
+  int  i;
+  int  y;
+  int  top;
+
+  edge[0] = 0;
+  edge[1] = step == 1 ? 1 : 80;
+  edge[2] = step == 1 ? 2 : 140;
+  edge[3] = 1 << 20;
+  for (i = 0; i < 3 && k > edge[i]; i++)
+  {
+    top = k < edge[i + 1] ? k : edge[i + 1];
+    y = (1023 - (272 + top - 16)) >> 2;
+    box(px, (x + 4) >> 2, y, 50 >> 2, (top - edge[i]) >> 2, c[i * 2]);
+    box(px, (x + 54) >> 2, y, 50 >> 2, (top - edge[i]) >> 2, c[i * 2 + 1]);
+  }
+  if (number)
+  {
+    snprintf(line, sizeof line, "%d", k / 2);
+    put(g, px, (x + 32) >> 2, (1023 - (272 + k + 8)) >> 2, WHITE, line);
+  }
+}
+
+/* PROCwa's player sprite, money (PROCPa) and bars (lines 4950-4980) */
+static void garage(struct sr *g, uint8_t *px, const struct front *f)
+{
+  static const int c[5][6] =
+  {
+    { 7, 8, 0, 1, 1, 2 }, { 7, 8, 3, 4, 4, 5 }, { 0, 2, 6, 7, 7, 8 }, { 0, 2, 0, 2, 0, 2 }, { 7, 8, 7, 8, 7, 8 }
+  };
+  char line[24];
+
+  sprite(g, px, f->who ? "newplayer2" : "newplayer1", 64, 584, 2);
+  box(px, 280 >> 2, (1023 - 734) >> 2, 916 >> 2, 154 >> 2, 3);
+  snprintf(line, sizeof line, "%ld cr", (long)f->d.money);
+  put(g, px, 576 >> 2, (1023 - 680) >> 2, WHITE, line);
+  bar(g, px, 72, (int)f->d.grip, 0, c[0], 1);
+  bar(g, px, 272, (int)f->d.engine * 200 / 300, 0, c[1], 1);
+  bar(g, px, 472, (int)f->d.nitro * 2, 0, c[2], 1);
+  bar(g, px, 672, (int)f->d.turbo * 200, 1, c[3], 0);
+  bar(g, px, 872, (int)f->d.scanner * 200, 1, c[4], 0);
 }
 
 /* PROCha's clock (line 770) and driver's name (line 590) */
@@ -1550,10 +1641,9 @@ void front_draw(struct sr          *g,
   static const char *const gear_name[] = { "2nd gear", "3rd gear", "4th gear", "5th gear" };
   static const char *const optimise_name[] = { "High top speed", "Acceleration", "Mid range power", "Top range power" };
   const struct driver *d;
-  char    line[48];
-  int32_t v[GARAGE_ITEMS];
-  int     i;
-  int     y;
+  char line[48];
+  int  i;
+  int  y;
   struct gear_run run;
 
   d = &f->d;
@@ -1591,24 +1681,8 @@ void front_draw(struct sr          *g,
     centre(g, px, 236, GREY, "Return: menu  R: replay  S: save");
     break;
   case GARAGE:
-    status(g, px, d);
-    v[0] = d->grip;
-    v[1] = d->engine;
-    v[2] = d->nitro;
-    v[3] = d->turbo;
-    v[4] = d->scanner;
-    v[5] = d->qualified ? d->grid + 1 : 0;
-    v[6] = d->sabotage;
-    for (i = 0, y = 80; i < GARAGE_ITEMS; i++, y += 14)
-    {
-      row(g, px, f, i, y, garage_row[i]);
-      snprintf(line, sizeof line, "%4ld cr", (long)game_price[i]);
-      put(g, px, 152, y, GREY, line);
-      snprintf(line, sizeof line, "%3ld", (long)v[i]);
-      put(g, px, 232, y, GREEN, line);
-    }
-    row(g, px, f, GARAGE_ITEMS, y, "Back");
-    centre(g, px, 220, GREY, "Right buys, left sells");
+    grid(g, px, f);
+    garage(g, px, f);
     break;
   case GEARS:
     status(g, px, d);
