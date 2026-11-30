@@ -108,6 +108,11 @@ int front_key(struct sr *g, struct front *f, int key);
  */
 int front_click(struct sr *g, struct front *f, int key, int x, int y);
 
+/* The pointer moved to picture pixel x, y: on a screen of buttons the one
+ * under it is chosen (FNm's PROCX, line 920); a miss keeps the choice.
+ */
+void front_hover(struct front *f, int x, int y);
+
 /* Make both drivers' season fields those of f->series. */
 void front_series(struct front *f);
 
@@ -256,6 +261,11 @@ void front_advice(struct sr *g, uint8_t *px);
  * miss gives 0.
  */
 int front_browse_click(int *chosen, int slot, int x, int y);
+
+/* The pointer moved to picture pixel x, y in the entrant browser: the
+ * button under it is chosen. Returns it, or -1 for a miss.
+ */
+int front_browse_hover(int *chosen, int slot, int x, int y);
 
 /* PROCjb (line 14030): the browser's Performance over its screen (drawn
  * here by front_browse) moved up: FNq's graph of slot's gears and the

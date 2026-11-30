@@ -1613,6 +1613,10 @@ static int run(struct runimage *p)
         {
           idle = ticks(p);  /* FNm, line 970: the mouse moved */
           scroll_at = 0;    /* PROCnb: so does the mouse (line 14480) */
+          if (p->browse.on)
+            front_browse_hover(&p->browse.button, p->browse.slot, ev.x, ev.y);
+          else if (!racing && !attract && !story && f->bind < 0)
+            front_hover(f, ev.x, ev.y);   /* FNm's PROCX (line 920) */
         }
         p->ptr_x = ev.x;
         p->ptr_y = ev.y;

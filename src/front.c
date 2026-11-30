@@ -1266,6 +1266,20 @@ int front_key(struct sr *g, struct front *f, int key)
   return r;
 }
 
+void front_hover(struct front *f, int x, int y)
+{
+  const struct button *b;
+  int                  n;
+  int                  i;
+
+  b = buttons(f, &n);
+  if (b == NULL || f->warn != NULL)
+    return;
+  i = hit(b, n, hidden(f), x, y);
+  if (i >= 0)
+    f->row = i;
+}
+
 int front_click(struct sr *g, struct front *f, int key, int x, int y)
 {
   const struct button *b;
@@ -1855,6 +1869,36 @@ static void map(struct sr *g, uint8_t *px, const struct front *f)
   centre(g, px, 244, GREY, "Arrows move  +/- zoom  Escape back");
 }
 
+/* PROCX's label (line 2340), centred on PROCu's OS units x, y: s in the
+ * race's small font by Qc% (&71A24, which takes 32 from each character
+ * and word-aligns the address, then &71880: 8 by 8 glyphs at &71A54 in
+ * their own colours, ORed over the screen).
+ */
+static void procx(struct sr *g, uint8_t *px, int x, int y, const char *s)
+{
+  uint32_t glyph;
+  uint32_t word;
+  int      ch;
+  int      r;
+  int      c;
+
+  x = ((x + 16 - 16 * (int)strlen(s)) >> 3 & ~3) * 2;
+  y = (1024 - (y + 4)) / 4;
+  for (; *s != '\0' && x <= FRONT_W - 8; s++, x += 8)
+  {
+    ch = (unsigned char)*s - 32;
+    if (ch < 0)
+      continue;
+    glyph = 0x71A54u + (uint32_t)ch * 32;
+    for (r = 0; r < 8; r++)
+    {
+      word = (uint32_t)rd32(g, glyph + (uint32_t)r * 4);
+      for (c = 0; c < 8; c++)
+        px[(y + r) * FRONT_W + x + c] |= (uint8_t)(word >> c * 4 & 15);
+    }
+  }
+}
+
 /* PROCv and PROCw (lines 15080 and 9160): GCOL 16,1's pattern (VDU 23,2,
  * 169,154...: 9 and 10 in a check) and the SR1 sprite at the top; PROCd's
  * two panels, the top one style 1 on the main menu (line 550) and 3 on the
@@ -1913,7 +1957,7 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
    */
   x = f->screen == GARAGE ? 660 : f->screen == OPTIONS ? 670 : 640;
   y = f->screen == GARAGE ? 212 : f->screen == GEARS ? 608 : f->screen == OPTIONS ? 64 : 238;
-  put(g, px, (x + 16) / 4 - 4 * (int)strlen(chosen), (1024 - y - 4) / 4, WHITE, chosen);
+  procx(g, px, x, y, chosen);
 }
 
 /* Text at OS units x, y (its top left, as VDU 5 prints it) */
@@ -2586,14 +2630,20 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
   memcpy(px, top, sizeof top);
 }
 
-int front_browse_click(int *chosen, int slot, int x, int y)
+int front_browse_hover(int *chosen, int slot, int x, int y)
 {
   int i;
 
   i = hit(browse_button, N(browse_button), browse_hidden(slot), x, y);
-  if (i < 0)
+  if (i >= 0)
+    *chosen = i;
+  return i;
+}
+
+int front_browse_click(int *chosen, int slot, int x, int y)
+{
+  if (front_browse_hover(chosen, slot, x, y) < 0)
     return 0;
-  *chosen = i;
   return front_browse_key(chosen, slot, KEY_OK);
 }
 
@@ -2669,7 +2719,7 @@ void front_browse(struct sr  *g,
     outline(px, x - 4, y - 4, button_size(2), button_size(2), i == chosen ? WHITE : 9);
   }
   label = browse_button[chosen].label;   /* PROCu(640, 256) */
-  put(g, px, (640 + 16) / 4 - 4 * (int)strlen(label), (1024 - 256 - 4) / 4, WHITE, label);
+  procx(g, px, 640, 256, label);
 }
 
 void front_entrants(struct sr           *g,
