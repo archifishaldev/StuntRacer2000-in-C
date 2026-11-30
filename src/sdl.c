@@ -30,6 +30,9 @@ static const struct
   { SDL_SCANCODE_F4, 0x14 }, { SDL_SCANCODE_LEFT, 0x19 }, { SDL_SCANCODE_RIGHT, 0x79 },
   { SDL_SCANCODE_UP, 0x39 }, { SDL_SCANCODE_DOWN, 0x29 }, { SDL_SCANCODE_LCTRL, 0x01 },
   { SDL_SCANCODE_P, 0x37 }, { SDL_SCANCODE_ESCAPE, 0x70 },
+  /* FNm's pointer: ' / Z X as the arrows (lines 14820-14850) */
+  { SDL_SCANCODE_APOSTROPHE, 0x4F }, { SDL_SCANCODE_SLASH, 0x68 }, { SDL_SCANCODE_Z, 0x61 },
+  { SDL_SCANCODE_X, 0x42 },
   /* the split screen: player 1's camera on I J K L, player 2's on F9-F12 */
   { SDL_SCANCODE_I, 0x25 }, { SDL_SCANCODE_J, 0x45 }, { SDL_SCANCODE_K, 0x46 },
   { SDL_SCANCODE_L, 0x56 }, { SDL_SCANCODE_F9, 0x77 }, { SDL_SCANCODE_F10, 0x1E },

@@ -751,6 +751,35 @@ static const uint32_t *pointer(struct runimage *p)
   return p->out;
 }
 
+/* FNm (lines 1000-1040, FNz, FNA, FNV and FNW at 14820-14850): while
+ * an arrow, ', /, Z or X is held the pointer moves 16 OS units (4 pixels)
+ * a vsync, five a frame. 1 if it moved. ponytail: the host's mouse is not
+ * moved with it (MOUSETO), so the mouse's next move puts it back.
+ */
+static int arrows(struct runimage *p)
+{
+  const uint8_t *k;
+  int            dx;
+  int            dy;
+
+  k = p->g->key_state;
+  p->h->controls(p->h->opaque, p->g->key_state, p->g->race_input);
+  dx = (k[0x79] || k[0x42]) - (k[0x19] || k[0x61]);
+  dy = (k[0x29] || k[0x68]) - (k[0x39] || k[0x4F]);
+  if (dx == 0 && dy == 0)
+    return 0;
+  if (p->ptr_x < 0)
+  {
+    p->ptr_x = W / 2;
+    p->ptr_y = H / 2;
+  }
+  p->ptr_x += dx * 4 * FRAME_MS / 20;
+  p->ptr_y += dy * 4 * FRAME_MS / 20;
+  p->ptr_x = p->ptr_x < 0 ? 0 : p->ptr_x > W - 1 ? W - 1 : p->ptr_x;
+  p->ptr_y = p->ptr_y < 0 ? 0 : p->ptr_y > H - 1 ? H - 1 : p->ptr_y;
+  return 1;
+}
+
 /* Show the race screen, or the front end's screen `menu` over the picture
  * `pic` (or none).
  */
@@ -2186,6 +2215,16 @@ static int run(struct runimage *p)
       if (scroll_at)
         front_scroll(g, menu, 0, (int32_t)((ticks(p) - scroll_at) / 20));
       present(p, frame == shot_at, menu, picture(p, front_picture(f)));
+    }
+    if (!racing && !attract && !story && f->bind < 0 && f->warn == NULL &&
+        (p->browse.on ? p->browse.step < 0 : front_fnm(f) && front_fnm(f) != 8) && arrows(p))
+    {
+      idle = ticks(p);  /* as the mouse's move (line 970) */
+      scroll_at = 0;
+      if (p->browse.on)
+        front_browse_hover(&p->browse.button, p->browse.slot, p->ptr_x, p->ptr_y);
+      else
+        front_hover(f, p->ptr_x, p->ptr_y);
     }
     if (p->typed_at)
       type_clicks(p, g->letters);

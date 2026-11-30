@@ -354,15 +354,13 @@ static void button_at(const struct button *b, int *x, int *y)
     *x = *x >> 3 << 3;
 }
 
-/* FNm moves the pointer with the arrow keys; the port moves from button
- * to the nearest one in the arrow's direction instead, skipping the
- * buttons in the bit mask hide. Key 0 takes the nearest in any direction.
+/* The shown button nearest to button from, skipping the buttons in the
+ * bit mask hide
  */
 static int nearest(const struct button *b,
                    int                  n,
                    unsigned             hide,
-                   int                  from,
-                   int                  key)
+                   int                  from)
 {
   int best;
   int cost;
@@ -385,13 +383,8 @@ static int nearest(const struct button *b,
     button_at(&b[i], &x, &y);
     dx = x + button_size(b[i].type) / 2 - x0;
     dy = y + button_size(b[i].type) / 2 - y0;
-    if (key == 0)
-      c = abs(dx) + abs(dy);
-    else if (key == KEY_LEFT || key == KEY_RIGHT)
-      c = (key == KEY_RIGHT ? dx : -dx) > 0 ? abs(dx) + 2 * abs(dy) : -1;
-    else
-      c = (key == KEY_UP ? dy : -dy) > 0 ? abs(dy) + 2 * abs(dx) : -1;
-    if (i != from && !(hide >> i & 1) && c >= 0 && c < cost)
+    c = abs(dx) + abs(dy);
+    if (i != from && !(hide >> i & 1) && c < cost)
     {
       best = i;
       cost = c;
@@ -1238,10 +1231,6 @@ static int screen_key(struct sr *g, struct front *f, int key)
       go(f, f->screen == GEARS ? f->from : MAIN);
       return dir ? FRONT_SAVE : FRONT_MENU;
     }
-    else if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT)
-    {
-      f->row = nearest(b, n, hidden(f), f->row, key);
-    }
     return FRONT_MENU;
   }
   n = rows(f->screen);
@@ -1283,7 +1272,7 @@ int front_key(struct sr *g, struct front *f, int key)
   r = screen_key(g, f, key);
   b = buttons(f, &n);
   if (b != NULL && hidden(f) >> f->row & 1)
-    f->row = nearest(b, n, hidden(f), f->row, 0);
+    f->row = nearest(b, n, hidden(f), f->row);
   return r;
 }
 
@@ -2636,10 +2625,7 @@ int front_browse_key(int *chosen, int slot, int key)
   int              k;
 
   if (key == KEY_LEFT || key == KEY_RIGHT || key == KEY_UP || key == KEY_DOWN)
-  {
-    *chosen = nearest(browse_button, N(browse_button), browse_hidden(slot), *chosen, key);
-    return 0;
-  }
+    return 0;   /* FNm's pointer moves (runimage's arrows) */
   if (key != KEY_OK)
     return key;
   k = act[*chosen];
@@ -2647,7 +2633,7 @@ int front_browse_key(int *chosen, int slot, int key)
   {
     slot += k == KEY_RIGHT ? 1 : -1;
     if (browse_hidden(slot) >> *chosen & 1)
-      *chosen = nearest(browse_button, N(browse_button), browse_hidden(slot), *chosen, 0);
+      *chosen = nearest(browse_button, N(browse_button), browse_hidden(slot), *chosen);
   }
   return k;
 }

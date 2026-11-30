@@ -55,7 +55,7 @@ To jump straight into a practice on one track of series 1:
 
 | Key    | Action                                                                  |
 | ------ | ----------------------------------------------------------------------- |
-| Arrows | Move between buttons                                                    |
+| Arrows | Move the pointer (so do ', /, Z and X)                                  |
 | Return | Choose, stepping a setting up; buys in the garage (the original's Menu) |
 | Space  | Choose, stepping a setting down; sells in the garage (Select)           |
 | Shift  | Choose without stepping; buys as much as the money allows (Adjust)      |
