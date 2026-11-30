@@ -1330,8 +1330,9 @@ static void type_clicks(struct runimage *p, int letters)
 }
 
 /* Load the track and the session's settings: 4 when the session is ready
- * to start, 3 when a race goes to the entrant browser first, 0 when the
- * track is missing.
+ * to start, 3 when a race goes to the entrant browser first, 5 when it
+ * shows PROCAa's new grid places first, 0 when the track is missing or a
+ * driver lost the grid.
  */
 static int session(struct runimage *p)
 {
@@ -1340,6 +1341,7 @@ static int session(struct runimage *p)
   int           league;
   int           track;
   int           k;
+  int           adjusted;
 
   g = p->g;
   f = &p->f;
@@ -1353,10 +1355,9 @@ static int session(struct runimage *p)
     f->note = f->d.series == 1 ? "Series 1 Tracks Not Present" : "Series 2 Tracks Not Present"; /* FNl, line 12410 */
   if (k != 0)
     return 0;
-  /* PROCAa: two drivers on one grid place; ponytail: the new places are
-   * not shown ("Adjusted racing positions", line 12440)
-   */
-  if (f->two && f->kind == GAME_RACE && game_adjust(g, &f->d, &f->other) && (!f->d.qualified || !f->other.qualified))
+  /* PROCAa: two drivers on one grid place */
+  adjusted = f->two && f->kind == GAME_RACE && game_adjust(g, &f->d, &f->other, &f->r);
+  if (adjusted && (!f->d.qualified || !f->other.qualified))
   {
     f->warn = "    Racer not qualified for grid"; /* line 4380 */
     f->warn_style = 4;
@@ -1366,6 +1367,11 @@ static int session(struct runimage *p)
     game_setup2(g, &f->d, &f->other, f->kind, league, track, f->others, f->lives);
   else
     p->browse.player = game_setup(g, &f->d, f->kind, league, track, f->others);
+  if (adjusted)
+  {
+    front_adjusted(f);
+    return 5;
+  }
   if (f->kind == GAME_RACE && !f->two)
   {
     lock(p);
@@ -1816,10 +1822,11 @@ static int run(struct runimage *p)
           browse_info(p, 1);
           break;
         }
-        if (k == 4 && f->kind == GAME_QUALIFY)    /* line 3930: PROCMa(TRUE), then PROCh */
+        if (k == 5 || (k == 4 && f->kind == GAME_QUALIFY))    /* line 3930: PROCMa(TRUE), then PROCh */
         {
           f->recorded = 0;
-          front_session_info(f);
+          if (k == 4)
+            front_session_info(f);
           backdrop_begin(p);
           if (!f->fast)
             click(p, "Zoom", -15, ZOOM_PITCH);

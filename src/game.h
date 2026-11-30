@@ -195,10 +195,13 @@ void game_finish2(struct sr     *g,
 
 /* PROCAa (line 12440), after load_race for a two-player race: when both
  * drivers qualified to the same grid place, sort their qualifying laps with
- * the recorded drivers' (FN`) for new grid places, the last of 8 not
+ * the recorded drivers' (FN`) into r for new grid places, the last of 8 not
  * qualified. Returns 1 when it did.
  */
-int game_adjust(struct sr *g, struct driver *d1, struct driver *d2);
+int game_adjust(struct sr     *g,
+                struct driver *d1,
+                struct driver *d2,
+                struct result *r);
 
 /* d's season in series s (1 or 2): its league, track, grid, qualified and
  * best lap in that order.

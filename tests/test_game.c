@@ -212,8 +212,8 @@ int main(void)
   d.grid = 2;
   d.best = 415;
   e.grid = 2;
-  assert(game_adjust(g, &d, &e) && d.grid == 3 && e.grid == 1);
-  assert(game_adjust(g, &d, &e) == 0);
+  assert(game_adjust(g, &d, &e, &r) && d.grid == 3 && e.grid == 1 && r.n == 8 && r.place == 3);
+  assert(game_adjust(g, &d, &e, &r) == 0);
 
   /* two players race: from 3 first, from 1 fourth */
   cars(g);

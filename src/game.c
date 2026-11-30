@@ -587,13 +587,16 @@ static void qualified(struct sr     *g,
   }
 }
 
-/* FN` (Jl% TRUE): the recorded drivers' laps (!de%) and the players' */
-static void qualify(struct sr           *g,
-                    struct driver *const d[],
-                    int                  players,
-                    int                  league,
-                    int                  track,
-                    struct result       *r)
+/* FN` (Jl% TRUE): the recorded drivers' laps (!de%) and the players', t,
+ * with the players' places in r->place and r->place2
+ */
+static void table(struct sr           *g,
+                  struct driver *const d[],
+                  const int32_t        t[],
+                  int                  players,
+                  int                  league,
+                  int                  track,
+                  struct result       *r)
 {
   int id[8];
   int place[2];
@@ -606,7 +609,7 @@ static void qualify(struct sr           *g,
   for (i = 0; i < r->n; i++)
   {
     id[i] = i;
-    r->time[i] = rd32(g, (i < 6 ? 0x7BCD8 : 0x71094 - 6 * 4) + (uint32_t)i * 4);
+    r->time[i] = i < 6 ? rd32(g, 0x7BCD8 + (uint32_t)i * 4) : t[i - 6];
   }
   sort(r->n, id, r->time);
   /* the grid places keep their drivers' names: those pushed out take the
@@ -624,10 +627,26 @@ static void qualify(struct sr           *g,
       snprintf(r->name[i], sizeof r->name[i], "%s", game_ai_name(g, league, track, (i < 6 ? i : taken[j++]) + 1));
     }
   r->place = place[0];
-  for (k = 0; k < players; k++)
-    qualified(g, d[k], place[k], (uint32_t)k, k == 0 ? &r->award : &r->award2);
   if (players == 2)
     r->place2 = place[1];
+}
+
+/* The qualifying table of the players' laps, ee% and ee%!4, and their grids */
+static void qualify(struct sr           *g,
+                    struct driver *const d[],
+                    int                  players,
+                    int                  league,
+                    int                  track,
+                    struct result       *r)
+{
+  int32_t t[2];
+  int     k;
+
+  for (k = 0; k < players; k++)
+    t[k] = rd32(g, 0x71094 + (uint32_t)k * 4);
+  table(g, d, t, players, league, track, r);
+  for (k = 0; k < players; k++)
+    qualified(g, d[k], k == 0 ? r->place : r->place2, (uint32_t)k, k == 0 ? &r->award : &r->award2);
 }
 
 /* FN` (Jl% FALSE) and PROCDa (lines 4470-4880): the race times (!ge%)
@@ -740,28 +759,26 @@ static void penalty(struct sr *g, int kind, int player, struct result *r)
   }
 }
 
-int game_adjust(struct sr *g, struct driver *d1, struct driver *d2)
+int game_adjust(struct sr     *g,
+                struct driver *d1,
+                struct driver *d2,
+                struct result *r)
 {
-  int            id[8];
-  int32_t        t[8];
-  int            i;
-  struct driver *d;
+  struct driver *both[2];
+  int32_t        t[2];
 
   if (!d1->qualified || !d2->qualified || d1->grid != d2->grid)
     return 0;
-  for (i = 0; i < 8; i++)
-  {
-    id[i] = i;
-    t[i] = i < 6 ? rd32(g, 0x7BCD8 + (uint32_t)i * 4) : i == 6 ? d1->best : d2->best;
-  }
-  sort(8, id, t);
-  for (i = 0; i < 8; i++)
-    if (id[i] >= 6)
-    {
-      d = id[i] == 6 ? d1 : d2;
-      d->grid = i;
-      d->qualified = i <= 5;
-    }
+  memset(r, 0, sizeof *r);
+  both[0] = d1;
+  both[1] = d2;
+  t[0] = d1->best;
+  t[1] = d2->best;
+  table(g, both, t, 2, d1->league, d1->track, r);
+  d1->grid = r->place;
+  d1->qualified = r->place <= 5;
+  d2->grid = r->place2;
+  d2->qualified = r->place2 <= 5;
   return 1;
 }
 

@@ -126,6 +126,11 @@ void front_suspended(struct front *f, int renamed);
  */
 void front_session_info(struct front *f);
 
+/* PROCAa's new grid places in f->r (line 12440), until a key starts the
+ * race.
+ */
+void front_adjusted(struct front *f);
+
 /* The main menu is showing. */
 int front_main(const struct front *f);
 int front_u(const struct front *f);

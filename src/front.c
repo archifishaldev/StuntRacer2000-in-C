@@ -17,7 +17,7 @@
 /* the race palette's colours */
 enum { BLACK = FRONT_CLEAR, WHITE = 15, YELLOW = 12, RED = 2, GREEN = 5, GREY = 11, BLUE = 7 };
 
-enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY, KILLER, NOTICE, SHOW, PENALTY };
+enum { MAIN, PRACTICE, RESULTS, GARAGE, GEARS, KEYS, NAME, OPTIONS, VIDEO, SERIES, INFO, MAP, STORY, KILLER, NOTICE, SHOW, PENALTY, ADJUST };
 
 const char *const front_control[CONTROLS] =
 {
@@ -975,7 +975,7 @@ static int screen_key(struct sr *g, struct front *f, int key)
     go(f, RESULTS);
     return FRONT_MENU;
   }
-  if (f->screen == INFO && f->starting)   /* PROCh: any key */
+  if ((f->screen == INFO && f->starting) || f->screen == ADJUST)   /* PROCh: any key */
   {
     f->starting = 0;
     go(f, MAIN);
@@ -1117,7 +1117,7 @@ int front_faded(const struct front *f)
 
 int front_wait(const struct front *f)
 {
-  if (f->warn != NULL)
+  if (f->warn != NULL || f->screen == ADJUST)
     return 30;
   return f->screen == SERIES ? 60 : f->screen == NOTICE ? 1 : 0;
 }
@@ -1186,7 +1186,7 @@ int front_picture(const struct front *f)
 int front_backdrop(const struct front *f)
 {
   /* PROCMa(TRUE), and PROCT's PROCXa (line 6200) when there is no picture */
-  return f->screen == INFO || f->screen == STORY || f->screen == SHOW || f->screen == NOTICE || (f->screen == RESULTS && front_picture(f) == 0);
+  return f->screen == INFO || f->screen == ADJUST || f->screen == STORY || f->screen == SHOW || f->screen == NOTICE || (f->screen == RESULTS && front_picture(f) == 0);
 }
 
 void front_suspended(struct front *f, int renamed)
@@ -1205,6 +1205,11 @@ void front_session_info(struct front *f)
 int front_main(const struct front *f)
 {
   return f->screen == MAIN;
+}
+
+void front_adjusted(struct front *f)
+{
+  go(f, ADJUST);
 }
 
 void front_results(struct front *f)
@@ -1433,13 +1438,14 @@ static void results(struct sr *g, uint8_t *px, const struct front *f)
   int ink;
 
   r = &f->r;
-  centre(g, px, 24, YELLOW, kind_name[f->kind]);
+  if (f->screen != ADJUST)
+    centre(g, px, 24, YELLOW, kind_name[f->kind]);
   if (r->incomplete)
   {
     centre(g, px, 100, RED, f->kind == GAME_QUALIFY ? "Qualify Incomplete" : "Race Incomplete");
     return;
   }
-  for (i = 0, y = 56; i < r->n; i++, y += 14)
+  for (i = 0, y = f->screen == ADJUST ? 80 : 56; i < r->n; i++, y += 14)
   {
     if (f->kind == GAME_KILLER)
       snprintf(t, sizeof t, "%ld lives", (long)r->time[i]);
@@ -2942,6 +2948,10 @@ void front_draw(struct sr          *g,
     break;
   case PENALTY:
     penalty(g, px, f);
+    break;
+  case ADJUST:    /* PROCAa: PROCd's panel over FNs's table */
+    warning(g, px, 1, 1, 854, "  Adjusted racing positions");
+    results(g, px, f);
     break;
   case NOTICE:
     notice(g, px, f->renamed);
