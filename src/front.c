@@ -186,7 +186,6 @@ static const struct button browse_button[] =
 
 #define N(a) (int)(sizeof a / sizeof a[0])
 static const char *const tune_name[] = { "Fandango", "Burnin' Up", "Crusty Rolls" };
-static const char *const kind_name[] = { "Practice", "Qualify", "Race", "", "", "", "", "Killer" };
 
 
 /* rows on each screen, with Back */
@@ -1614,13 +1613,6 @@ static void row(struct sr          *g,
   put(g, px, 24, y, f->row == i ? YELLOW : WHITE, s);
   if (f->row == i)
     put(g, px, 12, y, YELLOW, ">");
-}
-
-/* FNM (line 16680): no lap finished, so nothing counts */
-static void results(struct sr *g, uint8_t *px, const struct front *f)
-{
-  centre(g, px, 24, YELLOW, kind_name[f->kind]);
-  centre(g, px, 100, RED, f->kind == GAME_QUALIFY ? "Qualify Incomplete" : "Race Incomplete");
 }
 
 /* A CR-terminated name of up to 15 characters in memory. */
@@ -3377,9 +3369,12 @@ static void ranking(struct sr *g, uint8_t *px, const struct front *f)
     lines(g, px, 640, 812, 4 * 36 + 32, text, 4, 0);
     return;
   }
-  if (r->advance || r->advance2)  /* `$ and H$ (lines 4620-4690) */
+  /* `$ and H$ (lines 4610-4690), by player 1's league and track before
+   * PROCGa (line 4790): none in the final
+   */
+  if ((r->advance || r->advance2) && f->d.league - (r->advance && f->d.track == 1) != 5)
   {
-    snprintf(line[0], sizeof line[0], "%s Advance \x89 %s%s%s", (r->advance ? f->d.track : f->other.track) == 1 ? "League" : "Track",
+    snprintf(line[0], sizeof line[0], "%s Advance \x89 %s%s%s", (r->advance ? f->d.track == 1 : f->d.track == 4) ? "League" : "Track",
              r->advance ? f->d.name : "", r->advance && r->advance2 ? " & " : "", r->advance2 ? f->other.name : "");
     centred(g, px, 640, 96, WHITE, line[0]);
   }
@@ -3447,6 +3442,17 @@ static void column(struct sr          *g,
   else
     snprintf(line, sizeof line, "No laps");
   shadowed(g, px, x, y[8], c[4], line);
+}
+
+/* FNM (line 16690): no lap finished, so nothing counts. The ABORT sprite
+ * twice over the race's last frame, then the PROCa lines.
+ */
+static void results(struct sr *g, uint8_t *px, const struct front *f)
+{
+  sprite(g, px, "abort", 200, 300, 1);
+  sprite(g, px, "abort", 1280 - 344, 300, 1);
+  centred(g, px, 640, 400, WHITE, f->kind == GAME_QUALIFY ? "Qualify Incomplete" : "Race Incomplete");
+  centred(g, px, 640, 340, YELLOW, "PRESS A KEY");
 }
 
 /* PROCT's page: PROCZa's heading and labels, then player 1's column or, on

@@ -2223,7 +2223,12 @@ static int run(struct runimage *p)
         story_at = 0;
         if (story)
           front_tell(f);
-        if (front_backdrop(f))   /* PROCXa, or PROCgb's FNk(TRUE) */
+        if (f->r.incomplete)  /* FNM: the race's last frame, A%=3's plain copy */
+        {
+          p->backdrop.on = 1;
+          p->backdrop.step = -2;
+        }
+        else if (front_backdrop(f))   /* PROCXa, or PROCgb's FNk(TRUE) */
         {
           backdrop_begin(p);
           if (!f->fast)
