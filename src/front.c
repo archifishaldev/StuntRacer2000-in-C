@@ -148,8 +148,8 @@ static const struct button gears_button[] =
 
 /* PROCza's (lines 15310-15480), in pick_options' order: sprites, labels
  * and tc% come from face. Speaker is kept but does nothing: there is
- * no internal speaker to switch. ponytail: Save Status, which the port has
- * not, is left out.
+ * no internal speaker to switch. Save Status is kept too: the port saves
+ * the drivers and settings as they change.
  */
 static const struct button option_button[] =
 {
@@ -167,7 +167,8 @@ static const struct button option_button[] =
   { "loadplayer", "Load Configuration", 20, 8, 6, 4, 2 },
   { "saveplayer", "Save Configuration", 20, 8, 8, 4, 2 },
   { "return", "Main Menu", 20, 8, 10, 4, 2 },
-  { NULL, NULL, -10, 88, 7, 8, 0 }    /* Speaker */
+  { NULL, NULL, -10, 88, 7, 8, 0 },   /* Speaker */
+  { NULL, NULL, -10, 88, 1, 7, 0 }    /* Save Status */
 };
 
 /* FNk's (lines 13350-13370), in front_browse_key's order: browse_hidden()
@@ -230,6 +231,7 @@ void front_init(struct front *f, int have_driver)
   f->sound_fx = 1;
   f->fast = 0;
   f->speaker = 1;
+  f->save_status = 1;   /* PROCub's Ub% = 1 */
   f->pressed = 0;
   f->both = 1;    /* ob% = 3 (line 300) */
   f->drive = 1;   /* T% = k%: a hard disc */
@@ -517,12 +519,12 @@ static const char *option_face(const struct front *f,
                                size_t              size)
 {
   static const char *const label[] = { "Menu Music", "Driving Music", "", "Pictures", "", "", "", "", "Sound FX",
-                                       "Fast Menu", "", "", "", "", "Speaker"
+                                       "Fast Menu", "", "", "", "", "Speaker", "Save Status"
                                      };
   static const char *const detail_name[] = { "V.High", "High", "Medium", "Low" };
   int                      v;
 
-  v = i == 0 ? f->menu_music : i == 1 ? f->drive_music : i == 3 ? f->pictures : i == 6 ? f->car_detail : i == 8 ? f->sound_fx : i == 14 ? f->speaker : f->fast;
+  v = i == 0 ? f->menu_music : i == 1 ? f->drive_music : i == 3 ? f->pictures : i == 6 ? f->car_detail : i == 8 ? f->sound_fx : i == 14 ? f->speaker : i == 15 ? f->save_status : f->fast;
   if (*name == NULL)
     *name = v ? "1" : "0";
   switch (i)
@@ -739,6 +741,11 @@ static int pick_options(struct front *f, int dir)
   if (f->row == 14)   /* line 15560: pp% = 1 - pp%, *SPEAKER at line 16150 */
   {
     f->speaker = !f->speaker;
+    return FRONT_OPTION;
+  }
+  if (f->row == 15)   /* line 15520: Ub% = 1 - Ub% */
+  {
+    f->save_status = !f->save_status;
     return FRONT_OPTION;
   }
   if (f->row == 10)   /* PROCtb (line 15710): fb% = 1, or the wipes and fb% = 0 */
@@ -1835,8 +1842,29 @@ static void procx(struct sr *g, uint8_t *px, int x, int y, const char *s)
   small(g, px, ((x + 16 - 16 * (int)strlen(s)) >> 3) * 2, (1024 - (y + 4)) / 4, s);
 }
 
+/* The copyright line (lines 520-530, hb%) in the middle of the main menu's
+ * background. PROCwa, PROCTa and PROCza (lines 4911, 5360 and 15310) draw
+ * their panels over that background and so keep it.
+ */
+static void copyright(struct sr *g, uint8_t *px, const struct front *f)
+{
+  int n;
+  int shown;
+
+  n = g->letters;   /* PRINT, not PROCa: no typing */
+  shown = g->shown;
+  g->shown = 0;
+  if (f->title == 0)
+    put(g, px, 400 / 4, (1023 - 546) / 4, YELLOW, "\xF4\xF5\xF6\xF7\xF8\xF9\xFA\xFB\xE4\xE5\xE6\xE7\xEF\xF0\xF1");
+  else
+    put(g, px, 360 / 4, (1023 - 546) / 4, YELLOW, "\xF4\xF5\xF6\xF7\xF8\xF9\xFA\xF3\xDD\xDE\xDF\xE0\xE1\xE2\xE3\xF2\xEF\xF0\xF1");
+  g->letters = n;
+  g->shown = shown;
+}
+
 /* PROCv and PROCw (lines 15080 and 9160): GCOL 16,1's pattern (VDU 23,2,
- * 169,154...: 9 and 10 in a check) and the SR1 sprite at the top; PROCd's
+ * 169,154...: 9 and 10 in a check), the copyright line on the main menu's
+ * background and the SR1 sprite at the top; PROCd's
  * two panels, the top one style 1 on the main menu (line 550) and 3 on the
  * others; the buttons (PROCo, line 2220) with PROCf's digits, framed in 9,
  * the chosen one in 15 with its label (PROCX) at PROCu's 640, 238.
@@ -1866,6 +1894,8 @@ static void grid(struct sr *g, uint8_t *px, const struct front *f)
   for (j = 0; j < FRONT_H; j++)
     for (i = 0; i < FRONT_W; i++)
       px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
+  if (f->screen == MAIN || f->screen == GARAGE || f->screen == GEARS || f->screen == OPTIONS)
+    copyright(g, px, f);
   sprite(g, px, "sr1", 36, 764, 1);
   panel(px, f->screen == MAIN || f->screen == OPTIONS || f->screen == SERIES ? 1 : f->screen == GARAGE ? 4 : 3, 640,
         654, f->screen == MAIN || f->screen == OPTIONS || f->screen == SERIES ? 1180 : 1200, 156);
@@ -2397,39 +2427,21 @@ static void gears(struct sr *g, uint8_t *px, const struct front *f)
   shadowed(g, px, 946, 56, 5, text);
 }
 
-/* PROCza's PROCa labels (lines 15490-15510): 15 when on, 0 (unseen on
- * the panel) when off; Select Music 15 and Graphics Detail 8.
+/* PROCza's PROCa labels (lines 15490-15510), shadowed in 9: 15 when on,
+ * 0 when off; Select Music 15 and Graphics Detail 8.
  */
 static void options(struct sr *g, uint8_t *px, const struct front *f)
 {
-  put(g, px, 848 >> 2, (1023 - 460) >> 2, f->pictures ? WHITE : 0, "Pictures");
-  put(g, px, 240 >> 2, (1023 - 380) >> 2, f->menu_music ? WHITE : 0, "Menu Music");
-  put(g, px, 848 >> 2, (1023 - 380) >> 2, f->speaker ? WHITE : 0, "Speaker");
-  put(g, px, 240 >> 2, (1023 - 300) >> 2, f->drive_music ? WHITE : 0, "Driving Music");
-  put(g, px, 848 >> 2, (1023 - 300) >> 2, f->fast ? WHITE : 0, "Fast Menu");
-  put(g, px, 240 >> 2, (1023 - 220) >> 2, WHITE, "Select Music");
-  put(g, px, 848 >> 2, (1023 - 220) >> 2, f->sound_fx ? WHITE : 0, "Toggle FX");
-  put(g, px, 240 >> 2, (1023 - 140) >> 2, 8, "Graphics Detail");
-  put(g, px, 848 >> 2, (1023 - 140) >> 2, f->car_detail ? WHITE : 0, "Car Detail");
-}
-
-/* The copyright line (lines 520-530, hb%) in the middle of the main menu's
- * background, which PROCza (line 15310) draws its panels over and so keeps
- */
-static void copyright(struct sr *g, uint8_t *px, const struct front *f)
-{
-  int n;
-  int shown;
-
-  n = g->letters;   /* PRINT, not PROCa: no typing */
-  shown = g->shown;
-  g->shown = 0;
-  if (f->title == 0)
-    put(g, px, 400 / 4, (1023 - 546) / 4, YELLOW, "\xF4\xF5\xF6\xF7\xF8\xF9\xFA\xFB\xE4\xE5\xE6\xE7\xEF\xF0\xF1");
-  else
-    put(g, px, 360 / 4, (1023 - 546) / 4, YELLOW, "\xF4\xF5\xF6\xF7\xF8\xF9\xFA\xF3\xDD\xDE\xDF\xE0\xE1\xE2\xE3\xF2\xEF\xF0\xF1");
-  g->letters = n;
-  g->shown = shown;
+  shadowed(g, px, 240, 460, f->save_status ? WHITE : 0, "Save Status");
+  shadowed(g, px, 848, 460, f->pictures ? WHITE : 0, "Pictures");
+  shadowed(g, px, 240, 380, f->menu_music ? WHITE : 0, "Menu Music");
+  shadowed(g, px, 848, 380, f->speaker ? WHITE : 0, "Speaker");
+  shadowed(g, px, 240, 300, f->drive_music ? WHITE : 0, "Driving Music");
+  shadowed(g, px, 848, 300, f->fast ? WHITE : 0, "Fast Menu");
+  shadowed(g, px, 240, 220, WHITE, "Select Music");
+  shadowed(g, px, 848, 220, f->sound_fx ? WHITE : 0, "Toggle FX");
+  shadowed(g, px, 240, 140, 8, "Graphics Detail");
+  shadowed(g, px, 848, 140, f->car_detail ? WHITE : 0, "Car Detail");
 }
 
 /* PROCha's title in SRText's glyphs (line 530), its clock (line 770) with
@@ -2443,7 +2455,6 @@ static void main_menu(struct sr *g, uint8_t *px, const struct front *f)
   double     o;
   int        k;
 
-  copyright(g, px, f);
   sprite(g, px, "clock", 20 + 9 * 100 - 50, 16 + 896 - 11 * 80, 1);
   now = time(NULL);
   tm  = localtime(&now);
@@ -3569,7 +3580,6 @@ void front_draw(struct sr          *g,
     break;
   case OPTIONS:
     grid(g, px, f);
-    copyright(g, px, f);
     options(g, px, f);
     break;
   case SERIES:

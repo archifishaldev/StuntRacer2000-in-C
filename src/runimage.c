@@ -168,15 +168,15 @@ static void save_options(const char *path, const struct front *f)
   o = fopen(path, "w");
   if (o == NULL)
     return;
-  fprintf(o, "%d %d %d %d %d %d %d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures, (int)f->series,
-          f->detail, f->car_detail, f->volume, f->sound_fx, f->fast, f->speaker);
+  fprintf(o, "%d %d %d %d %d %d %d %d %d %d %d %d\n", f->menu_music, f->drive_music, f->tune, f->pictures,
+          (int)f->series, f->detail, f->car_detail, f->volume, f->sound_fx, f->fast, f->speaker, f->save_status);
   fclose(o);
 }
 
 static void load_options(const char *path, struct front *f)
 {
   FILE *o;
-  int v[11];
+  int v[12];
 
   o = fopen(path, "r");
   if (o == NULL)
@@ -203,13 +203,14 @@ static void load_options(const char *path, struct front *f)
       f->fast = v[9] != 0;
     if (fscanf(o, "%d", &v[10]) == 1)
       f->speaker = v[10] != 0;
+    if (fscanf(o, "%d", &v[11]) == 1)
+      f->save_status = v[11] != 0;
   }
   fclose(o);
 }
 
 /* Code.Config's 14 bytes (PROCZ, lines 16100-16110): Ub%, M%, W%, _f%,
- * pp%, ma%, cb%, tp%, ib%, la%, na%, d%, oa% and 1. ponytail: Save Status
- * (Ub%), which the port has not, is saved as Auto Config's 1 and not read.
+ * pp%, ma%, cb%, tp%, ib%, la%, na%, d%, oa% and 1.
  */
 static int save_config(const char *path, const struct front *f)
 {
@@ -217,7 +218,7 @@ static int save_config(const char *path, const struct front *f)
   FILE   *o;
   int     bad;
 
-  c[0] = 1;
+  c[0] = (uint8_t)f->save_status;
   c[1] = (uint8_t)f->menu_music;
   c[2] = (uint8_t)f->drive_music;
   c[3] = (uint8_t)f->pictures;
@@ -259,6 +260,7 @@ static int load_config(const char *path, const char *dir, struct front *f)
     got = sizeof c;
   if (got != sizeof c || c[6] > 4 || c[8] > 2 || c[10] > 3 || c[11] < 1 || c[11] > 2)
     return -1;
+  f->save_status = c[0] != 0;
   f->menu_music = c[1] != 0;
   f->drive_music = c[2] != 0;
   f->pictures = c[3] != 0;

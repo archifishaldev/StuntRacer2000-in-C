@@ -9,4 +9,3 @@ Features of the original game that the port lacks. Line numbers are those of `!R
 - Change Drive.
 - Serial game (PROCqa, line 1920).
 - Tag game (`[&7046C]`), which needs the serial link.
-- Save Status.

@@ -67,6 +67,7 @@ struct front
   int sound_fx;   /* la%: the car sounds with driving music, and any sound without */
   int fast;   /* ma%: Fast Menu, no zoom (FNk) before a screen (default off) */
   int speaker;    /* pp%: Speaker, *SPEAKER ON or OFF (default on): kept, but nothing to switch */
+  int save_status;  /* Ub%: Save Status, the drivers and Config saved on quitting: kept, but the port saves as it goes */
   int pressed;    /* fb%: "Do not press" was pressed once */
   int starting;   /* Track information before the session loaded */
   int from;   /* the screen Gear Ratios returns to: the garage or the main menu */
