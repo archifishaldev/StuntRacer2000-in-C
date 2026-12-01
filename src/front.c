@@ -3266,9 +3266,8 @@ static void new_driver(struct sr *g, uint8_t *px, const struct front *f)
   cursor(g, px, f, 420, text, 9);
 }
 
-/* Line 7330's PROCd, or PROCab's: a$(1-3) in a panel of style 1 at 640,
- * 654, each line in 15 over its shadow in 9, from 8 left of half the
- * longest, colour codes not counted (34 letters, PROCab's 29)
+/* Line 7330's PROCd, or PROCab's (line 16750): a$(1-3) in a panel of
+ * style 1 at 640, 654
  */
 static void notice(struct sr *g, uint8_t *px, int renamed)
 {
@@ -3280,20 +3279,9 @@ static void notice(struct sr *g, uint8_t *px, int renamed)
   {
     " Race Marshalls cannot allow", " Racing on this track due to", "Misuse of the #12*Rename #15Command"
   };
-  const char *const *text;
-  int                x;
-  int                i;
-  int                y;
 
-  text = renamed ? misuse : suspended;
-  x = 640 - ((renamed ? 29 : 34) * 16 - 16);
   panel(px, 1, 640, 654, 1180, 156);
-  for (i = 0; i < 3; i++)
-  {
-    y = 654 + 20 + 78 - 36 * (i + 1);
-    coded(g, px, x >> 2, (1023 - y) >> 2, -9, text[i]);
-    coded(g, px, (x - 8) >> 2, (1023 - y - 8) >> 2, WHITE, text[i]);
-  }
+  lines(g, px, 640, 654, 156, renamed ? misuse : suspended, 3, 0);
 }
 
 /* PROCd(j$, style, 640, cy, 0, 0, 0, TRUE, 0, TRUE) (lines 8460-9100):
