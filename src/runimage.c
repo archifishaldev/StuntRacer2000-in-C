@@ -1097,7 +1097,7 @@ static void files(struct runimage *p,
       file_name(got, e->d_name, sub, game);
       if (got[0] == '\0')
         continue;
-      if (f->listed < 40)
+      if (f->listed < (int)(sizeof f->list / sizeof f->list[0]))
         snprintf(f->list[f->listed++], sizeof f->list[0], "%s", got);
       if (name != NULL && !found && strcasecmp(got, name) == 0)
       {

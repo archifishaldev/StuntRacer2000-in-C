@@ -53,7 +53,7 @@ struct front
   int saving;   /* the file name is to save (else load) */
   int drivers;    /* the file is a driver's (else a video's) */
   char file[16];    /* the file name being entered */
-  char list[40][11];  /* FNy: the files there are, shown as the name is entered */
+  char list[77][11];  /* FNy (c$(77)): the files there are, shown as the name is entered */
   int listed;
   int have;   /* a driver exists */
   int menu_music;   /* M%: music in the menus (default on) */

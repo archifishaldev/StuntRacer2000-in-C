@@ -3100,6 +3100,13 @@ static void cursor(struct sr          *g,
     put(g, px, (x + (int)n * 32) >> 2, (1023 - 650) >> 2, WHITE, "\xFF");
 }
 
+static void warning(struct sr  *g,
+                    uint8_t    *px,
+                    int         style,
+                    int         bang,
+                    int         cy,
+                    const char *s);
+
 /* FNy's panels over the screen the file was chosen from (lines 9170-9460):
  * to save, the files there are four a row and PROCma's or PROCP's "Save >"
  * (PROCFa, line 9470); to load, five of them with the chosen one in the
@@ -3110,23 +3117,30 @@ static void file_panels(struct sr *g, uint8_t *px, const struct front *f)
   char        text[20][48];
   const char *a[20];
   const char *kind;
-  int         n;
+  int         k;
   int         i;
   int         j;
-  int         k;
+  int         n;
+  int         m;
 
   kind = f->drivers ? "Driver" : "Video";
   for (i = 0; i < 20; i++)
     a[i] = text[i];
+  /* a$(1), line 9240: the count, centred in 37 */
+  snprintf(text[1], sizeof text[1], "%d %s%s%s", f->listed, kind, f->listed > 1 ? "s " : " ",
+           f->saving ? "On Disc" : "Available");
+  k = (37 - (int)strlen(text[1])) / 2;
+  snprintf(text[0], sizeof text[0], "#12%*s%s%*s", k, "", text[1], 37 - k - (int)strlen(text[1]), "");
+  text[1][0] = '\0';
   if (!f->saving)
   {
     if (f->listed == 0)
     {
-      panel(px, 1, 640, 654, 1180, 156);   /* j$ "!  No Files Available" */
-      shadowed_at(g, px, 640 - 21 * 16, 654, "  No Files Available");
+      warning(g, px, 1, 1, 654, "  No Files Available");  /* j$ "!  No Files Available" */
       return;
     }
-    panel(px, 4, 640, 512, 800, 320);
+    panel(px, 4, 640, 512, 800, 320);   /* line 9320: a$(1) and a$(2) still set */
+    lines(g, px, 640, 512, 320, a, 2, 0);
     box(px, 240 >> 2, (1023 - 480 - 128) >> 2, 800 >> 2, 256 >> 2, 3);
     for (i = 0; i < 5; i++)
     {
@@ -3141,19 +3155,18 @@ static void file_panels(struct sr *g, uint8_t *px, const struct front *f)
   }
   if (f->listed == 0)
   {
-    panel(px, 4, 640, 256, 576, 156);
-    shadowed_at(g, px, 640 - 16 * 16, 256, "No Files On Disc");
+    warning(g, px, 4, 0, 256, "No Files On Disc");
   }
   else
   {
-    snprintf(text[1], sizeof text[1], "%d %s%sOn Disc", f->listed, kind, f->listed > 1 ? "s " : " ");
-    k = (37 - (int)strlen(text[1])) / 2;
-    snprintf(text[0], sizeof text[0], "#12%*s%s%*s", k, "", text[1], 37 - k - (int)strlen(text[1]), "");
-    text[1][0] = '\0';
-    for (n = 2, i = 0; i < f->listed && n < 20; n++)
+    for (n = 2, i = 0; i < f->listed && n < 20; n++)  /* lines 9250-9270: columns 9, 18 and 27 */
     {
+      text[n][0] = '\0';
       for (k = 0; k < 4 && i < f->listed; k++, i++)
-        snprintf(text[n] + 9 * k, sizeof text[n] - 9 * (size_t)k, "%-9s", f->list[i]);
+      {
+        m = (int)strlen(text[n]);
+        snprintf(text[n] + m, sizeof text[n] - (size_t)m, "%*s%s", m < 9 * k ? 9 * k - m : 0, "", f->list[i]);
+      }
     }
     if (f->listed <= 39)
     {
