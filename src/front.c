@@ -1558,11 +1558,6 @@ static void put(struct sr  *g,
   }
 }
 
-static void centre(struct sr *g, uint8_t *px, int y, int c, const char *s)
-{
-  put(g, px, (FRONT_W - 8 * (int)strlen(s)) / 2, y, c, s);
-}
-
 /* PROCd's text: "#nn" sets the colour; centred when x < 0. A colour
  * below 0 is -c throughout, the codes skipped (a shadow). Gives the colour
  * it ends in.
@@ -2063,58 +2058,6 @@ static void procf(struct sr *g,
     ch[0] = (char)189;
     os_put(g, px, x + 4, y, c, ch);
   }
-}
-
-/* PROCLa (line 10710): the plan in a window of 257 x 160 at (32, 78) on
- * colour 14, drawn on the game's screen by &C480 and gl% then copied, with
- * the compass, the zoom and the offsets (Tk% and Uk% / 81731) over it.
- */
-static void map(struct sr *g, uint8_t *px, const struct front *f)
-{
-  const uint32_t win = 0x1FEC000u + 160 * 78 + 16;
-  const uint8_t *s;
-  char line[48];
-  char text[49];
-  int x;
-  int y;
-  int i;
-
-  panel(px, 3, 640, 900, 1024, 128);
-  panel(px, 1, 640, 392, 1024, 630);
-  for (i = 0; i < (int)N(map_button); i++)   /* line 10720: PROCe(40, 0) */
-  {
-    button_at(&map_button[i], &x, &y);
-    sprite(g, px, map_button[i].sprite, x, y, 1);
-    outline(px, x - 4, y - 4, button_size(1), button_size(1), f->row == i ? WHITE : 9);
-  }
-  for (y = 0; y < 160; y++)
-    for (x = 0; x < 129; x++)
-      *screen_at(g, win + (uint32_t)(y * 160 + x)) = 0xEE;
-  poly_window(g, win, 256, 159);
-  world_map(g, 0, f->map_zoom, f->map_x, f->map_y, 0, 3);  /* F% = 0, G% as PROCda leaves it */
-  for (y = 0; y < 160; y++)
-  {
-    s = screen_at(g, win + (uint32_t)(y * 160));
-    for (x = 0; x < 128; x++)
-    {
-      px[(78 + y) * FRONT_W + 32 + 2 * x] = s[x] & 15;
-      px[(78 + y) * FRONT_W + 33 + 2 * x] = s[x] >> 4;
-    }
-  }
-  snprintf(line, sizeof line, "#05League #12%ld#05  Track #12%ld", (long)f->practice_league,
-           (long)f->practice_track);
-  coded(g, px, -1, 28, YELLOW, line);
-  text_at(g, text, sizeof text, 0x5A84Cu + 24);
-  snprintf(line, sizeof line, "'%s'", text);
-  centre(g, px, 44, WHITE, line);
-  snprintf(line, sizeof line, "Zoom %d", (int)f->map_zoom - 6);
-  small(g, px, 32, 78, line);   /* line 10740: PROCK at il% + 160 * row + byte */
-  small(g, px, 160, 78, "N");
-  small(g, px, 160, 229, "S");
-  small(g, px, 32, 151, "W");
-  small(g, px, 280, 151, "E");
-  procf(g, px, 0, 264, 104, fabs(f->map_x / 81731.0), 14);   /* GCOL 14 from line 10730: invisible, as in the original */
-  procf(g, px, 0, 332, 104, fabs(f->map_y / 81731.0), 14);
 }
 
 /* PLOT 117 (VDU 25,117) in colour c: the parallelogram with corners a, b,
@@ -3034,6 +2977,67 @@ static void lines(struct sr        *g,
     if (strchr(a[i], '#') != NULL)
       ink = c;
   }
+}
+
+/* PROCLa (line 10710): the plan in a window of 257 x 160 at (32, 78) on
+ * colour 14, drawn on the game's screen by &C480 and gl% then copied, with
+ * the compass, the zoom and the offsets (Tk% and Uk% / 81731) over it.
+ */
+static void map(struct sr *g, uint8_t *px, const struct front *f)
+{
+  const uint32_t win = 0x1FEC000u + 160 * 78 + 16;
+  int            i;
+  int            x;
+  int            y;
+  const uint8_t *s;
+  const char    *a[3];
+  char           head[3][48];
+  char           text[49];
+  char           line[48];
+
+  panel(px, 3, 640, 900, 1024, 128);
+  panel(px, 1, 640, 392, 1024, 630);
+  for (i = 0; i < (int)N(map_button); i++)   /* line 10720: PROCe(40, 0) */
+  {
+    button_at(&map_button[i], &x, &y);
+    sprite(g, px, map_button[i].sprite, x, y, 1);
+    outline(px, x - 4, y - 4, button_size(1), button_size(1), f->row == i ? WHITE : 9);
+  }
+  for (y = 0; y < 160; y++)
+    for (x = 0; x < 129; x++)
+      *screen_at(g, win + (uint32_t)(y * 160 + x)) = 0xEE;
+  poly_window(g, win, 256, 159);
+  world_map(g, 0, f->map_zoom, f->map_x, f->map_y, 0, 3);  /* F% = 0, G% as PROCda leaves it */
+  for (y = 0; y < 160; y++)
+  {
+    s = screen_at(g, win + (uint32_t)(y * 160));
+    for (x = 0; x < 128; x++)
+    {
+      px[(78 + y) * FRONT_W + 32 + 2 * x] = s[x] & 15;
+      px[(78 + y) * FRONT_W + 33 + 2 * x] = s[x] >> 4;
+    }
+  }
+  /* line 10710: a$(1) the name and a$(3) the league; a$(2) is left as it
+   * was, here blank
+   */
+  for (i = 0; i < 3; i++)
+    a[i] = head[i];
+  text_at(g, text, sizeof text, 0x5A84Cu + 24);
+  snprintf(line, sizeof line, "'%s'", text);
+  fnd(head[0], sizeof head[0], line, 0, 30);
+  fnd(head[1], sizeof head[1], "", 0, 30);
+  snprintf(line, sizeof line, "#05League #12%ld#05  Track #12%ld", (long)f->practice_league,
+           (long)f->practice_track);
+  fnd(head[2], sizeof head[2], line, 0, 30);
+  lines(g, px, 640, 900, 128, a, 3, 0);
+  snprintf(line, sizeof line, "Zoom %d", (int)f->map_zoom - 6);
+  small(g, px, 32, 78, line);   /* line 10740: PROCK at il% + 160 * row + byte */
+  small(g, px, 160, 78, "N");
+  small(g, px, 160, 229, "S");
+  small(g, px, 32, 151, "W");
+  small(g, px, 280, 151, "E");
+  procf(g, px, 0, 264, 104, fabs(f->map_x / 81731.0), 14);   /* GCOL 14 from line 10730: invisible, as in the original */
+  procf(g, px, 0, 332, 104, fabs(f->map_y / 81731.0), 14);
 }
 
 /* PROCMa (lines 10860-10950): the loaded track's advice and information,
