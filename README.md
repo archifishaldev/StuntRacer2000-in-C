@@ -10,6 +10,8 @@ The race code is translated routine by routine from the original ARM code and ke
 
 The port targets the 1998 release of the game (the one with `Tracks-S2`, `Drivers` and the recorder). Copy the game's application directory somewhere on disc. The port needs the directory that holds `Code`, `Intro`, `Pictures` and `Tracks-S1` (and `Tracks-S2` for the second series). RISC OS file type suffixes such as `,ffd`, `,154` and `,ff9` on the file names are fine.
 
+`python3 -I tools/fetch.py` downloads the 1998 release from the Archimedes software archive at arcarc.nl and unpacks it into `orig/SR2000-1998`, with the file type suffixes the tools expect. It needs `curl` and `unzip`.
+
 To check which release you have, run `cksum` on these files (the type suffix does not matter):
 
 ```sh
