@@ -2878,37 +2878,50 @@ static void fnk(struct sr *g, char out[16], int32_t k)
   out[i] = '\0';
 }
 
+/* Lines 2920-2940: a loaded video's details over its first frame, at
+ * ORIGIN 0,512: a shadow in GCOL 16,1's check of 9 and 10, a panel in 3
+ * framed in 9 and PROCa's lines, each shadowed in 9
+ */
 void front_video(struct sr *g, uint8_t *px, const char *date)
 {
-  char     line[48];
-  char     type[16];
-  int32_t  n;
+  char    type[16];
+  char    s[48];
+  char    hours[12];
+  int32_t n;
+  int     j;
+  int     i;
 
   fnk(g, type, rd32(g, 0x7BCD4));
-  box(px, 37, 80, 250, 125, 1);
-  box(px, 34, 77, 250, 125, 3);
-  box(px, 34, 77, 250, 1, BLACK);
-  box(px, 34, 201, 250, 1, BLACK);
-  box(px, 34, 77, 1, 125, BLACK);
-  box(px, 283, 77, 1, 125, BLACK);
-  snprintf(line, sizeof line, "Video type : %s", type);
-  centre(g, px, 85, YELLOW, line);
-  snprintf(line, sizeof line, "DATED %s", date);
-  centre(g, px, 110, WHITE, line);
-  snprintf(line, sizeof line, "Number of players : %d", (int)rd32(g, 0x7BDE8));
-  centre(g, px, 123, YELLOW, line);
-  snprintf(line, sizeof line, "Player 1 : %s", name_at(g, 0x7BDF4));
-  centre(g, px, 148, RED, line);
+  for (j = 79; j < 79 + 126; j++)
+    for (i = 37; i < 37 + 251; i++)
+      px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
+  box(px, 34, 76, 251, 126, 3);
+  line(px, 136, 216, 1136, 216, 9);
+  line(px, 1136, 216, 1136, 716, 9);
+  line(px, 1136, 716, 136, 716, 9);
+  line(px, 136, 716, 136, 216, 9);
+  snprintf(s, sizeof s, "Video type \x89%s", type);
+  centred(g, px, 640, 512 + 170, YELLOW, s);
+  snprintf(s, sizeof s, "DATED %s", date);
+  centred(g, px, 640, 512 + 70, WHITE, s);
+  snprintf(s, sizeof s, "Number of players : %d", (int)rd32(g, 0x7BDE8));
+  centred(g, px, 640, 512 + 20, YELLOW, s);
+  snprintf(s, sizeof s, "Player 1 \x89 %s", name_at(g, 0x7BDF4));
+  centred(g, px, 640, 512 - 80, RED, s);
   if (rd32(g, 0x7BDE8) == 2)
   {
-    snprintf(line, sizeof line, "Player 2 : %s", name_at(g, 0x7BE04));
-    centre(g, px, 160, RED, line);
+    snprintf(s, sizeof s, "Player 2 \x89 %s", name_at(g, 0x7BE04));
+    centred(g, px, 640, 512 - 130, RED, s);
   }
-  snprintf(line, sizeof line, "(Series %d)", (int)rd32(g, 0x7BD10));
-  centre(g, px, 175, YELLOW, line);
-  n = rd32(g, 0x7BDF0);  /* FNn(!sd%) */
-  snprintf(line, sizeof line, "Recording Length %02d:%02d.%d", (int)(n / 600 % 60), (int)(n / 10 % 60), (int)(n % 10));
-  centre(g, px, 185, 8, line);
+  snprintf(s, sizeof s, "(Series %d)", (int)rd32(g, 0x7BD10));
+  centred(g, px, 640, 512 - 190, YELLOW, s);
+  n = rd32(g, 0x7BDF0);  /* FNn(!sd%), line 9940: tenths, hours only if any */
+  hours[0] = '\0';
+  if (n / 36000 > 0)
+    snprintf(hours, sizeof hours, "%d:", (int)(n / 36000));
+  snprintf(s, sizeof s, "Recording Length %s%02d:%02d.%d", hours, (int)(n / 600 % 60), (int)(n / 10 % 60),
+           (int)(n % 10));
+  centred(g, px, 640, 512 - 230, 8, s);
 }
 
 /* A line's length less 3 for each '#' (FNd and PROCd count codes so) */
