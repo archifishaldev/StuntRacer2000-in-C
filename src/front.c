@@ -172,6 +172,18 @@ static const struct button option_button[] =
   { NULL, NULL, -10, 88, 1, 7, 0 }    /* Save Status */
 };
 
+/* PROCLa's (lines 10720-10730), FNm(8)'s items 1-7 in order */
+static const struct button map_button[] =
+{
+  { "previous", NULL, 40, 0, 2, 2, 1 },
+  { "next", NULL, 40, 0, 3, 2, 1 },
+  { "up", NULL, 40, 0, 4, 2, 1 },
+  { "down", NULL, 40, 0, 5, 2, 1 },
+  { "zoomup", NULL, 40, 0, 6, 2, 1 },
+  { "zoomdown", NULL, 40, 0, 7, 2, 1 },
+  { "return", NULL, 40, 0, 8, 2, 1 }
+};
+
 /* FNk's (lines 13350-13370), in front_browse_key's order: browse_hidden()
  * drops Previous and Next Driver at the first and last car.
  */
@@ -307,6 +319,8 @@ static int map_key(struct sr *g, struct front *f, int key)
   int32_t hi_x;
   int32_t hi_y;
 
+  if (key == KEY_OK)  /* FNm(8)'s nl%: the chosen button acts as its key */
+    key = (const int[]) { KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, '+', '-', KEY_OK }[f->row];
   if (key == KEY_BACK || key == KEY_OK)
   {
     go(f, PRACTICE);
@@ -444,6 +458,9 @@ static const struct button *buttons(const struct front *f, int *n)
   case OPTIONS:
     *n = N(option_button);
     return option_button;
+  case MAP:
+    *n = N(map_button);
+    return map_button;
   default:
     *n = 0;
     return NULL;
@@ -839,6 +856,7 @@ static int pick_practice(struct front *f, int dir)
     return FRONT_INFO;
   case 5:   /* PROCLa (line 10670), likewise */
     go(f, MAP);
+    f->row = 6;   /* Return, so the key still leaves */
     f->map_x = 0;
     f->map_y = 0;
     f->map_zoom = 8;
@@ -2053,10 +2071,8 @@ static void procf(struct sr *g,
  */
 static void map(struct sr *g, uint8_t *px, const struct front *f)
 {
-  static const char *const arrow[] = { "previous", "next", "up", "down", "zoomup", "zoomdown", "return" };
   const uint32_t win = 0x1FEC000u + 160 * 78 + 16;
   const uint8_t *s;
-  struct button  b;
   char line[48];
   char text[49];
   int x;
@@ -2065,16 +2081,11 @@ static void map(struct sr *g, uint8_t *px, const struct front *f)
 
   panel(px, 3, 640, 900, 1024, 128);
   panel(px, 1, 640, 392, 1024, 630);
-  for (i = 0; i < 7; i++)   /* line 10720: PROCe(40, 0), shown only */
+  for (i = 0; i < (int)N(map_button); i++)   /* line 10720: PROCe(40, 0) */
   {
-    b.ox = 40;
-    b.oy = 0;
-    b.col = i + 2;
-    b.row = 2;
-    b.type = 1;
-    button_at(&b, &x, &y);
-    sprite(g, px, arrow[i], x, y, 1);
-    outline(px, x - 4, y - 4, button_size(1), button_size(1), 9);
+    button_at(&map_button[i], &x, &y);
+    sprite(g, px, map_button[i].sprite, x, y, 1);
+    outline(px, x - 4, y - 4, button_size(1), button_size(1), f->row == i ? WHITE : 9);
   }
   for (y = 0; y < 160; y++)
     for (x = 0; x < 129; x++)
