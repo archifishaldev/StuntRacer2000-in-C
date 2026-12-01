@@ -1197,6 +1197,11 @@ static int start(struct runimage *p, const struct front *f)
   /* 2: a loaded video (state 4), its panel to show before race_resume (ud%) */
   detail(g, f->detail, f->car_detail);
   ok = race_start(g) ? 1 : rd32(g, 0x6FC8C) == 4 ? 2 : 0;
+  /* &6FDB0's display bank: the grid's frame shown (race_step drew it on the
+   * VDU's bank), not what the front end left on the shown one (View Track's
+   * plan)
+   */
+  memcpy(screen_at(g, ARC_SCREEN), screen_at(g, ARC_SCREEN + 0xA000), 0xA000);
   unlock(p);
   return ok;
 }
@@ -1948,6 +1953,10 @@ static int run(struct runimage *p)
           backdrop_begin(p);
           if (!f->fast)
             click(p, "Zoom", -15, ZOOM_PITCH);
+        }
+        else    /* PROCLa's FNk (line 10680): colour 14, the plan's ground */
+        {
+          procfb(p);
         }
       }
       else if (act == FRONT_LIST)
