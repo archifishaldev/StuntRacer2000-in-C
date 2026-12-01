@@ -47,17 +47,17 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         zpath = os.path.join(tmp, "sr2000.zip")
         out = os.path.join(tmp, "out")
-        subprocess.run(["curl", "-fsSL", "-o", zpath, URL], check=True)
+        subprocess.run(["curl", "-fsSL", "-o", zpath, URL], check=True, shell=False)
         with open(zpath, "rb") as f:
             if hashlib.sha256(f.read()).hexdigest() != SHA256:
                 sys.exit("archive checksum mismatch")
 
-        unzip = shutil.which("unzip")
-        seven_zip = shutil.which("7z") or shutil.which("7za")
-        if unzip:
-            subprocess.run([unzip, "-q", zpath, "-d", out], check=True)
-        elif seven_zip:
-            subprocess.run([seven_zip, "x", "-y", f"-o{out}", zpath], check=True)
+        if shutil.which("unzip"):
+            subprocess.run(["unzip", "-q", zpath, "-d", out], check=True, shell=False)
+        elif shutil.which("7z"):
+            subprocess.run(["7z", "x", "-y", f"-o{out}", zpath], check=True, shell=False)
+        elif shutil.which("7za"):
+            subprocess.run(["7za", "x", "-y", f"-o{out}", zpath], check=True, shell=False)
         else:
             sys.exit("archive extraction needs unzip or 7-Zip (7z) on PATH")
 

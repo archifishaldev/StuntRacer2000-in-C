@@ -45,12 +45,21 @@ development package unpacked to `C:/checkouts/SDL3-3.4.20`:
 cmake -B build -DSDL3_DIR="C:/checkouts/SDL3-3.4.20/cmake"
 ```
 
-This builds `build/sr2000` and runs the unit tests.
+This builds the `sr2000` host and runs the unit tests. Multi-config generators
+such as Visual Studio place the executable under `build/<Config>`.
 
 ## Running
 
 ```sh
 ./build/sr2000 path/to/SR2000
+```
+
+With Visual Studio, build and run it from Command Prompt using the selected
+configuration directory (here, `Debug`):
+
+```cmd
+cmake --build build --config Debug
+build\Debug\sr2000.exe "path\to\SR2000"
 ```
 
 This starts with the intro, then the front end. Drivers, options and key bindings are kept in SDL's preference directory for `StuntRacer2000`.
@@ -59,6 +68,12 @@ To jump straight into a practice on one track of series 1:
 
 ```sh
 ./build/sr2000 path/to/SR2000 LEAGUE TRACK
+```
+
+The equivalent Windows command is:
+
+```cmd
+build\Debug\sr2000.exe "path\to\SR2000" LEAGUE TRACK
 ```
 
 ### Menus
@@ -106,7 +121,7 @@ controller's buttons.
 
 ## Testing against the original
 
-`cmake --build build --target difftest` runs translated routines side by side with the original ARM code under emulation and compares their results. It needs the game files and a memory dump under `orig/`, and a Python virtual environment in `.venv` with `unicorn` and `capstone`.
+`cmake --build build --target difftest` runs translated routines side by side with the original ARM code under emulation and compares their results. This target is Unix-only: it uses a Unix Python path and the shared library built for `ctypes`. It needs the game files and a memory dump under `orig/`, and a Python virtual environment in `.venv` with `unicorn` and `capstone`. On Windows, run the unit tests with `ctest --test-dir build -C Debug` (or the configuration you built).
 
 ## Status
 

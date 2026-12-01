@@ -3,7 +3,7 @@
 # Stunt Racer 2000: engine reimplementation with an SDL3 host.
 #
 #   cmake -B build && cmake --build build && ctest --test-dir build
-#   cmake --build build --target difftest   (needs orig/ and .venv)
+#   cmake --build build --target difftest   (Unix only; needs orig/ and .venv)
 #
 # vim: sw=2 ts=8 et
 
@@ -110,4 +110,6 @@ if(UNIX)
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     USES_TERMINAL
     VERBATIM)
+else()
+  message(STATUS "difftest target is Unix-only; use ctest for the unit tests")
 endif()
