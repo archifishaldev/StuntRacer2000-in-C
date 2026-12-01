@@ -2720,6 +2720,26 @@ static void dotted(uint8_t *px, int x0, int x1, int y, int c)
     px[((1023 - y) >> 2) * FRONT_W + i] = (uint8_t)c;
 }
 
+/* Lines 13350-13370: the browser's panel and buttons, framed in 9 but for
+ * chosen in 15 (-1 for none)
+ */
+static void browse_buttons(struct sr *g, uint8_t *px, int slot, int chosen)
+{
+  int x;
+  int y;
+  int i;
+
+  panel(px, 3, 640, 248, 900, 64);
+  for (i = 0; i < N(browse_button); i++)
+  {
+    if (browse_hidden(slot) >> i & 1)
+      continue;
+    button_at(&browse_button[i], &x, &y);
+    sprite(g, px, browse_button[i].sprite, x, y, 2);
+    outline(px, x - 4, y - 4, button_size(2), button_size(2), i == chosen ? WHITE : 9);
+  }
+}
+
 void front_browse(struct sr  *g,
                   uint8_t    *px,
                   const char *name,
@@ -2730,9 +2750,6 @@ void front_browse(struct sr  *g,
 {
   const char *label;
   char        line[48];
-  int         x;
-  int         y;
-  int         i;
 
   snprintf(line, sizeof line, "Entrant \x89 %s", name);  /* lines 13380-13390 */
   centred(g, px, 640, 736, 12, line);
@@ -2740,15 +2757,7 @@ void front_browse(struct sr  *g,
   centred(g, px, 640, 420, 15, line);
   snprintf(line, sizeof line, "RATING \x89 %d (%s)", rating, word);
   centred(g, px, 640, 370, 4, line);
-  panel(px, 3, 640, 248, 900, 64);
-  for (i = 0; i < N(browse_button); i++)
-  {
-    if (browse_hidden(slot) >> i & 1)
-      continue;
-    button_at(&browse_button[i], &x, &y);
-    sprite(g, px, browse_button[i].sprite, x, y, 2);
-    outline(px, x - 4, y - 4, button_size(2), button_size(2), i == chosen ? WHITE : 9);
-  }
+  browse_buttons(g, px, slot, chosen);
   label = browse_button[chosen].label;   /* PROCu(640, 256) */
   procx(g, px, 640, 256, label);
 }
@@ -3079,9 +3088,9 @@ static void info(struct sr *g, uint8_t *px)
   lines(g, px, 640, 276, 10 * 36 + 32, a, 10, 0);
 }
 
-void front_advice(struct sr *g, uint8_t *px)
+void front_advice(struct sr *g, uint8_t *px, int slot)
 {
-  memset(px, FRONT_CLEAR, FRONT_W * FRONT_H);
+  browse_buttons(g, px, slot, -1);
   info(g, px);
 }
 

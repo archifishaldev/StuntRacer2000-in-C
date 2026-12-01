@@ -258,9 +258,12 @@ void front_entrants(struct sr           *g,
                     int                  who);
 
 /* The browser's Advice (line 13460): PROCMa(FALSE), the loaded track's
- * advice and information as Track information shows them.
+ * advice and information as Track information shows them, drawn into
+ * bank 2, which holds what line 13370's A%=3 B%=2 copied from bank 1: the
+ * view and the browser's panel and buttons for slot, before its text and
+ * the chosen button's frame and label.
  */
-void front_advice(struct sr *g, uint8_t *px);
+void front_advice(struct sr *g, uint8_t *px, int slot);
 
 /* A Select click in the entrant browser at picture pixel x, y: the button
  * under the pointer is chosen and given KEY_OK as front_browse_key; a

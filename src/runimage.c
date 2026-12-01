@@ -2146,7 +2146,7 @@ static int run(struct runimage *p)
         menu[2 * i + 1] = scr[i] >> 4;
       }
       if (p->browse.info == 2)
-        front_advice(g, menu);
+        front_advice(g, menu, p->browse.slot);
       else if (p->browse.info == 3)
         front_performance(g, menu, ed, p->browse.league, p->browse.track, p->browse.slot, ep);
       else if (p->browse.info)
