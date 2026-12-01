@@ -20,6 +20,14 @@ The port targets the 1998 build. Its packed files carry either `,154` or `,ffd`,
 
 `orig/re/runimage.bas` is `!RunImage` detokenised by `tools/basic.py`. The program was crunched before release: its first line reads `REM>RAM::RamDisc0.$.!RunImage squished by MH's BASIC cruncher v1.30 16/9/89 On 23 Jul 1993`. The cruncher removed the comments and spaces, joined statements onto long lines and renamed every procedure, function and variable to a short generated name (`PROCaa`, `FNk`, `PROCja`, `Jl%`, `zg%` and so on). The original names are lost. The names in these notes and in the port's comments are the crunched ones, so they can be found in `runimage.bas`, and line numbers are those of `runimage.bas`. What a routine does has to be worked out from its code: a name says nothing about it.
 
+The 1998 build also holds `!RunImageO`, which looks like the unedited program. `!RunImage` differs from it in four lines:
+
+- Line 150 opens the serial port with `OS_SerialOp 1,0` instead of `1,28`.
+- Lines 510 and 1620 drop `MOUSESTEP2`.
+- Line 4910 starts the garage with `V%=50000:REMa%(l%,7)` instead of the driver's money, `V%=a%(l%,7)`. Line 5140 writes `V%` back, so each visit to the garage gives 50000 credits.
+
+The port follows `!RunImageO` in the garage, which starts with the driver's money. The menus' pointer is the host's mouse, so `MOUSESTEP2` has no counterpart.
+
 ## Memory layout (from the BASIC `b%()` table, line 14380)
 
 | `b%()` | Address  | File        | Role                                                                                                            |
