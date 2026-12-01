@@ -1671,6 +1671,7 @@ static int run(struct runimage *p)
   if (!f->second)
     game_new(&f->other, "Player 2");
   load_options(p->options_path, f);
+  detail(g, f->detail, f->car_detail);  /* PROCL after the boot's loads (line 16650): the Killer menu's cars need it */
   front_series(f);
   fade(p);  /* u% = 3 (line 300): the first menu */
   left = 0;
@@ -1931,6 +1932,7 @@ static int run(struct runimage *p)
       {
         f->recorded = 0;
         k = load_race(g, h->dir, f->d.series, f->practice_league, f->practice_track);
+        detail(g, f->detail, f->car_detail); /* the load wipes what the original's leaves */
         if (k != 0)
           front_key(g, f, KEY_BACK);
         if (k == -1)

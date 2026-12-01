@@ -9,6 +9,7 @@
 #include <time.h>
 #include "mem.h"
 #include "poly.h"
+#include "race.h"
 #include "world.h"
 
 
@@ -1854,6 +1855,28 @@ static void copyright(struct sr *g, uint8_t *px, const struct front *f)
   g->shown = shown;
 }
 
+/* PROCOa (line 14860) with D% = 0 and Uo% = 1: model `type` turned by To%
+ * drawn by Da% into bank 2 at (x, y - 40). The menu goes into bank 2 first
+ * and comes back with the model over it.
+ */
+static void procoa(struct sr *g, uint8_t *px, int x, int y, int type, int to)
+{
+  const uint32_t bank = 0x1FF6000u;
+  uint8_t *s;
+  int i;
+
+  s = screen_at(g, bank);
+  for (i = 0; i < FRONT_W * FRONT_H / 2; i++)
+    s[i] = (uint8_t)(px[2 * i] | px[2 * i + 1] << 4);
+  y -= 40;
+  race_model(g, (uint32_t)((int)bank + (x >> 5) * 4 + 160 * ((1024 - y) >> 2)), type, (to << 4) % 5760, 1);
+  for (i = 0; i < FRONT_W * FRONT_H / 2; i++)
+  {
+    px[2 * i] = s[i] & 15;
+    px[2 * i + 1] = s[i] >> 4;
+  }
+}
+
 /* PROCv and PROCw (lines 15080 and 9160): GCOL 16,1's pattern (VDU 23,2,
  * 169,154...: 9 and 10 in a check), the copyright line on the main menu's
  * background and the SR1 sprite at the top; PROCd's
@@ -3575,12 +3598,22 @@ void front_draw(struct sr          *g,
     titled(g, px, 680, WHITE, line);
     snprintf(line, sizeof line, "Practice - #12League %ld Track %ld#15 Series %ld", (long)f->practice_league,
              (long)f->practice_track, (long)d->series);
-    coded(g, px, -1, (1023 - 470) / 4, WHITE, line);
+    {
+      const char *const a[] = { line };
+
+      lines(g, px, 640, 256, 470, a, 1, 0);
+    }
     break;
-  case KILLER:    /* PROCva's lives (PROCPa) and text (line 3300) */
+  case KILLER:    /* PROCva's text, cars (PROCOa) and lives (PROCPa) (lines 3300 and 3360) */
     grid(g, px, f);
-    big(g, px, 384, 648, digits, fnl(digits, f->lives));   /* line 3360 */
-    coded(g, px, -1, (1023 - 470) / 4, YELLOW, "Killer #15(Select Lives)");
+    {
+      const char *const a[] = { "#12Killer #15(Select Lives)" };
+
+      lines(g, px, 640, 256, 470, a, 1, 0);
+    }
+    procoa(g, px, 732, 676, 2, 168);
+    procoa(g, px, -64, 676, 0, 12);
+    big(g, px, 384, 648, digits, fnl(digits, f->lives));
     break;
   case STORY:   /* PROCgb (line 12510): the driver's name over the view, a \xEC mark either side */
     memset(px, BLACK, FRONT_W * FRONT_H);

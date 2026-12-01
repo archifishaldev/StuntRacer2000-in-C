@@ -16,6 +16,16 @@ void race_frame(struct sr *g);
 /* pn% (&6EEC8): the entrant browser's view from the camera car `cam`. */
 void race_view(struct sr *g, uint32_t cam);
 
+/* Car_code &5AD88 (Da%, vector 12): model `type` turned by `angle` on its
+ * own, no sky, in a 160 x 128 window at `screen`; a larger `shift` draws it
+ * smaller. PROCOa (line 14860) calls it for the Killer menu's cars.
+ */
+void race_model(struct sr *g,
+                uint32_t   screen,
+                int32_t    type,
+                int32_t    angle,
+                int32_t    shift);
+
 /* &6F0EC: run `frames` frames of the race: keys, control bits, track
  * animations, lap times, checkpoints and laps, then race_frame. `play` is 0
  * while paused. The players' control bits come from race_input.

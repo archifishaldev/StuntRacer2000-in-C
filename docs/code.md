@@ -135,6 +135,7 @@ only `sr2000.h`.
 | `&26350` divide                                                                                               | `arc_div`                                            | `div`                             |
 | `&5DE00` gear test (`ki%`)                                                                                    | `game_gear_test`                                     | `gears`                           |
 | `&6EEC8` entrant browser view (`pn%`)                                                                         | `race_view`                                          | `browse`                          |
+| `&5AD88` one model alone, no sky (`Da%`, PROCOa)                                                              | `race_model`                                         | `killer`                          |
 | `&25B74` View Track plan (`gl%`)                                                                              | `world_map`                                          | `map`                             |
 | `&23CB4` collision probe and its 130 surface handlers (`&23C94`–`&2B3E8`)                                     | `world_probe`                                        | `probe`, `tracks`                 |
 | `&244E4` display-list insert                                                                                  | `world_insert`                                       | `insert`                          |

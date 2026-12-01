@@ -80,6 +80,26 @@ void race_view(struct sr *g, uint32_t cam)
   view_draw(g, cam, 0, 0, 0, 0, 0);
 }
 
+/* Car_code &5AD88 (Da%, vector 12): model `type` alone, turned by `angle`,
+ * drawn with no sky into a 160 x 128 window at `screen`. The camera stands
+ * further off as `shift` grows. The return address &5ADD0 goes to
+ * world_insert as the original's BL leaves it. The sky pattern (R10, unused
+ * with &2499C set) is the &100000 world_insert leaves there.
+ */
+void race_model(struct sr *g,
+                uint32_t   screen,
+                int32_t    type,
+                int32_t    angle,
+                int32_t    shift)
+{
+  wr32(g, 0x2499C, 1);
+  world_restart(g);
+  world_insert(g, angle & ~3, 0, 0, 0x100000, 0x100000, 0, 0, 0, 0, type, 0x5ADD0);
+  model_scene(g, screen, 0, 0x154, 0, 0x100000, 0x100000 - (0x201 << shift), -(0x101 << shift), 0x100000, 0x9F,
+              0x7F);
+  wr32(g, 0x2499C, 0);
+}
+
 void race_frame(struct sr *g)
 {
   int32_t slot;

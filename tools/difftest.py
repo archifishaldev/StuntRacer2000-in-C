@@ -359,6 +359,18 @@ def test_scene(dump):
     return True
 
 
+def test_killer(dump):
+    """Car_code &5AD88 (Da%): the Killer menu's two cars, as PROCOa draws them."""
+    arm, c = Machine(dump), C(dump)
+    draw = c.fn("race_model", 4)
+    for screen, model, angle in ((0x1FF6000 + 88 + 160 * 97, 2, 2688), (0x1FF6000 - 8 + 160 * 97, 0, 192)):
+        arm.call(0x5AD88, screen, model, angle, 1, regs={10: 0})
+        draw(screen, model, angle, 1)
+        if not diff_mem(arm, c, "killer %d" % model):
+            return False
+    return True
+
+
 def test_dash(dump):
     """The compiled dashboard sprites, run by the C ARM interpreter."""
     arm, c = Machine(dump), C(dump)
@@ -849,7 +861,7 @@ def test_gears(dump):
     return True
 
 
-TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music, "fuzz": test_fuzz, "gears": test_gears, "browse": test_browse, "map": test_map}
+TESTS = {"div": test_div, "probe": test_probe, "insert": test_insert, "car": test_car, "poly": test_poly, "model": test_model, "scene": test_scene, "killer": test_killer, "dash": test_dash, "view": test_view, "frame": test_frame, "run": test_run, "loop": test_loop, "finish": test_finish, "start": test_start, "tracks": test_tracks, "music": test_music, "fuzz": test_fuzz, "gears": test_gears, "browse": test_browse, "map": test_map}
 
 
 def main():
