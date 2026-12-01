@@ -10,7 +10,7 @@ The race code is translated routine by routine from the original ARM code and ke
 
 The port targets the 1998 release of the game (the one with `Tracks-S2`, `Drivers` and the recorder). Copy the game's application directory somewhere on disc. The port needs the directory that holds `Code`, `Intro`, `Pictures` and `Tracks-S1` (and `Tracks-S2` for the second series). RISC OS file type suffixes such as `,ffd`, `,154` and `,ff9` on the file names are fine.
 
-`python3 -I tools/fetch.py` downloads the 1998 release from the Archimedes software archive at arcarc.nl and unpacks it into `orig/SR2000-1998`, with the file type suffixes the tools expect. It needs `curl` and `unzip`.
+`python3 -I tools/fetch.py` downloads the 1998 release from the Archimedes software archive at arcarc.nl and unpacks it into `orig/SR2000-1998`, with the file type suffixes the tools expect. It needs `curl` and either `unzip` or 7-Zip (`7z`) on `PATH`.
 
 To check which release you have, run `cksum` on these files (the type suffix does not matter):
 
@@ -35,6 +35,14 @@ You need a C99 compiler, CMake 3.20 or later and SDL3.
 cmake -B build
 cmake --build build
 ctest --test-dir build
+```
+
+If SDL3 is installed in a non-standard location, pass the directory containing
+`SDL3Config.cmake` when configuring. For example, with the SDL3 Windows
+development package unpacked to `C:/checkouts/SDL3-3.4.20`:
+
+```sh
+cmake -B build -DSDL3_DIR="C:/checkouts/SDL3-3.4.20/cmake"
 ```
 
 This builds `build/sr2000` and runs the unit tests.

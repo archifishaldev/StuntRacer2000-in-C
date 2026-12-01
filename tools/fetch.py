@@ -4,10 +4,10 @@ file type suffixes (",ffb" and so on), as the port's tools expect.
 
 Usage: python3 -I tools/fetch.py [DEST]   (DEST defaults to orig/SR2000-1998)
 
-It needs curl(1) and unzip(1): the archive is imploded, which Python's
-zipfile cannot decompress. The file types come from the SparkFS extra field
-(ID 0x4341: "ARC0", load address, exec address) of each entry. Text files
-(&FFF) get no suffix, as on HostFS.
+It needs curl(1) and either unzip(1) or 7-Zip: the archive is imploded, which
+Python's zipfile cannot decompress. The file types come from the SparkFS extra
+field (ID 0x4341: "ARC0", load address, exec address) of each entry. Text
+files (&FFF) get no suffix, as on HostFS.
 """
 
 import hashlib
@@ -52,7 +52,14 @@ def main():
             if hashlib.sha256(f.read()).hexdigest() != SHA256:
                 sys.exit("archive checksum mismatch")
 
-        subprocess.run(["unzip", "-q", zpath, "-d", out], check=True)
+        unzip = shutil.which("unzip")
+        seven_zip = shutil.which("7z") or shutil.which("7za")
+        if unzip:
+            subprocess.run([unzip, "-q", zpath, "-d", out], check=True)
+        elif seven_zip:
+            subprocess.run([seven_zip, "x", "-y", f"-o{out}", zpath], check=True)
+        else:
+            sys.exit("archive extraction needs unzip or 7-Zip (7z) on PATH")
 
         for info in zipfile.ZipFile(zpath).infolist():
             if info.is_dir() or not info.filename.startswith(TOP):

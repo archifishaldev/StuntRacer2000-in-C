@@ -11,8 +11,16 @@
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
+#ifdef _MSC_VER
+#include "win_dirent.h"
+#else
 #include <dirent.h>
+#endif
+#ifdef _MSC_VER
+#define strcasecmp _stricmp
+#else
 #include <strings.h>
+#endif
 
 #include "front.h"
 #include "game.h"
