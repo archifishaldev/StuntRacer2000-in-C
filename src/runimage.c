@@ -84,6 +84,7 @@ struct backdrop
 {
   int on;
   int step;   /* on%: 16 down to 0, then -1 */
+  int still;  /* FNk(FALSE): one frame, no zoom or its sounds */
 };
 
 /* The shell's state, apart from the game's. */
@@ -1285,6 +1286,7 @@ static void backdrop_begin(struct runimage *p)
     wr32(g, grid_car(g, i) + 0xF0, 3);
   wr32(g, grid_car(g, 0) + 0x38, 180 * 16);
   p->backdrop.step = p->f.fast ? 0 : 16; /* ma% = 1: nn% = 0, one frame */
+  p->backdrop.still = 0;
   p->backdrop.on = 1;
 }
 
@@ -1318,7 +1320,7 @@ static void backdrop_frame(struct runimage *p)
   wr32(g, cam + 0xF0, 3 + p->backdrop.step * 16);
   wr32(g, cam + 0x3C, 200 + (p->backdrop.step << 4));
   race_view(g, cam);
-  if (p->backdrop.step-- == 0 && !p->f.fast)
+  if (p->backdrop.step-- == 0 && !p->f.fast && !p->backdrop.still)
     click(p, "Finished", -15, 5376);
 }
 
@@ -1948,15 +1950,17 @@ static int run(struct runimage *p)
         {
           suspend(p, 1);
         }
+        else if (front_fnm(f) == 8)   /* PROCLa's FNk(FALSE) (line 10680) */
+        {
+          backdrop_begin(p);
+          p->backdrop.step = 0;
+          p->backdrop.still = 1;
+        }
         else if (front_backdrop(f))      /* PROCMa(TRUE) */
         {
           backdrop_begin(p);
           if (!f->fast)
             click(p, "Zoom", -15, ZOOM_PITCH);
-        }
-        else    /* PROCLa's FNk (line 10680): colour 14, the plan's ground */
-        {
-          procfb(p);
         }
       }
       else if (act == FRONT_LIST)
@@ -2278,7 +2282,7 @@ static int run(struct runimage *p)
         /* FNk's zoom (line 13260) shows the view alone, PROCMa's panel
          * comes after it (lines 3120 and 3930)
          */
-        zoom = p->backdrop.step >= 0 && !f->fast;
+        zoom = p->backdrop.step >= 0 && !f->fast && !p->backdrop.still;
         if (p->backdrop.step == -1)
         {
           reveal(p);

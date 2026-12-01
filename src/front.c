@@ -1467,8 +1467,10 @@ int front_picture(const struct front *f)
 
 int front_backdrop(const struct front *f)
 {
-  /* PROCMa(TRUE), and PROCT's PROCXa (line 6200) when there is no picture */
-  return f->screen == INFO || f->screen == ADJUST || f->screen == STORY || f->screen == SHOW || f->screen == NOTICE || (f->screen == RESULTS && front_picture(f) == 0);
+  /* PROCMa(TRUE), PROCLa's FNk(FALSE) (line 10680), and PROCT's PROCXa
+   * (line 6200) when there is no picture
+   */
+  return f->screen == INFO || f->screen == MAP || f->screen == ADJUST || f->screen == STORY || f->screen == SHOW || f->screen == NOTICE || (f->screen == RESULTS && front_picture(f) == 0);
 }
 
 void front_suspended(struct front *f, int renamed)
