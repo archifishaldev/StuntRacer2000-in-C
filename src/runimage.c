@@ -703,10 +703,10 @@ static void fade_frame(struct runimage *p)
   }
 }
 
-/* The screen last shown in a border of colour red, 0 to 255. The port has
- * no border, so a frame round the screen stands for it.
+/* The screen last shown in a border of colour rgb, &RRGGBB (VDU 19,0,24).
+ * The port has no border, so a frame round the screen stands for it.
  */
-static void border(struct runimage *p, uint32_t red)
+static void border(struct runimage *p, uint32_t rgb)
 {
   uint32_t *px;
   int       x;
@@ -717,7 +717,7 @@ static void border(struct runimage *p, uint32_t red)
   for (y = 0; y < H; y++)
     for (x = 0; x < W; x++)
       if (x < BORDER || x >= W - BORDER || y < BORDER || y >= H - BORDER)
-        px[y * W + x] = 0xFF000000u | red << 16;
+        px[y * W + x] = 0xFF000000u | rgb;
   show(p, px, W, 0);
 }
 
@@ -733,7 +733,7 @@ static int confirm(struct runimage *p)
   int             yes;
   int             t;
 
-  border(p, 255);
+  border(p, 0xFF0000u);
   start = ticks(p);
   yes = 0;
   while (!yes && ticks(p) - start <= 1000)
@@ -750,11 +750,27 @@ static int confirm(struct runimage *p)
   }
   for (t = 15; t >= 0; t--)
   {
-    border(p, (uint32_t)t * 16);
+    border(p, (uint32_t)t * 16 << 16);
     delay(p, 20);
   }
   memcpy(p->px, p->lb.dst, sizeof p->px);
   return 1;
+}
+
+/* PROCka (line 2780): a cheat's name flashes the border a random red and
+ * blue (RND(255) each) for half a second, then puts it back.
+ */
+static void cheat_flash(struct runimage *p)
+{
+  uint32_t start;
+
+  start = ticks(p);
+  while (ticks(p) - start <= 500)
+  {
+    border(p, (uint32_t)(rand() % 255 + 1) << 16 | (uint32_t)(rand() % 255 + 1));
+    delay(p, 20);
+  }
+  show(p, p->px, W, 0);
 }
 
 /* PROCfb(?Ma%) (line 16670): colours 13 and 14, the sky and the ground,
@@ -1894,8 +1910,10 @@ static int run(struct runimage *p)
         wipe_away(p);
         quit = 1;
       }
-      else if (act == FRONT_SAVE)
+      else if (act == FRONT_SAVE || act == FRONT_CHEAT)
       {
+        if (act == FRONT_CHEAT)
+          cheat_flash(p);
         save_drivers(f, p->driver_path, p->driver2_path);
       }
       else if (act == FRONT_LOAD_CONFIG && load_config(p->config_path, h->dir, f) != 0)

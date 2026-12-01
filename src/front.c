@@ -1086,13 +1086,11 @@ static int name_key(struct front *f, int key)
   }
   else if (key == KEY_OK && n > 0 && game_cheat(&f->other, f->name))
   {
-    /* PROCka (line 2780): no new driver. ponytail: colour 0's random
-     * flashes for half a second are left out.
-     */
+    /* PROCka (line 2780): no new driver, the border flashed */
     f->name[0] = '\0';
     if (f->have)
       go(f, MAIN);
-    return FRONT_SAVE;
+    return FRONT_CHEAT;
   }
   else if (key == KEY_OK && n > 0)
   {
