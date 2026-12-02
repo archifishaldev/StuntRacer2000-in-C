@@ -47,7 +47,7 @@ Verification: unpacked `Code/DashBd2` and `Code/Names` match dump 00 byte for by
 | `Code/Messages`               | 6637                | Text in a custom character encoding. Capitals appear shifted (`&EDERATION`).                         |
 | `Code/Names`                  | 1632                | Driver names and HUD labels ("Walter WingNut", …).                                                   |
 | `Tracks-S1/TrackNN`           | 25936 each          | 17 tracks (11–44, 51) plus 97 and 98. At `&5444C` in dump 00 (track 11).                             |
-| `Tracks-S1/RecNN`             | 24936 each          | One per track. At `&75CCC` in dump 00. Probably AI or demo driving data.                             |
+| `Tracks-S1/RecNN`             | 24936 each          | One per track: the computer cars' recorded driving. At `&75CCC` in dump 00. See below.               |
 | `Pictures/PicN`, `Intro/Pic1` | 81920               | 320×256 at 8 bpp: MODE 13 screen images.                                                             |
 | `Intro/PromoPic`              | 40960               | 640×256 at 2 bpp (MODE 8), the intro's picture.                                                      |
 
@@ -142,6 +142,85 @@ Killer's tracks and The Ultimate have reset tiles: surface types −`&12` to −
 | +96    | 5 × 48  | Advice: five lines, each `&0D` terminated, with `#nn` colour codes.                                                                                                   |
 
 Bytes +6, +7, +22, +23 and +84 to +95 are 0 on every track.
+
+## `RecNN` and `Recorder` videos (24936 bytes, loaded at `&75CCC`)
+
+Each track's `RecNN` file and each video in `Recorder` (or saved from the
+results screen) is the same block, `&75CCC` to `&7BE34` (`ih%` to `uh%`). The
+track files are packed (`Tracks-S1/RecNN,ffd`, `Tracks-S2/RecNN` with no type).
+The `Recorder` files are stored unpacked. The port's `load_race` loads the
+track's file after the track. Killer tracks (league 9) have no `RecNN`. Once
+a race is over, the block holds that race, so a saved video is the last
+session.
+
+| Offset  | Size        | Content                                    |
+| ------- | ----------- | ------------------------------------------ |
+| `&0000` | 6 × `&1000` | Control streams, one for each car slot 0–5 |
+| `&6000` | `&168`      | Header (`&7BCCC`)                          |
+
+### Streams
+
+Slot s's stream is the `&1000` bytes from `[&75090 + s·4]` = `&75CCC` +
+s·`&1000`. A stream is a list of (bits, frames) byte pairs, and `&FF &FF`
+follows the last one. A car holds the bits for the step's count of frames,
+then moves to the next step (`&753F0`). Bits `&FF` play back as 0.
+
+| Bit   | Meaning                                       |
+| ----- | --------------------------------------------- |
+| `&01` | Steer left                                    |
+| `&02` | Steer right                                   |
+| `&04` | Accelerate                                    |
+| `&08` | Brake                                         |
+| `&10` | Nitro                                         |
+| `&20` | Turbo boost                                   |
+| `&40` | Set by the recorder once the car's laps are done |
+
+The recorder (`&7557C`, `&75674`) starts a new step when the bits change or
+the count reaches 255. A stream that reaches `&FFC` bytes stops and its slot
+is noted in `[&7505C]`. A car's frame total is its race time plus 65 (the
+start). In the video files many streams carry steps left over from earlier
+recordings after the length of the video.
+
+### Header
+
+| Offset  | Address   | Size     | Content                                                                                                                       |
+| ------- | --------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| +`&000` | `&7BCCC`  | 6 bytes  | `dh%`: 0 not in the race, 1 follows its stream, 2 parked at a Killer spare place. Bytes +6 and +7 are 0.                      |
+| +`&008` | `&7BCD4`  | word     | Type (`!pd%`): 0 practice, 1 qualifying, 2 race, 7 Killer. FNK names it from `&715D8` + 16 × type. 0 in every `RecNN`.        |
+| +`&00C` | `&7BCD8`  | 6 words  | Qualifying lap times (`de%`), in frames.                                                                                      |
+| +`&024` | `&7BCF0`  | 6 words  | Race times (`ge%`), in frames. 35998 for a wrecked car, 35999 for no time.                                                    |
+| +`&03C` | `&7BD08`  | word     | Track (`!gd%`).                                                                                                               |
+| +`&040` | `&7BD0C`  | word     | League (`!fd%`).                                                                                                              |
+| +`&044` | `&7BD10`  | word     | Series (`!ed%`). The front end checks these three against the file's name.                                                   |
+| +`&048` | `&7BD14`  | 6 words  | Grip, to `&6FB54` (16384 = 100%).                                                                                             |
+| +`&060` | `&7BD2C`  | 6 words  | Engine, to `&6FB6C` (65536 = 100%).                                                                                           |
+| +`&078` | `&7BD44`  | 6 words  | Nitro, to `&6FB9C` (5120 = full).                                                                                             |
+| +`&090` | `&7BD5C`  | 6 words  | Turbo boost, to `&6FB84` (64 = one boost).                                                                                    |
+| +`&0A8` | `&7BD74`  | 4 × 6 words | Gear change speeds for 2nd to 5th, to `&6FBB4`, `&6FBCC`, `&6FBE4` and `&6FBFC` (628.7 a unit).                            |
+| +`&108` | `&7BDD4`  | word     | To `[&6FC54]` at the race's setup. Meaning unknown; 0 in every file.                                                         |
+| +`&10C` | `&7BDD8`  | word     | 1 when player 2 leads: player 2 updates first and the players' grid places swap.                                              |
+| +`&110` | `&7BDDC`  | word     | The slot the view follows (`!ld%`); 6 for the split screen.                                                                   |
+| +`&114` | `&7BDE0`  | word     | Player 1's slot (`!jd%`).                                                                                                     |
+| +`&118` | `&7BDE4`  | word     | Player 2's slot (`!kd%`); 255 for none.                                                                                       |
+| +`&11C` | `&7BDE8`  | word     | Players (`!hd%`), 1 or 2.                                                                                                     |
+| +`&120` | `&7BDEC`  | word     | `!id%`: 1 puts player 1 at grid place 0, otherwise place 2.                                                                   |
+| +`&124` | `&7BDF0`  | word     | Length in frames (`!sd%`): player 1's frame total. The details panel shows it in tenths of a second (36000 = an hour).       |
+| +`&128` | `&7BDF4`  | 16 bytes | Player 1's name (`$qd%`), `&0D` terminated. Bytes after the `&0D` are left over from earlier names.                          |
+| +`&138` | `&7BE04`  | 16 bytes | Player 2's name (`$rd%`), as player 1's. Set even when there is one player.                                                   |
+| +`&148` | `&7BE14`  | word     | Sabotage count (`!Gk%`), to `[&5ACD0]`.                                                                                       |
+| +`&14C` | `&7BE18`  | word     | To `[&5ACD8]`: the sabotage's position. A car whose `+&EC` >> 6 plus this is `&384` is bumped.                                |
+| +`&150` | `&7BE1C`  | 6 words  | Race distances (`fe%`) in 1/100 mile. The penalty uses 95% of the least; Track information shows the mean.                    |
+
+Leaving a race (`&709C4`) copies the car tables at `&6FB54`–`&6FC10` back to
+the header, and a live race stores its length. `game_load_video` refuses a
+header with players outside 1–2, a slot above 5 or a view above 6.
+
+In the `RecNN` files one player drives a computer car's slot (the view and
+player 1 are the same slot, player 2 is 255) and the names are the
+developers'. The `Recorder` files hold races (`AceJump`), qualifying (`JC2`, `Spin`),
+practice (`LongJump`, `OverTake`, `TEST`, `THOL1`) and Killer games
+(`FIGHT1`–`FIGHT5`, `First`), the Killer ones with two players and the other
+cars parked (`dh%` 2).
 
 ## Models (in `Code`, table of 256 pointers at `&2B8CC`)
 
