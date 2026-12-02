@@ -434,7 +434,9 @@ Mouse steps its speed 1 to 3, and two drivers may not both have the mouse
 callback is given each racing player's method: the keys or game
 controller buttons, which are redefinable and kept in `keys.txt` in the
 SDL preference directory, beside `driver.txt` and `driver2.txt` (each
-player has six bindings; P2 defaults: N, M, A, Q, Tab and left Shift), or
+player has six bindings; the defaults are the original's: P1 the
+one-player keys Z, X, ', /, Return and Space (`&7574C`), P2 the
+two-player keypad keys 2, 3, −, +, Enter and 1 (`&75898`)), or
 the host's mouse, its moves stepped as RISC OS's. The port's Adjust on
 Keyboard or Joystick opens the screen that redefines them. Its common tail (`&7557C`) adds bit `&40` once the player's laps are done and records the bits for the instant replay.
 

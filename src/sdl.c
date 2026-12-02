@@ -49,14 +49,16 @@ static const struct
 /* The players' controls (sr2000.h's control bits): keys and game controller buttons,
  * redefinable from the front end and kept in keys.txt. The original's input
  * driver (&7555C) reads fixed keys, a joystick or the mouse. Player 2 has the
- * second game controller.
+ * second game controller. The defaults are the original's: player 1's the
+ * one-player keys (&7574C), player 2's the keypad keys of a two-player
+ * game (&75898).
  */
 static const int default_key[BINDINGS] =
 {
   SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_APOSTROPHE,
   SDL_SCANCODE_SLASH, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE,
-  SDL_SCANCODE_N, SDL_SCANCODE_M, SDL_SCANCODE_A,
-  SDL_SCANCODE_Q, SDL_SCANCODE_TAB, SDL_SCANCODE_LSHIFT,
+  SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_3, SDL_SCANCODE_KP_MINUS,
+  SDL_SCANCODE_KP_PLUS, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_KP_1,
 };
 static const int default_pad[BINDINGS] =
 {
