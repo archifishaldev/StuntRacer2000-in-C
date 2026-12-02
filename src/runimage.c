@@ -2,8 +2,9 @@
 
 /* !RunImage, the original's BASIC shell, around the engine: the intro, the
  * front end's screens over the pictures, the entrant browser, the sessions,
- * the wipes and the attract modes, at the race loop's 10 Hz. It runs on a
- * host's callbacks (sr2000.h) and knows nothing of the platform.
+ * the wipes and the attract modes. The front-end loop runs at 50 Hz; the race
+ * loop runs at 10 Hz. It runs on a host's callbacks (sr2000.h) and knows
+ * nothing of the platform.
  */
 #include <math.h>
 #include <stdio.h>
@@ -35,7 +36,9 @@
 #define W SR_W
 #define H SR_H
 
-#define FRAME_MS 100    /* the race loop waits for 5 vsyncs at 50 Hz */
+#define MENU_FRAME_MS 20  /* front-end frames at 50 Hz */
+#define RACE_FRAME_MS 100 /* the race loop waits for 5 vsyncs at 50 Hz */
+#define BACKDROP_FRAME_MS 100 /* track-view camera zoom at 10 Hz */
 #define ZOOM_PITCH 3328 /* FNk (line 13230): qb% = 3, FNH's fast machine (else 2560) */
 #define SCREEN_BASE 0x5ACBCu
 #define BANK 0x5AD78u
@@ -889,8 +892,8 @@ static int arrows(struct runimage *p)
     p->ptr_x = W / 2;
     p->ptr_y = H / 2;
   }
-  p->ptr_x += dx * 4 * FRAME_MS / 20;
-  p->ptr_y += dy * 4 * FRAME_MS / 20;
+  p->ptr_x += dx * 4 * MENU_FRAME_MS / 20;
+  p->ptr_y += dy * 4 * MENU_FRAME_MS / 20;
   p->ptr_x = p->ptr_x < 0 ? 0 : p->ptr_x > W - 1 ? W - 1 : p->ptr_x;
   p->ptr_y = p->ptr_y < 0 ? 0 : p->ptr_y > H - 1 ? H - 1 : p->ptr_y;
   return 1;
@@ -1023,7 +1026,7 @@ static int intro(struct runimage *p, int shot_at, int *frame)
     show(p, p->intro_argb, W, *frame == shot_at);
     quit = (*frame)++ == shot_at;
     skip = skip_key(p, &quit);
-    delay(p, FRAME_MS);
+    delay(p, MENU_FRAME_MS);
   }
   return quit;
 }
@@ -2381,7 +2384,12 @@ static int run(struct runimage *p)
       type_clicks(p, g->letters);
     if (frame++ == shot_at)
       quit = 1;
-    next += FRAME_MS;
+    if (racing)
+      next += RACE_FRAME_MS;
+    else if (p->backdrop.on && p->backdrop.step >= 0 && !f->fast && !p->backdrop.still)
+      next += BACKDROP_FRAME_MS;
+    else
+      next += MENU_FRAME_MS;
     now = ticks(p);
     if ((int32_t)(next - now) > 0)
       delay(p, next - now);
