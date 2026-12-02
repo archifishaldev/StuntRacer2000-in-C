@@ -16,7 +16,11 @@
  */
 #include "music.h"
 #include <ctype.h>
+#ifdef _MSC_VER
+#include "win_dirent.h"
+#else
 #include <dirent.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

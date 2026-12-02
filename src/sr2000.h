@@ -27,15 +27,19 @@ enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_DELETE, 
 
 /* The redefinable controls, bit c of a player's control bits for control
  * c: steer left, steer right, accelerate, brake, nitro and turbo boost.
- * Each player has a set: binding b is player b / CONTROLS's control
- * b % CONTROLS.
+ * There are three sets, as the original's key drivers have: binding b is
+ * set b / CONTROLS's control b % CONTROLS. Set 0 is the keys of a player
+ * alone at the keyboard (&7574C), set 1 player 2's and set 2 player 1's
+ * when two share it (&757CC). Sets 0 and 1 also hold player 1's and player
+ * 2's game controller buttons.
  */
-enum { CONTROLS = 6, BINDINGS = 2 * CONTROLS };
+enum { CONTROLS = 6, BINDINGS = 3 * CONTROLS };
 
 /* A player's control method (FNt): the keys, the mouse at speed 1-3
  * (CONTROL_MOUSE + speed - 1) or the player's game controller.
+ * CONTROL_SHARED is the keys when both players race on them (device 1).
  */
-enum { CONTROL_KEYBOARD, CONTROL_MOUSE, CONTROL_JOYSTICK = 4 };
+enum { CONTROL_KEYBOARD, CONTROL_MOUSE, CONTROL_JOYSTICK = 4, CONTROL_SHARED };
 
 /* An event from the host. */
 enum

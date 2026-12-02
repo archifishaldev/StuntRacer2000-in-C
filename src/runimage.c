@@ -12,8 +12,16 @@
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
+#ifdef _MSC_VER
+#include "win_dirent.h"
+#else
 #include <dirent.h>
+#endif
+#ifdef _MSC_VER
+#define strcasecmp _stricmp
+#else
 #include <strings.h>
+#endif
 
 #include "front.h"
 #include "game.h"
@@ -840,7 +848,10 @@ static const uint32_t *pointer(struct runimage *p)
   return p->out;
 }
 
-/* The racing players' control methods (FNJ, line 2580) into m. */
+/* The racing players' control methods (FNJ, line 2580) into m. Two
+ * players both on the keys share them, as the race start's device 1
+ * (stream_reset) does.
+ */
 static const int32_t *method(const struct front *f, int32_t m[2])
 {
   const struct driver *d[2];
@@ -854,6 +865,8 @@ static const int32_t *method(const struct front *f, int32_t m[2])
   }
   if (!f->two)
     m[1] = CONTROL_KEYBOARD;
+  else if (m[0] == CONTROL_KEYBOARD && m[1] == CONTROL_KEYBOARD)
+    m[0] = m[1] = CONTROL_SHARED;
   return m;
 }
 
