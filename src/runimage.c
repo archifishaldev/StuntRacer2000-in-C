@@ -838,7 +838,10 @@ static const uint32_t *pointer(struct runimage *p)
   return p->out;
 }
 
-/* The racing players' control methods (FNJ, line 2580) into m. */
+/* The racing players' control methods (FNJ, line 2580) into m. Two
+ * players both on the keys share them, as the race start's device 1
+ * (stream_reset) does.
+ */
 static const int32_t *method(const struct front *f, int32_t m[2])
 {
   const struct driver *d[2];
@@ -852,6 +855,8 @@ static const int32_t *method(const struct front *f, int32_t m[2])
   }
   if (!f->two)
     m[1] = CONTROL_KEYBOARD;
+  else if (m[0] == CONTROL_KEYBOARD && m[1] == CONTROL_KEYBOARD)
+    m[0] = m[1] = CONTROL_SHARED;
   return m;
 }
 

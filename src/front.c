@@ -23,6 +23,9 @@ const char *const front_control[CONTROLS] =
   "Steer left", "Steer right", "Accelerate", "Brake", "Nitro", "Turbo boost"
 };
 
+/* the Controls screen's names for the binding sets (sr2000.h) */
+static const char *const set_name[BINDINGS / CONTROLS] = { "1P", "2P P2", "2P P1" };
+
 /* PROCb's buttons (line 2190): sprite, label (PROCX shows it), PROCe's
  * offset, column, row and type (FNB: 2 is drawn twice the size).
  */
@@ -3643,14 +3646,14 @@ void front_draw(struct sr          *g,
     gears(g, px, f);
     break;
   case KEYS:
-    for (i = 0, y = 32; i < BINDINGS; i++, y += 14)
+    for (i = 0, y = 32; i < BINDINGS; i++, y += 11)
     {
-      snprintf(line, sizeof line, "P%d %s", i / CONTROLS + 1, front_control[i % CONTROLS]);
+      snprintf(line, sizeof line, "%s %s", set_name[i / CONTROLS], front_control[i % CONTROLS]);
       row(g, px, f, i, y, line);
-      put(g, px, 152, y, f->bind == i ? YELLOW : GREEN, f->bind == i ? "Press a key" : bound[i]);
+      put(g, px, 168, y, f->bind == i ? YELLOW : GREEN, f->bind == i ? "Press a key" : bound[i]);
     }
     row(g, px, f, BINDINGS, y, "Show Keys");
-    row(g, px, f, BINDINGS + 1, y + 14, "Back");
+    row(g, px, f, BINDINGS + 1, y + 11, "Back");
     break;
   case SHOW:    /* PROCua: the scroll alone over the view */
     memset(px, BLACK, FRONT_W * FRONT_H);

@@ -49,9 +49,9 @@ static const struct
 /* The players' controls (sr2000.h's control bits): keys and game controller buttons,
  * redefinable from the front end and kept in keys.txt. The original's input
  * driver (&7555C) reads fixed keys, a joystick or the mouse. Player 2 has the
- * second game controller. The defaults are the original's: player 1's the
- * one-player keys (&7574C), player 2's the keypad keys of a two-player
- * game (&75898).
+ * second game controller. The defaults are the original's: a player alone
+ * at the keyboard (&7574C), player 2 (&75898) and player 1 when two share
+ * it (&757CC). Set 2 has no game controller buttons; its entries are unused.
  */
 static const int default_key[BINDINGS] =
 {
@@ -59,9 +59,13 @@ static const int default_key[BINDINGS] =
   SDL_SCANCODE_SLASH, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE,
   SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_3, SDL_SCANCODE_KP_MINUS,
   SDL_SCANCODE_KP_PLUS, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_KP_1,
+  SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_A,
+  SDL_SCANCODE_Z, SDL_SCANCODE_V, SDL_SCANCODE_SPACE,
 };
 static const int default_pad[BINDINGS] =
 {
+  SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH,
+  SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH,
   SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH,
   SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH,
   SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH,
@@ -128,6 +132,7 @@ static void controls(void         *opaque,
   int          b;
   int          m;
   SDL_Gamepad *c;
+  int          k;
   int          x;
   SDL_Window  *win;
 
@@ -147,13 +152,15 @@ static void controls(void         *opaque,
       bits = mouse(p, m - CONTROL_MOUSE + 1, ks, b);
       grab = 1;
     }
-    else if (c == NULL)
+    else if (m == CONTROL_KEYBOARD || m == CONTROL_SHARED)
     {
+      /* device 0 reads set 0 whoever plays; device 1 sets 2 and 1 */
+      k = m == CONTROL_KEYBOARD ? 0 : n == 0 ? 2 * CONTROLS : CONTROLS;
       for (i = 0; i < CONTROLS; i++)
-        if (m == CONTROL_KEYBOARD && ks[p->bind_key[b + (int)i]])
+        if (ks[p->bind_key[k + (int)i]])
           bits |= 1 << i;
     }
-    else
+    else if (c != NULL)
     {
       for (i = 0; i < CONTROLS; i++)
         if (SDL_GetGamepadButton(c, (SDL_GamepadButton)p->bind_pad[b + (int)i]))
@@ -354,8 +361,11 @@ static const char *bound(void *opaque, int b)
   struct platform *p;
 
   p = opaque;
-  snprintf(p->names[b], sizeof p->names[b], "%s / %s", SDL_GetScancodeName((SDL_Scancode)p->bind_key[b]),
-           SDL_GetGamepadStringForButton((SDL_GamepadButton)p->bind_pad[b]));
+  if (b >= 2 * CONTROLS)    /* set 2: keys only */
+    snprintf(p->names[b], sizeof p->names[b], "%s", SDL_GetScancodeName((SDL_Scancode)p->bind_key[b]));
+  else
+    snprintf(p->names[b], sizeof p->names[b], "%s / %s", SDL_GetScancodeName((SDL_Scancode)p->bind_key[b]),
+             SDL_GetGamepadStringForButton((SDL_GamepadButton)p->bind_pad[b]));
   return p->names[b];
 }
 
