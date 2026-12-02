@@ -70,16 +70,78 @@ qualified, 3 failed, 4 crashed or suspended, 5–7 first to third in a race,
 
 ## `TrackNN` (25936 bytes, loaded at `&5444C`)
 
-Offsets are from the start of the unpacked file. Units: 1 tile = `&800`? (unconfirmed). Coordinates are signed 32-bit.
+`Tracks-S1/Track<league><track>,154` and `Tracks-S2/Track<league><track>,400`: leagues 1–4 tracks 1–4, league 5 track 1 (the final) and league 9 tracks 7 and 8 (Killer's). Both file types hold the same `,154` packing and unpack to 25936 (`&6550`) bytes with the same layout. The front end loads the file to `&5444C` (`[&23058]`), so a track offset `o` is address `&5444C + o`. Words are little-endian and signed. Port: `load_race` (`src/load.c`), `world_probe` and `world_map` (`src/world.c`).
 
-| Offset  | Content                                                                                                                              |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `&0000` | Object list: `[&6400]` records of 5 words: X, Z, Y (0 so far), type (index into the model table at `&2B8CC`), 0.                     |
-| `&27EC` | Grid A header: columns, rows, origin X, origin Z, count. Followed by one word per cell: `offset << 8 \| count`.                      |
-| `&4FEC` | Grid B header, same layout (coarser grid).                                                                                           |
-| `&618C` | Path: count, then count × (X, Y, Z). Used by `Car_code` at `&5DDA0`, probably for AI.                                                |
-| `&6374` | Three record times (`&1388`, `&125C`, `&10CC` for track 11).                                                                         |
-| `&6400` | Header: object count, …; then text: track name (`Scalextric City`) and the welcome messages, each `&0D` terminated in 32-byte slots. |
+The object coordinates X and Y lie in the ground plane and Z is the height: 0 on the ground, negative above it. A car's position (car `+&64`, `+&68`, `+&6C`) is in units 1024 times finer: object units `<< 10`.
+
+| Offset  | Size        | Content                                                          |
+| ------- | ----------- | ---------------------------------------------------------------- |
+| `&0000` | `&27EC`     | Object list: up to 511 records of 20 bytes.                      |
+| `&27EC` | 20          | Fine grid header.                                                |
+| `&2800` | `&27EC`     | Fine grid cells: up to 2555 words.                               |
+| `&4FEC` | 20          | Coarse grid header.                                              |
+| `&5000` | `&116C`     | Coarse grid cells: up to 1115 words.                             |
+| `&616C` | 32          | Killer's spare grid places: four (X, Y) pairs.                   |
+| `&618C` | 4 + 40 × 12 | Track-side cameras: the count minus 1, then (X, Y, Z) each.      |
+| `&6370` | 12          | Prize money for places 1–3 (`Ka%` = `&5A7BC`).                   |
+| `&637C` | 11 × 12     | Reset points for reset tiles 0–10: (X, Y, Z) each, in car units. |
+| `&6400` | 336         | Trailer (`Ia%` = `&5A84C`).                                      |
+
+Unused space is mostly 0, but the camera, reset and name slots often hold leftover bytes past their last entry.
+
+### Object list
+
+Each record is five words: X, Y, Z, type and distance. The type indexes the model table at `&2B8CC` in `Code` (see Models below). The distance is 0 in the file; the scene code (`&24B38`) writes each frame's distance from the camera into it.
+
+Trailer word +0 is the index of the last static record (records 0 to n). It goes to `[&249B0]`; each frame `&24868` resets the frame's count `[&249AC]` to it, and `world_insert` (`&244E4`) adds the cars, their shadows and other moving models after it. The records come in order: first those indexed by the fine grid, then those of the coarse grid (one record is often in both), then a few with no grid cell. The last group includes types −2 and −3, models whose pointers lie just before the table; the scene code keeps their world position instead of taking the camera's off it (`M_CAM_NEG`). The animated parts are types 143–145: `&29D2C` puts a frame's model pointer into those table slots.
+
+### Grids
+
+The collision probe (`world_probe`, `&23CB4`) finds the objects near a point from two grids over the object list. Each header is five words:
+
+| Offset | Content            |
+| ------ | ------------------ |
+| +0     | Columns            |
+| +4     | Rows               |
+| +8     | X origin           |
+| +12    | Y origin           |
+| +16    | Columns × rows − 1 |
+
+The cells follow the header at once, row by row (cell = row × columns + column). The fine grid has cells of `&2000` units: column = (X − origin X) >> 13. The coarse grid has cells of `&4000` units and stores its origin negated: column = (X + origin X) >> 14. A point outside a grid has no cell. A cell word is the cell's first record's offset from the track start shifted left by 8, ORed with its record count minus 1. An empty cell is 0, which the probe still reads as record 0 alone. The probe checks the 3 × 3 cells round the point in each grid, and each record's model's surface handler (model `+&14`), until one hits.
+
+`world_map` (View Track) takes the plan's extent from the fine grid's origin (`&56C40`, `&56C44`) and the coarse grid's columns, rows and origin (`&59438`–`&59444`).
+
+### Track-side cameras
+
+`&5DA10` in `Car_code` aims the track-side camera view from whichever of these points is nearest the car (by the largest of the three coordinate distances, the car's position `>> 10`). The count word is the number of cameras minus 1. There is room for 40; a stored 40 also reads the prize words as a 41st.
+
+### Reset points
+
+Killer's tracks and The Ultimate have reset tiles: surface types −`&12` to −`&1C`. When trailer byte +5 is 1, a car on one moves to that tile's reset point (`race.c` `reset_tile`, the table pointer `[&6FC6C]` = `&5A7C8`) with the `Transport` sound. In Killer the HUD shows the last reset tile.
+
+### Trailer
+
+| Offset | Size    | Content                                                                                                                                                               |
+| ------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| +0     | word    | Index of the last static object (see above).                                                                                                                          |
+| +4     | byte    | Type: 0 Country, 1 Arctic, 2 Desert, 3 Lunar (`?Ma%`). Names the type on Track information and picks the sky and ground colours (`PROCfb`).                           |
+| +5     | byte    | 1: the track has reset tiles (`&5A851`).                                                                                                                              |
+| +8     | word    | Animation speed (`[&710EC]`, then `[&2B4A4]`): the wave's phase step a frame. Signed: −144 to 128.                                                                    |
+| +12    | byte    | Goes to `[&6FCA0]`. 0 on every track; use unknown.                                                                                                                    |
+| +13    | byte    | Laps (`[&70260]`).                                                                                                                                                    |
+| +14    | byte    | Rating, 0 Novice to 7 Stunt Racer (`& 7`).                                                                                                                            |
+| +15    | byte    | Grid layout (`?Va%`, `&5A85B`): index into the grid tables at `&6ECE0`, `&6ED14` and `&6ED24`. 0–3.                                                                   |
+| +16    | byte    | Series (`?Wa%`).                                                                                                                                                      |
+| +17    | byte    | League (`?Xa%`).                                                                                                                                                      |
+| +18    | byte    | Track (`?Ya%`). With +16 and +17, checked against the file name: a mismatch is a renamed file (`load_race` returns −2).                                               |
+| +19    | byte    | 3 on every track; use unknown.                                                                                                                                        |
+| +20    | byte    | 1: computer cars may start at the spare grid places at `&616C` (`&5A860`). Set on Killer's tracks, except `Tracks-S1O/Track97`. `car_reset` shifts the pairs `<< 10`. |
+| +21    | byte    | 1 on Killer's tracks, else 0; use unknown.                                                                                                                            |
+| +24    | 40      | Track name, `&0D` terminated.                                                                                                                                         |
+| +64    | 5 words | Checkpoints (`[&6FB34]`): fine grid cell numbers, in ascending order. A lap counts when the car has passed all five. 0 on Killer's tracks.                            |
+| +96    | 5 × 48  | Advice: five lines, each `&0D` terminated, with `#nn` colour codes.                                                                                                   |
+
+Bytes +6, +7, +22, +23 and +84 to +95 are 0 on every track.
 
 ## Models (in `Code`, table of 256 pointers at `&2B8CC`)
 
