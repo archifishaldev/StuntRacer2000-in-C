@@ -38,6 +38,7 @@
 
 #define MENU_FRAME_MS 20  /* front-end frames at 50 Hz */
 #define RACE_FRAME_MS 100 /* the race loop waits for 5 vsyncs at 50 Hz */
+#define BACKDROP_FRAME_MS 100 /* track-view camera zoom at 10 Hz */
 #define ZOOM_PITCH 3328 /* FNk (line 13230): qb% = 3, FNH's fast machine (else 2560) */
 #define SCREEN_BASE 0x5ACBCu
 #define BANK 0x5AD78u
@@ -2383,7 +2384,12 @@ static int run(struct runimage *p)
       type_clicks(p, g->letters);
     if (frame++ == shot_at)
       quit = 1;
-    next += racing ? RACE_FRAME_MS : MENU_FRAME_MS;
+    if (racing)
+      next += RACE_FRAME_MS;
+    else if (p->backdrop.on && p->backdrop.step >= 0 && !f->fast && !p->backdrop.still)
+      next += BACKDROP_FRAME_MS;
+    else
+      next += MENU_FRAME_MS;
     now = ticks(p);
     if ((int32_t)(next - now) > 0)
       delay(p, next - now);
