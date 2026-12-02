@@ -4,10 +4,10 @@ file type suffixes (",ffb" and so on), as the port's tools expect.
 
 Usage: python3 -I tools/fetch.py [DEST]   (DEST defaults to orig/SR2000-1998)
 
-It needs curl(1) and unzip(1): the archive is imploded, which Python's
-zipfile cannot decompress. The file types come from the SparkFS extra field
-(ID 0x4341: "ARC0", load address, exec address) of each entry. Text files
-(&FFF) get no suffix, as on HostFS.
+It needs curl(1) and either unzip(1) or 7-Zip: the archive is imploded, which
+Python's zipfile cannot decompress. The file types come from the SparkFS extra
+field (ID 0x4341: "ARC0", load address, exec address) of each entry. Text
+files (&FFF) get no suffix, as on HostFS.
 """
 
 import hashlib
@@ -47,12 +47,19 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         zpath = os.path.join(tmp, "sr2000.zip")
         out = os.path.join(tmp, "out")
-        subprocess.run(["curl", "-fsSL", "-o", zpath, URL], check=True)
+        subprocess.run(["curl", "-fsSL", "-o", zpath, URL], check=True, shell=False)
         with open(zpath, "rb") as f:
             if hashlib.sha256(f.read()).hexdigest() != SHA256:
                 sys.exit("archive checksum mismatch")
 
-        subprocess.run(["unzip", "-q", zpath, "-d", out], check=True)
+        if shutil.which("unzip"):
+            subprocess.run(["unzip", "-q", zpath, "-d", out], check=True, shell=False)
+        elif shutil.which("7z"):
+            subprocess.run(["7z", "x", "-y", f"-o{out}", zpath], check=True, shell=False)
+        elif shutil.which("7za"):
+            subprocess.run(["7za", "x", "-y", f"-o{out}", zpath], check=True, shell=False)
+        else:
+            sys.exit("archive extraction needs unzip or 7-Zip (7z) on PATH")
 
         for info in zipfile.ZipFile(zpath).infolist():
             if info.is_dir() or not info.filename.startswith(TOP):
