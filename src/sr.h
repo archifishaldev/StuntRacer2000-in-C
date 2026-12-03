@@ -27,19 +27,19 @@ enum sr_build
 struct sr
 {
   enum sr_build build;                 /* detected from Code.Control */
-  uint8_t      mem[ARC_MEM_SIZE];      /* the memory image (mem.h) */
-  uint8_t      screen[ARC_SCREEN_SIZE];
-  uint8_t      sink;                   /* screen writes outside the banks */
-  uint8_t      key_state[256];         /* keys down, by internal key number */
-  int32_t      race_input[2];          /* the players' control bits */
-  uint8_t      names[17 * 6 * 16];     /* the computer drivers' names */
-  char         name[16];               /* game_ai_name's and name_at's result */
-  uint8_t      text[256][8];           /* Code.SRText's characters (load_text) */
-  int          letters;                /* glyphs the front end has drawn, for PROCa's typing */
-  int          shown;                  /* 0, or 1 + the glyphs drawn so far of PROCa's typing */
-  uint8_t      icons[0x8000];          /* Code.Icons, a sprite file without its size word */
-  struct snd   snd;
-  struct music music;
+  uint8_t       mem[ARC_MEM_SIZE];     /* the memory image (mem.h) */
+  uint8_t       screen[ARC_SCREEN_SIZE];
+  uint8_t       sink;                  /* screen writes outside the banks */
+  uint8_t       key_state[256];        /* keys down, by internal key number */
+  int32_t       race_input[2];         /* the players' control bits */
+  uint8_t       names[17 * 6 * 16];    /* the computer drivers' names */
+  char          name[16];              /* game_ai_name's and name_at's result */
+  uint8_t       text[256][8];          /* Code.SRText's characters (load_text) */
+  int           letters;               /* the glyphs the front end has drawn, for PROCa's typing */
+  int           shown;                 /* 0, or 1 + the glyphs drawn so far of PROCa's typing */
+  uint8_t       icons[0x8000];         /* Code.Icons, a sprite file without its size word */
+  struct snd    snd;
+  struct music  music;
 };
 
 #endif

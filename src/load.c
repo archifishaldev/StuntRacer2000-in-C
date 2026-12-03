@@ -31,10 +31,10 @@ static const struct
 int load_detect_build(const char *dir)
 {
   static const char *const suffix[] = { "", ",ffd", ",154", ",400" };
-  char     path[512];
   FILE    *f;
-  uint8_t  header[4];
   size_t   i;
+  char     path[512];
+  uint8_t  header[4];
   size_t   got;
   uint32_t size;
 

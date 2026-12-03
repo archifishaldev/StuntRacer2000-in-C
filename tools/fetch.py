@@ -14,6 +14,7 @@ no suffix, as on HostFS.
 import argparse
 import hashlib
 import os
+from pathlib import Path
 import shutil
 import struct
 import subprocess
@@ -73,7 +74,7 @@ def main():
             if os.path.getsize(adf) != 1600 * 1024:
                 sys.exit("downloaded ADFS image is not 1600K")
             # Do not pass -I here: it hides user-site packages installed by pip.
-            subprocess.run([sys.executable, "tools/unpack_adf.py",
+            subprocess.run([sys.executable, Path(__file__).parent / "unpack_adf.py",
                             adf, out], check=True, shell=False)
             application = child_named(out, "!SR2000")
             extras = child_named(out, "Extras1")
