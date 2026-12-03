@@ -283,7 +283,7 @@ void snd_control(struct sr *g,
   {
     return;
   }
-  pending_start = c->flags & 0x40;
+  pending_start = (c->flags & 0xC0) == 0x40;
   c->amp = (uint8_t)(a & 0x7F);
   if (pitch >= 0x8000)
   {
