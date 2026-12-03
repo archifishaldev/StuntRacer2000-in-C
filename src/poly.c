@@ -91,7 +91,7 @@ static void poly_span(struct sr *g,
 
 void poly_window(struct sr *g, uint32_t screen, int32_t w, int32_t h)
 {
-  wr32(g, P_SCREEN, (int32_t)screen);
+  wrptr(g, P_SCREEN, screen);
   wr32(g, P_W, w);
   wr32(g, P_H, h);
 }
@@ -272,7 +272,7 @@ static void fill(struct sr *g)
   top = rd32(g, P_TOP);
   rows = rd32(g, P_BOTTOM) - top;
   a = EDGE_L + (uint32_t)top * 8;
-  row = (uint32_t)rd32(g, P_SCREEN) + (uint32_t)top * ROW;
+  row = rdptr(g, P_SCREEN) + (uint32_t)top * ROW;
   for (;;)
   {
     l = rd32(g, a);
@@ -308,7 +308,7 @@ static void fill_line(struct sr *g)
   top = rd32(g, P_TOP);
   rows = rd32(g, P_BOTTOM) - top - 1;
   a = EDGE_L + (uint32_t)top * 8;
-  row = (uint32_t)rd32(g, P_SCREEN) + (uint32_t)top * ROW;
+  row = rdptr(g, P_SCREEN) + (uint32_t)top * ROW;
   for (;;)
   {
     l = rd32(g, a);
@@ -384,7 +384,7 @@ void poly_draw(struct sr *g, uint32_t pts, int32_t colour, int32_t n)
     wr32(g, P_COLOUR, colour);
   else
     wr8(g, P_COLOUR, (uint8_t)colour);
-  wr32(g, P_PTS, (int32_t)pts);
+  wrptr(g, P_PTS, pts);
 
   if (n == 2)
   {
@@ -415,7 +415,7 @@ void poly_plot(struct sr *g, int32_t x, int32_t y, int32_t colour)
   y += asr(h, 1);
   if (x < 0 || y < 0 || x >= w || y >= h)
     return;
-  *screen_at(g, (uint32_t)rd32(g, P_SCREEN) + (uint32_t)y * ROW + (uint32_t)asr(x, 1)) = (uint8_t)colour;
+  *screen_at(g, rdptr(g, P_SCREEN) + (uint32_t)y * ROW + (uint32_t)asr(x, 1)) = (uint8_t)colour;
 }
 
 /* &C4C4: filled ellipse at x, y with half-height ry and half-width rx. Each

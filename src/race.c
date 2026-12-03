@@ -33,7 +33,7 @@ static void car_reset(struct sr *g, int32_t full, int32_t which);
 
 static uint32_t car_at(struct sr *g, int32_t slot)
 {
-  return (uint32_t)rd32(g, R_CARS + 4 * (uint32_t)slot);
+  return rdptr(g, R_CARS + 4 * (uint32_t)slot);
 }
 
 /* &6F904/&6F934: a human player's distance, counted in place of the update. */
@@ -52,7 +52,7 @@ static void human(struct sr *g, int32_t slot, int32_t view)
 /* &24868: forget the objects inserted last frame and empty the depth-sort list. */
 static void world_restart(struct sr *g)
 {
-  wr32(g, 0x24394, rd32(g, 0x24398));
+  wrptr(g, 0x24394, rdptr(g, 0x24398));
   wr32(g, 0x2439C, rd32(g, 0x243A0));
   wr32(g, 0x249AC, rd32(g, 0x249B0));
   model_sort_reset(g);
@@ -144,9 +144,9 @@ void race_frame(struct sr *g)
     /* &6FA74: the top half for player 1 and the bottom for player 2,
      * with the small dashboard. The flip waits are the platform's.
      */
-    view_draw(g, car_at(g, rd32(g, R_P1)), 1, (uint32_t)rd32(g, 0x6FC48), rd32(g, R_RADAR), rd32(g, R_R4), rd32(g, R_R5));
+    view_draw(g, car_at(g, rd32(g, R_P1)), 1, rdptr(g, 0x6FC48), rd32(g, R_RADAR), rd32(g, R_R4), rd32(g, R_R5));
     model_sort_reset(g);
-    view_draw(g, car_at(g, rd32(g, R_P2)), 2, (uint32_t)rd32(g, 0x6FC48), rd32(g, R_RADAR + 4), rd32(g, R_R4), rd32(g, R_R5));
+    view_draw(g, car_at(g, rd32(g, R_P2)), 2, rdptr(g, 0x6FC48), rd32(g, R_RADAR + 4), rd32(g, R_R4), rd32(g, R_R5));
     return;
   }
   if (rd32(g, 0x7BDD8) == 1)   /* &6F964 */
@@ -163,7 +163,7 @@ void race_frame(struct sr *g)
   /* The 10 Hz limiter and the wait for the flip (&6F870-&6F8A8) are the
    * platform's job.
    */
-  view_draw(g, car_at(g, view), 0, (uint32_t)rd32(g, R_DASH), rd32(g, R_RADAR), rd32(g, R_R4), rd32(g, R_R5));
+  view_draw(g, car_at(g, view), 0, rdptr(g, R_DASH), rd32(g, R_RADAR), rd32(g, R_R4), rd32(g, R_R5));
 }
 
 
@@ -259,7 +259,7 @@ static void record_step(struct sr *g,
                         int32_t    bits,
                         int32_t    now)
 {
-  if (*p - ((uint32_t)rd32(g, 0x75090) + (slot << 12)) >= 0xFFC)
+  if (*p - (rdptr(g, 0x75090) + (slot << 12)) >= 0xFFC)
   {
     wr32(g, 0x7505C, (int32_t)slot);
     return;
@@ -269,7 +269,7 @@ static void record_step(struct sr *g,
   wr8(g, *p, (uint8_t)bits);
   wr8(g, *p + 1, 0xFF);
   wr8(g, *p + 2, 0xFF);
-  wr32(g, 0x750C0 + slot * 4, (int32_t)*p);
+  wrptr(g, 0x750C0 + slot * 4, *p);
   wr32(g, 0x750A8 + slot * 4, now);
 }
 
@@ -291,7 +291,7 @@ static int32_t device(struct sr *g, int p, uint32_t slot)
   if (rd32(g, R_LIVE) == 1 || rd32(g, 0x753EC) != 1)
     return bits;
   now = rd32(g, R_FRAMES);
-  at = (uint32_t)rd32(g, 0x750C0 + slot * 4);
+  at = rdptr(g, 0x750C0 + slot * 4);
   d = now - rd32(g, 0x750A8 + slot * 4);
   if (rd8(g, at) != bits)
     record_step(g, slot, &at, d, bits, now);
@@ -332,7 +332,7 @@ static void race_inputs(struct sr *g, int32_t play)
   {
     for (ip = 5; ip >= 0; ip--)
     {
-      p = (uint32_t)rd32(g, 0x750C0u + (uint32_t)ip * 4);
+      p = rdptr(g, 0x750C0u + (uint32_t)ip * 4);
       if (rd32(g, R_ACTIVE + (uint32_t)ip * 4) != 1)
         continue;
       bits = rd8(g, p);
@@ -341,7 +341,7 @@ static void race_inputs(struct sr *g, int32_t play)
       {
         wr32(g, 0x750A8u + (uint32_t)ip * 4, now);
         p += 2;
-        wr32(g, 0x750C0u + (uint32_t)ip * 4, (int32_t)p);
+        wrptr(g, 0x750C0u + (uint32_t)ip * 4, p);
         bits = rd8(g, p);
       }
       wr32(g, R_BITS + (uint32_t)ip * 4, bits == 0xFF ? 0 : bits);
@@ -441,8 +441,8 @@ static void lap_done(struct sr *g, int32_t p, int32_t more)
   if (t <= best || best == 0)
   {
     wr32(g, R_BEST + (uint32_t)p * 4, t);
-    src = (uint32_t)rd32(g, 0x6FC20u + (uint32_t)p * 4);
-    dst = (uint32_t)rd32(g, 0x6FC18u + (uint32_t)p * 4) + 1;
+    src = rdptr(g, 0x6FC20u + (uint32_t)p * 4);
+    dst = rdptr(g, 0x6FC18u + (uint32_t)p * 4) + 1;
     for (i = 7; i >= 0; i--)
       wr8(g, dst + (uint32_t)i, rd8(g, src + (uint32_t)i));
   }
@@ -550,7 +550,7 @@ static void gates(struct sr *g,
     line(g, p);
     return;
   }
-  hdr = (uint32_t)rd32(g, 0x70C54);
+  hdr = rdptr(g, 0x70C54);
   u = (uint32_t)(asr(x, 10) - rd32(g, hdr - 0xC)) >> 13;
   v = (uint32_t)(asr(y, 10) - rd32(g, hdr - 8)) >> 13;
   w = rd32(g, hdr - 0x14);
@@ -591,7 +591,7 @@ static void reset_tile(struct sr *g, int32_t p)
   if (n < 0 || n > 10)
     return;
   wr32(g, 0x708E0u + (uint32_t)p * 4, n);
-  src = (uint32_t)rd32(g, 0x6FC6C) + (uint32_t)n * 12;
+  src = rdptr(g, 0x6FC6C) + (uint32_t)n * 12;
   wr32(g, car + 0x64, rd32(g, src));
   wr32(g, car + 0xC4, rd32(g, src));
   wr32(g, car + 0x68, rd32(g, src + 4));
@@ -724,9 +724,9 @@ void race_run(struct sr *g, int32_t frames, int32_t r1, int32_t play)
       {
         wr32(g, 0x70418, rd32(g, 0x70418) + 1);
         wr32(g, 0x7041C, rd32(g, 0x7041C) + 1);
-        time_tick(g, (uint32_t)rd32(g, 0x6FC20));
+        time_tick(g, rdptr(g, 0x6FC20));
         if (rd32(g, R_PLAYERS) == 2 && rd32(g, 0x7046C) == 0)
-          time_tick(g, (uint32_t)rd32(g, 0x6FC24));
+          time_tick(g, rdptr(g, 0x6FC24));
       }
       if (rd32(g, 0x6FCA4) != 0)
         killer(g);
@@ -929,7 +929,7 @@ static void car_reset(struct sr *g, int32_t full, int32_t which)
   wr32(g, 0x6E9B0, full);
   wr32(g, 0x6E9B4, which);
   start = full == 0 ? 0x54 : 0;
-  wr32(g, 0x6E9E8, rd32(g, 0x6E9F0));
+  wrptr(g, 0x6E9E8, rdptr(g, 0x6E9F0));
   s = which == 0xFF ? 6 : which;
   last = which == 0xFF ? 0 : which;
   for (; s >= last; s--)
@@ -958,12 +958,12 @@ static void car_reset(struct sr *g, int32_t full, int32_t which)
     wr32(g, car + 0xD8, rd32(g, 0x6ECE0 + grid * 4));
     if (rd8(g, 0x5A860) == 1 && s != rd32(g, R_P1) && s != rd32(g, R_P2) && s != 6)
     {
-      spare = (uint32_t)rd32(g, 0x6E9E8);  /* &6EC64 */
+      spare = rdptr(g, 0x6E9E8);  /* &6EC64 */
       x = (int32_t)((uint32_t)rd32(g, spare) << 10);
       z = (int32_t)((uint32_t)rd32(g, spare + 4) << 10);
       if (x != 0 || z != 0)
       {
-        wr32(g, 0x6E9E8, (int32_t)(spare + 8));
+        wrptr(g, 0x6E9E8, spare + 8);
         wr8(g, R_ACTIVE + (uint32_t)s * 4, 2);
         wr8(g, 0x7BCCCu + (uint32_t)s, 2);
         wr32(g, car + 0xC0, 1);
@@ -975,8 +975,8 @@ static void car_reset(struct sr *g, int32_t full, int32_t which)
         continue;
       }
     }
-    x = rd32(g, (uint32_t)rd32(g, 0x6ED24 + grid * 4) + (uint32_t)s * 4);
-    z = rd32(g, (uint32_t)rd32(g, 0x6ED14 + grid * 4) + (uint32_t)s * 4);
+    x = rd32(g, rdptr(g, 0x6ED24 + grid * 4) + (uint32_t)s * 4);
+    z = rd32(g, rdptr(g, 0x6ED14 + grid * 4) + (uint32_t)s * 4);
     place = rd32(g, 0x6EE14 + (uint32_t)s * 4);
     human = 0;
     if (s == rd32(g, R_P1))
@@ -1028,13 +1028,13 @@ static void stream_reset(struct sr *g)
   if (rd32(g, R_LIVE) == 2)
   {
     /* a live race: each human's recording starts empty */
-    p = (uint32_t)rd32(g, 0x75090 + (uint32_t)rd32(g, 0x75068) * 4);
+    p = rdptr(g, 0x75090 + (uint32_t)rd32(g, 0x75068) * 4);
     wr8(g, p, 0);
     wr8(g, p + 1, 0xFF);
     wr8(g, p + 2, 0xFF);
     if (sl == 2)
     {
-      p = (uint32_t)rd32(g, 0x75090 + (uint32_t)rd32(g, 0x7506C) * 4);
+      p = rdptr(g, 0x75090 + (uint32_t)rd32(g, 0x7506C) * 4);
       wr8(g, p, 0);
       wr8(g, p + 1, 0xFF);
       wr8(g, p + 2, 0xFF);
@@ -1042,7 +1042,7 @@ static void stream_reset(struct sr *g)
   }
   for (i = 0; i < 6; i++)
   {
-    wr32(g, 0x750C0 + i * 4, rd32(g, 0x75090 + i * 4));
+    wrptr(g, 0x750C0 + i * 4, rdptr(g, 0x75090 + i * 4));
     wr32(g, 0x750A8 + i * 4, 0);
   }
   wr32(g, 0x75044, 0xFF);
@@ -1097,7 +1097,7 @@ static void race_setup(struct sr *g, int32_t full)
   wr32(g, 0x2B578, -0x80);
   time_clear(g, 0);
   wr32(g, 0x6ED10, 0);
-  wr32(g, 0x5ACBC, rd32(g, (uint32_t)rd32(g, 0x703EC)));
+  wrptr(g, 0x5ACBC, rdptr(g, rdptr(g, 0x703EC)));
   wr32(g, 0x70410, 3);
   wr32(g, 0x6FC54, rd32(g, 0x7BDD4));
   wr32(g, 0x5ACD0, rd32(g, 0x7BE14));

@@ -23,7 +23,13 @@ static inline int32_t rd32(struct sr *g, uint32_t a)
   a = build_map_address(g, a);
   p = g->mem + (a & (ARC_MEM_SIZE - 1));
   v = (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-  return (int32_t)build_map_pointer_from_memory(g, v);
+  return (int32_t)v;
+}
+
+/* Reads a word known to hold a pointer. */
+static inline uint32_t rdptr(struct sr *g, uint32_t a)
+{
+  return build_map_pointer_from_memory(g, (uint32_t)rd32(g, a));
 }
 
 static inline void wr32(struct sr *g, uint32_t a, int32_t v)
@@ -32,12 +38,17 @@ static inline void wr32(struct sr *g, uint32_t a, int32_t v)
   uint8_t *p;
 
   a = build_map_address(g, a);
-  u = build_map_pointer_to_memory(g, u);
   p = g->mem + (a & (ARC_MEM_SIZE - 1));
   p[0] = (uint8_t)u;
   p[1] = (uint8_t)(u >> 8);
   p[2] = (uint8_t)(u >> 16);
   p[3] = (uint8_t)(u >> 24);
+}
+
+/* Writes a word known to hold a pointer. */
+static inline void wrptr(struct sr *g, uint32_t a, uint32_t v)
+{
+  wr32(g, a, (int32_t)build_map_pointer_to_memory(g, v));
 }
 
 /* Writes outside the screen are dropped. */

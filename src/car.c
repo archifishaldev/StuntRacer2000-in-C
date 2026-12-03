@@ -78,7 +78,7 @@ int32_t car_angle(struct sr *g, int32_t fp, int32_t ip, uint32_t ret)
   int32_t r1;
   int32_t r6;
 
-  wr32(g, 0x5D15C, (int32_t)ret);
+  wrptr(g, 0x5D15C, ret);
   sb = iabs(fp);
   sl = iabs(ip);
   if (sb <= sl)
@@ -190,7 +190,7 @@ static void sparks(struct sr *g, uint32_t car, int32_t kind)
   int32_t  fp;
   int      k;
 
-  wr32(g, 0x5AF04, (int32_t)car);
+  wrptr(g, 0x5AF04, car);
   wr32(g, 0x5AFF8, kind);
   if (kind == 1)
   {
@@ -722,13 +722,13 @@ L5C3EC:
   if (t == -8 && rd32(g, G_RETRY) == 0 && F(0xA0) == -10 && F(0x84) <= 0)
   {
     S(0x68, F(0xC8));
-    wr32(g, G_RETRY, 0x5C4FC); /* STR PC */
+    wrptr(g, G_RETRY, 0x5C4FC); /* STR PC */
     goto L5C3EC;
   }
   if (t == -10 && rd32(g, G_RETRY) == 0 && F(0xA0) == -8 && F(0x84) >= 0)
   {
     S(0x68, F(0xC8));
-    wr32(g, G_RETRY, 0x5C544);
+    wrptr(g, G_RETRY, 0x5C544);
     goto L5C3EC;
   }
   wr32(g, P_CENTRE, t);
@@ -1285,15 +1285,15 @@ void car_update(struct sr *g, uint32_t car, int32_t ai, int32_t player)
   wr32(g, G_MODE, rd32(g, 0x5ACC4));
   if (rd32(g, 0x5ACAC) == 0)
   {
-    wr32(g, 0x5ACAC, 0x5BA7C); /* STR PC */
+    wrptr(g, 0x5ACAC, 0x5BA7C); /* STR PC */
     wr32(g, 0x5C9CC, -1);
-    wr32(g, 0x5C9C4, rd32(g, 0x5C9C8));
+    wrptr(g, 0x5C9C4, rdptr(g, 0x5C9C8));
   }
-  p = (uint32_t)rd32(g, 0x5C9C4);
-  wr32(g, p, (int32_t)(car + 0x64));
-  wr32(g, 0x5C9C4, (int32_t)(p + 4));
+  p = rdptr(g, 0x5C9C4);
+  wrptr(g, p, car + 0x64);
+  wrptr(g, 0x5C9C4, p + 4);
   wr32(g, 0x5C9CC, rd32(g, 0x5C9CC) + 1);
-  wr32(g, G_CAR, (int32_t)car);
+  wrptr(g, G_CAR, car);
   wr32(g, G_AI, ai);
   if (ai != 1)
     player_input(g, car, player);
@@ -1548,17 +1548,17 @@ void car_collide(struct sr *g)
   int32_t  r5;
   int32_t  r6;
 
-  list = (uint32_t)rd32(g, 0x5C9C8);
+  list = rdptr(g, 0x5C9C8);
   n = rd32(g, 0x5C9CC);
   for (i = 0; i <= n; i++)
   {
-    a = (uint32_t)rd32(g, list + (uint32_t)i * 4);
+    a = rdptr(g, list + (uint32_t)i * 4);
     r4 = rd32(g, a);
     r5 = rd32(g, a + 4);
     r6 = rd32(g, a + 8);
     for (j = 0; j <= n; j++)
     {
-      b = (uint32_t)rd32(g, list + (uint32_t)j * 4);
+      b = rdptr(g, list + (uint32_t)j * 4);
       if (a == b || rd32(g, b + 0x4C) == 2)
         continue;
       if (iabs(rd32(g, b) - r4) > 0x100000 || iabs(rd32(g, b + 4) - r5) > 0x100000 ||
@@ -1607,7 +1607,7 @@ void car_nearest(struct sr *g, uint32_t car, uint32_t *l, uint32_t *r)
   b = 0;
   for (i = 0; i < 6; i++)
   {
-    e = (uint32_t)rd32(g, 0x5D808u + (uint32_t)i * 4);
+    e = rdptr(g, 0x5D808u + (uint32_t)i * 4);
     if (e == me)
       continue;
     d = iabs(rd32(g, e) - x);
@@ -1621,7 +1621,7 @@ void car_nearest(struct sr *g, uint32_t car, uint32_t *l, uint32_t *r)
   }
   for (i = 0; i < 6; i++)
   {
-    e = (uint32_t)rd32(g, 0x5D808u + (uint32_t)i * 4);
+    e = rdptr(g, 0x5D808u + (uint32_t)i * 4);
     if (e == me || e == a)
       continue;
     d = iabs(rd32(g, e) - x);

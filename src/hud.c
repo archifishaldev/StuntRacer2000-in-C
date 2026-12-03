@@ -27,7 +27,7 @@ static void text(struct sr *g, uint32_t at, uint32_t s, int n)
   for (i = 0; i < n; i++)
   {
     c = rd8(g, s + (uint32_t)i);
-    glyph = (uint32_t)rd32(g, 0x73AB4u + (uint32_t)c * 8);
+    glyph = rdptr(g, 0x73AB4u + (uint32_t)c * 8);
     adv = rd32(g, 0x73AB8u + (uint32_t)c * 8);
     p = at;
     for (row = 0; row < 16; row++)
@@ -103,7 +103,7 @@ static void flash(struct sr *g, uint32_t t, uint32_t at, uint32_t s, int n)
 /* &70470/&70484: player p's [&708E0 + 4p] digit after the lives drawn last. */
 static void tail(struct sr *g, int p)
 {
-  text(g, (uint32_t)rd32(g, 0x70458) + 0x10, 0x708E0u + (uint32_t)p * 4, 1);
+  text(g, rdptr(g, 0x70458) + 0x10, 0x708E0u + (uint32_t)p * 4, 1);
 }
 
 /* &70428/&708F4: Killer, player p's lives (the big font's glyph n is the
@@ -121,14 +121,14 @@ static void lives(struct sr *g, int p, uint32_t at)
   n = rd32(g, n_at);
   if (n >= 10)      /* &70498 */
   {
-    wr32(g, 0x7045C, (int32_t)at);
+    wrptr(g, 0x7045C, at);
     wr32(g, 0x70460, n / 10);
     wr32(g, 0x70464, n % 10);
     text(g, at, 0x70460, 1);
     at += 8;
     s = 0x70464;
   }
-  wr32(g, 0x70458, (int32_t)at);
+  wrptr(g, 0x70458, at);
   text(g, at, s, 1);
   tail(g, p);
 }
@@ -141,7 +141,7 @@ static void second(struct sr *g, uint32_t base)
   uint32_t l;
   uint32_t r;
 
-  scr = (uint32_t)rd32(g, H_SCREEN);
+  scr = rdptr(g, H_SCREEN);
   if (rd32(g, 0x7046C) == 1 || rd32(g, 0x6FC8C) == 7)
   {
     if (rd32(g, 0x6FC8C) != 7)
@@ -154,30 +154,30 @@ static void second(struct sr *g, uint32_t base)
   if (rd32(g, 0x7046C) != 0)
     return;
   scr += (uint32_t)rd32(g, 0x70C1C);
-  wr32(g, H_SCREEN, (int32_t)scr);
-  wr32(g, 0x70458, (int32_t)(scr + 0x80));
-  text(g, scr, (uint32_t)rd32(g, 0x6FC24), 7);
+  wrptr(g, H_SCREEN, scr);
+  wrptr(g, 0x70458, scr + 0x80);
+  text(g, scr, rdptr(g, 0x6FC24), 7);
   if (rd32(g, 0x6FC8C) == 6)
   {
     tail(g, 1);
     return;
   }
-  car = (uint32_t)rd32(g, CARS + (uint32_t)rd32(g, 0x6FB10) * 4);
+  car = rdptr(g, CARS + (uint32_t)rd32(g, 0x6FB10) * 4);
   if (rd32(g, 0x70BE8) != 0)
   {
     /* P1's countdown already ran this frame: P2 looks at 0. */
     if (rd32(g, 0x70B70) == 0)
     {
       car_nearest(g, car, &l, &r);
-      wr32(g, 0x70B7C, (int32_t)l);
-      wr32(g, 0x70B80, (int32_t)r);
+      wrptr(g, 0x70B7C, l);
+      wrptr(g, 0x70B80, r);
     }
     if (rd32(g, 0x70B7C) != 0)
-      arrow(g, (uint32_t)rd32(g, 0x70B7C), scr + 0x10E0, 1);
+      arrow(g, rdptr(g, 0x70B7C), scr + 0x10E0, 1);
     if (rd32(g, 0x70B80) != 0)
-      arrow(g, (uint32_t)rd32(g, 0x70B80), scr + 0x1140 - 4, 0);  /* &7071C: 15 - n */
+      arrow(g, rdptr(g, 0x70B80), scr + 0x1140 - 4, 0);  /* &7071C: 15 - n */
   }
-  flash(g, 0x703F8, scr + 0x66, (uint32_t)rd32(g, 0x6FC1C), 8);
+  flash(g, 0x703F8, scr + 0x66, rdptr(g, 0x6FC1C), 8);
   flash(g, 0x70400, scr + 0x50, 0x70B4C, 2);
   if (rd32(g, 0x708DC) != 0 && rd32(g, car + 0x18) == 0)
   {
@@ -287,14 +287,14 @@ void hud_draw(struct sr *g)
   uint32_t l;
   uint32_t r;
 
-  base = (uint32_t)rd32(g, (uint32_t)rd32(g, 0x703EC));
-  wr32(g, H_BASE, (int32_t)base);
+  base = rdptr(g, rdptr(g, 0x703EC));
+  wrptr(g, H_BASE, base);
   scr = base + (uint32_t)rd32(g, 0x5AD78) * 0xA000;
-  wr32(g, H_SCREEN, (int32_t)scr);
-  wr32(g, 0x70C30, (int32_t)scr);
+  wrptr(g, H_SCREEN, scr);
+  wrptr(g, 0x70C30, scr);
   if (rd32(g, 0x6FB18) != 0)
     replay(g, scr, base);
-  car = (uint32_t)rd32(g, CARS + (uint32_t)rd32(g, P1) * 4);
+  car = rdptr(g, CARS + (uint32_t)rd32(g, P1) * 4);
   if (rd32(g, 0x70BE8) != 0)
   {
     n = rd32(g, 0x70B70) - 1;
@@ -302,13 +302,13 @@ void hud_draw(struct sr *g)
     if (n < 0)
     {
       car_nearest(g, car, &l, &r);
-      wr32(g, 0x70B74, (int32_t)l);
-      wr32(g, 0x70B78, (int32_t)r);
+      wrptr(g, 0x70B74, l);
+      wrptr(g, 0x70B78, r);
     }
     if (rd32(g, 0x70B74) != 0)
-      arrow(g, (uint32_t)rd32(g, 0x70B74), scr + 0x10E0, 1);
+      arrow(g, rdptr(g, 0x70B74), scr + 0x10E0, 1);
     if (rd32(g, 0x70B78) != 0)
-      arrow(g, (uint32_t)rd32(g, 0x70B78), scr + 0x1140, 0);
+      arrow(g, rdptr(g, 0x70B78), scr + 0x1140, 0);
   }
   if (rd32(g, 0x6FC8C) == 7)
   {
@@ -316,7 +316,7 @@ void hud_draw(struct sr *g)
   }
   else
   {
-    text(g, scr, (uint32_t)rd32(g, 0x6FC20), 7);
+    text(g, scr, rdptr(g, 0x6FC20), 7);
     if (rd32(g, 0x6FC8C) == 6)
       tail(g, 0);
     else
@@ -329,7 +329,7 @@ void hud_draw(struct sr *g)
 /* &703AC-&70614: the rest of player 1's text. */
 static void first(struct sr *g, uint32_t scr, uint32_t car, uint32_t base)
 {
-  flash(g, 0x703F4, scr + 0x66, (uint32_t)rd32(g, 0x6FC18), 8);
+  flash(g, 0x703F4, scr + 0x66, rdptr(g, 0x6FC18), 8);
   flash(g, 0x703FC, scr + 0x50, 0x70B48, 2);
   if (rd32(g, 0x708DC) != 0 && rd32(g, car + 0x18) == 0)
   {

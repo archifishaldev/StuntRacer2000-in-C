@@ -557,7 +557,7 @@ static void car_back(struct sr *g, struct driver *d, uint32_t slot)
 {
   uint32_t car;
 
-  car = (uint32_t)rd32(g, 0x6ECF0 + slot * 4);
+  car = rdptr(g, 0x6ECF0 + slot * 4);
   d->grip = (int32_t)((rd32(g, car + 164) / 16384.0) * 100);
   d->engine = (int32_t)((rd32(g, car + 168) / 65536.0) * 100);
   d->turbo = rd32(g, car + 172) == 64;
@@ -696,7 +696,7 @@ static void race(struct sr           *g,
   /* a wrecked car has no time; more than three suspend the session */
   wrecked = 0;
   for (s = 0; s < 6; s++)
-    if (rd32(g, (uint32_t)rd32(g, 0x6ECF0 + s * 4) + 252) != 0)
+    if (rd32(g, rdptr(g, 0x6ECF0 + s * 4) + 252) != 0)
     {
       wr32(g, 0x7BCF0 + s * 4, NO_TIME);
       wrecked++;
@@ -717,7 +717,7 @@ static void race(struct sr           *g,
     if (who >= 0)
       place[who] = (int)s;
     snprintf(r->name[s], sizeof r->name[s], "%s", who >= 0 ? d[who]->name : game_ai_name(g, league, track, id[s] + 1));
-    r->wrecked[s] = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)id[s] * 4) + 252) != 0;
+    r->wrecked[s] = rd32(g, rdptr(g, 0x6ECF0 + (uint32_t)id[s] * 4) + 252) != 0;
   }
   r->place = place[0];
   if (players == 2)
@@ -829,9 +829,9 @@ void game_finish2(struct sr     *g,
       if (rd32(g, (i < 2 ? 0x71094 : 0x6FC38 - 8) + (uint32_t)i * 4) == 0)
         wr32(g, (i < 2 ? 0x71094 : 0x6FC38 - 8) + (uint32_t)i * 4, 35999);
     /* a%(player, 25): the slots !md% and !nd% */
-    r->crashed = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0;
+    r->crashed = rd32(g, rdptr(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0;
     stats(g, d1, 0, r->crashed, r);
-    r->crashed2 = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0;
+    r->crashed2 = rd32(g, rdptr(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0;
     stats(g, d2, 1, r->crashed2, r);
     penalty(g, kind, 0, r);
     penalty(g, kind, 1, r);
@@ -874,8 +874,8 @@ void game_finish2(struct sr     *g,
     d2->practices++;
   }
   /* a%(player, 25): the slots !md% and !nd% */
-  stats(g, d1, 0, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0, r);
-  stats(g, d2, 1, rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0, r);
+  stats(g, d1, 0, rd32(g, rdptr(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB0C) * 4) + 252) != 0, r);
+  stats(g, d2, 1, rd32(g, rdptr(g, 0x6ECF0 + (uint32_t)rd32(g, 0x6FB10) * 4) + 252) != 0, r);
 }
 
 void game_finish(struct sr     *g,
@@ -902,7 +902,7 @@ void game_finish(struct sr     *g,
   /* FNF(car, 252): the wreck flag of the driver's car, slot 0 alone in
    * qualifying (PROCE), its grid place in a race
    */
-  r->crashed = rd32(g, (uint32_t)rd32(g, 0x6ECF0 + (kind == GAME_RACE ? (uint32_t)d->grid : 0) * 4) + 252) != 0;
+  r->crashed = rd32(g, rdptr(g, 0x6ECF0 + (kind == GAME_RACE ? (uint32_t)d->grid : 0) * 4) + 252) != 0;
   stats(g, d, 0, r->crashed, r);
   if (kind != GAME_PRACTICE)
     penalty(g, kind, 0, r);

@@ -175,7 +175,7 @@ static void radar(struct sr *g, int32_t split)
 
   line(g, 0x7F, split ? -0x11 : -0x50, 0x7F, split ? -0x35 : -0x75);
   line(g, 0x6C, split ? -0x24 : -0x64, 0x94, split ? -0x24 : -0x64);
-  car = (uint32_t)rd32(g, V_CAR);
+  car = rdptr(g, V_CAR);
   wr32(g, R_ANGLES, asr(rd32(g, car + 0x58), 10) & ~3);
   wr32(g, R_ANGLES + 4, 0);
   wr32(g, R_ANGLES + 8, 0);
@@ -184,8 +184,8 @@ static void radar(struct sr *g, int32_t split)
   list = CARS;
   do
   {
-    car = (uint32_t)rd32(g, V_CAR);
-    other = (uint32_t)rd32(g, list) - 0x64;
+    car = rdptr(g, V_CAR);
+    other = rdptr(g, list) - 0x64;
     list += 4;
     if (other == car)
       continue;
@@ -264,7 +264,7 @@ static void engine_sound(struct sr *g)
   int32_t  base;
   uint32_t r6;
 
-  car = (uint32_t)rd32(g, V_CAR);
+  car = rdptr(g, V_CAR);
   r1 = (int32_t)((uint32_t)rd32(g, car + 0xC) << 10);
   r2 = (int32_t)((uint32_t)rd32(g, car + 0x10) << 10);
   r3 = (int32_t)((uint32_t)rd32(g, car + 0x14) << 10);
@@ -274,8 +274,8 @@ static void engine_sound(struct sr *g)
   wr32(g, 0x5B9F8, r1);
   wr32(g, 0x5B9FC, r2);
   wr32(g, 0x5BA00, r3);
-  list = (uint32_t)rd32(g, 0x5B9E4); /* &5C9C4 */
-  fp = (uint32_t)rd32(g, list + 4);
+  list = rdptr(g, 0x5B9E4); /* &5C9C4 */
+  fp = rdptr(g, list + 4);
   n = rd32(g, list + 8);
   r7 = car + 0x64;
   r8 = r7;
@@ -283,7 +283,7 @@ static void engine_sound(struct sr *g)
   sl = sb;
   do
   {
-    lr = (uint32_t)rd32(g, fp);
+    lr = rdptr(g, fp);
     fp += 4;
     if (rd32(g, lr + 0x98) == 0)
     {
@@ -353,13 +353,13 @@ static void engine_sound(struct sr *g)
   {
     if (split == 0 && r7 != r8 && rd32(g, r7 + 0x2C) == 0 && rd32(g, r8 + 0x2C) != 0)
     {
-      r6 = (uint32_t)rd32(g, r8 + 0x2C);
+      r6 = rdptr(g, r8 + 0x2C);
       snd_attach(g, base + 2, rd32(g, r8 + 0x3C) == 1 ? "grass_skid" : "WHEELMD");  /* &5BA28, &5BA20 */
       snd_control(g, base + 2, loud(base, sl, 13), (int32_t)r6 + 0x2200 + asr(ip, 1), 0);
     }
     else if (rd32(g, r7 + 0x2C) != 0)
     {
-      r6 = (uint32_t)rd32(g, r7 + 0x2C);
+      r6 = rdptr(g, r7 + 0x2C);
       snd_attach(g, base + 2, rd32(g, r7 + 0x3C) == 1 ? "grass_skid" : "WHEELMD");
       snd_control(g, base + 2, loud(base, sb, 13), (int32_t)r6 + 0x2200 + asr(fpd, 1), 0);
     }
@@ -400,30 +400,30 @@ void view_draw(struct sr *g,
   int32_t  h;
   int32_t  gear;
 
-  wr32(g, V_DASH, (int32_t)dash);
+  wrptr(g, V_DASH, dash);
   wr32(g, V_RADAR, radar_on);
   wr32(g, V_R4, r4);
   wr32(g, V_R5, r5);
   wr32(g, V_SPLIT, split);
-  wr32(g, V_CAR, (int32_t)car);
+  wrptr(g, V_CAR, car);
   if (split == 2)
   {
-    wr32(g, V_SCREEN, rd32(g, V_SCREEN) + 0x5000);
+    wrptr(g, V_SCREEN, rdptr(g, V_SCREEN) + 0x5000);
   }
   else
   {
     bank = 1 - rd32(g, V_BANK);
     wr32(g, V_BANK, bank);
-    wr32(g, V_SCREEN, rd32(g, V_BASE) + bank * 0xA000);
+    wrptr(g, V_SCREEN, rdptr(g, V_BASE) + bank * 0xA000);
   }
-  screen = (uint32_t)rd32(g, V_SCREEN);
+  screen = rdptr(g, V_SCREEN);
   ext = rd32(g, car + 0x18);
   if (split == 0)
     h = ext == 0 ? 0xE6 : 0xFF;
   else
     h = ext == 0 ? 0x5D : 0x7F;
   model_scene(g, screen, rd32(g, car), rd32(g, car + 4), rd32(g, car + 8), rd32(g, car + 0xC), rd32(g, car + 0x10),
-              rd32(g, car + 0x14), rd32(g, V_SKY), 0x13F, h);
+              rd32(g, car + 0x14), (int32_t)rdptr(g, V_SKY), 0x13F, h);
   poly_window(g, screen, 0x13F, split == 0 ? 0xFF : 0x7F);
 
   if (ext == 0)
@@ -434,7 +434,7 @@ void view_draw(struct sr *g,
     if (gear < 1)
       gear = 1;
     /* The flags from the split test survive &C480. */
-    armlet_call(g, (uint32_t)rd32(g, V_DASH), split ? screen - 0x5000 : screen, (uint32_t)gear, 0);
+    armlet_call(g, rdptr(g, V_DASH), split ? screen - 0x5000 : screen, (uint32_t)gear, 0);
     needles(g, car, split);
   }
   if (rd32(g, 0x5ACA4) != 1)

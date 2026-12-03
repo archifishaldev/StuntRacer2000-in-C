@@ -650,18 +650,18 @@ void model_draw(struct sr *g, uint32_t e)
   wr32(g, M_DIST, dist);
   type = rd32(g, e + 0xC);
   wr32(g, M_TYPE, type);
-  h = (uint32_t)rd32(g, MODELS + (uint32_t)type * 4);
+  h = rdptr(g, MODELS + (uint32_t)type * 4);
   x = rd32(g, e) + rd32(g, h + 0x28);
   y = rd32(g, e + 4) + rd32(g, h + 0x2C);
   z = rd32(g, e + 8);
-  cam = (uint32_t)rd32(g, type >= 0 ? M_CAM : M_CAM_NEG);
+  cam = rdptr(g, type >= 0 ? M_CAM : M_CAM_NEG);
   dx = rd32(g, cam) - x;
   dy = rd32(g, cam + 4) - y;
   dz = rd32(g, cam + 8) - z;
   nf = rd32(g, h + 4);
   nv = rd32(g, h + 8);
   wr32(g, M_NEAR, rd32(g, h + 0x18));
-  wr32(g, M_FACES, rd32(g, h + 0x20));
+  wrptr(g, M_FACES, rdptr(g, h + 0x20));
   wr32(g, M_CULL, rd32(g, h + 0xC));
   wr32(g, M_FAR, rd32(g, h + 0x10));
   wr32(g, M_NVERT, nv);
@@ -687,9 +687,9 @@ void model_draw(struct sr *g, uint32_t e)
   if (type >= 0x118 && (nf == 0x46 || nf == 0x1A))
     extra_verts(g);
   if ((int64_t)dist + rd32(g, M_FAR) > 0 && type >= 0 && type != 0x81 && type != 0xD8)
-    faces_far(g, (uint32_t)rd32(g, M_FACES), nf);
+    faces_far(g, rdptr(g, M_FACES), nf);
   else
-    faces_near(g, (uint32_t)rd32(g, M_FACES), nf);
+    faces_near(g, rdptr(g, M_FACES), nf);
 }
 
 /* Depth-sorted draw list (&23164-&23238). Nodes are (entry, key, offset to
@@ -761,7 +761,7 @@ static void sort_insert(struct sr *g, uint32_t e, int32_t key, int32_t *sl)
     wr32(g, prev + 8, (int32_t)(node - prev));
     *sl = next;
   }
-  wr32(g, node, (int32_t)e);
+  wrptr(g, node, e);
   wr32(g, node + 4, key);
   wr32(g, node + 8, next);
   wr32(g, L_USED, used + 12);
@@ -776,7 +776,7 @@ static void sort_draw(struct sr *g)
   p = L_BUF + (uint32_t)rd32(g, L_HEAD);
   for (;;)
   {
-    model_draw(g, (uint32_t)rd32(g, p));
+    model_draw(g, rdptr(g, p));
     next = rd32(g, p + 8);
     if (next == 0)
       break;
@@ -882,15 +882,15 @@ void model_scene(struct sr *g,
   int32_t  key;
 
   poly_window(g, screen, w, h);
-  wr32(g, S_SKY, sky);
+  wrptr(g, S_SKY, (uint32_t)sky);
   wr32(g, 0x25E0C, h);
   wr32(g, 0x25E10, w);
   wr32(g, 0x25FF8, h);
   wr32(g, 0x25FFC, w);
   wr32(g, S_FILL, (h + 1) * 160);
-  wr32(g, 0x25E20, (int32_t)screen);
-  wr32(g, 0x26004, (int32_t)screen);
-  wr32(g, S_SCREEN, (int32_t)screen);
+  wrptr(g, 0x25E20, screen);
+  wrptr(g, 0x26004, screen);
+  wrptr(g, S_SCREEN, screen);
   wr32(g, M_ANGLES, a0);
   wr32(g, M_ANGLES + 4, a1);
   wr32(g, M_ANGLES + 8, a2);
@@ -904,11 +904,11 @@ void model_scene(struct sr *g,
   d = a1 - 0x1100;
   if (d < 0)
     d = ~d;
-  src = (uint32_t)rd32(g, d < 0x280 ? S_SKY_LEVEL : S_SKY);
+  src = rdptr(g, d < 0x280 ? S_SKY_LEVEL : S_SKY);
   sl = sky;
   if (rd32(g, S_NOSKY) == 0)
   {
-    p = (uint32_t)rd32(g, 0x25E20);
+    p = rdptr(g, 0x25E20);
     end = p + (uint32_t)rd32(g, S_FILL);
     do
     {
@@ -922,9 +922,9 @@ void model_scene(struct sr *g,
   model_matrix(g);
   model_horizon(g);
   wr32(g, S_SORTED, 0);
-  e = (uint32_t)rd32(g, S_LIST);
+  e = rdptr(g, S_LIST);
   n = rd32(g, S_COUNT);
-  cam = (uint32_t)rd32(g, M_CAM);
+  cam = rdptr(g, M_CAM);
   camx = rd32(g, cam);
   camy = rd32(g, cam + 4);
   camz = rd32(g, cam + 8);
@@ -940,7 +940,7 @@ void model_scene(struct sr *g,
     y = rd32(g, e + 4);
     z = rd32(g, e + 8);
     type = rd32(g, e + 12);
-    hd = (uint32_t)rd32(g, MODELS + (uint32_t)type * 4);
+    hd = rdptr(g, MODELS + (uint32_t)type * 4);
     x += rd32(g, hd + 0x28);
     y += rd32(g, hd + 0x2C);
     cull = rd32(g, hd + 0xC);
@@ -1019,7 +1019,7 @@ void model_scene(struct sr *g,
     }
     else
     {
-      wr32(g, S_SORTED, 0x24D24); /* str pc: any non-zero value */
+      wrptr(g, S_SORTED, 0x24D24); /* str pc: any non-zero value */
       sort_insert(g, e, key + 0x20000, &sl);
     }
   }

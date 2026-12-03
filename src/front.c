@@ -2194,7 +2194,7 @@ static void big(struct sr     *g,
 
   for (t = 0; t < n; t++)
   {
-    glyph = (uint32_t)rd32(g, 0x73AB4u + (uint32_t)s[t] * 8);
+    glyph = rdptr(g, 0x73AB4u + (uint32_t)s[t] * 8);
     left = (x / 8 + 16 * t) * 2;
     top = ((1023 - (y - 64)) >> 2) - 31;
     for (r = 0; r < 16; r++)

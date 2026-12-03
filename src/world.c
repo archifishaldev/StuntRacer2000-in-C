@@ -138,7 +138,7 @@ static struct hit h_box(struct sr *g,
   int32_t hx = rd32(g, lit);
   int32_t hy = rd32(g, lit + 4);
   int32_t hlim = rd32(g, lit + 8);
-  uint32_t ptr = (uint32_t)rd32(g, lit + 12);
+  uint32_t ptr = rdptr(g, lit + 12);
 
   if (x > hx || x < -hx || y > hy || y < -hy)
     return r;
@@ -653,7 +653,7 @@ static struct hit handler(struct sr *g,
     if (x <= rd32(g, addr - 8) && x >= -rd32(g, addr - 8) &&
         y <= rd32(g, addr - 4) && y >= -rd32(g, addr - 4))
       return r;
-    if (rd32(g, (uint32_t)rd32(g, addr - 0xC)) > rd32(g, addr - 0x10))
+    if (rd32(g, rdptr(g, addr - 0xC)) > rd32(g, addr - 0x10))
       return r;
     r.type = -13;
     r.h = rd32(g, addr - 0x10);
@@ -708,8 +708,8 @@ static int probe_cell(struct sr *g,
 
   for (; count >= 0; count--, rec += 20)
   {
-    model = (uint32_t)rd32(g, MODELS + (uint32_t)rd32(g, rec + 12) * 4);
-    r = handler(g, (uint32_t)rd32(g, model + 0x14), x - rd32(g, rec), y - rd32(g, rec + 4), model);
+    model = rdptr(g, MODELS + (uint32_t)rd32(g, rec + 12) * 4);
+    r = handler(g, rdptr(g, model + 0x14), x - rd32(g, rec), y - rd32(g, rec + 4), model);
     wr32(g, PROBE_N, rd32(g, PROBE_N) + 1);
     if (r.type != 1)
     {
@@ -804,7 +804,12 @@ static uint32_t copy_model(struct sr *g,
 
   n = rd32(g, src + 8);
   for (i = 0; i < 12; i++)
-    wr32(g, dst + (uint32_t)i * 4, rd32(g, src + (uint32_t)i * 4));
+  {
+    if (i == 8)
+      wrptr(g, dst + (uint32_t)i * 4, rdptr(g, src + (uint32_t)i * 4));
+    else
+      wr32(g, dst + (uint32_t)i * 4, rd32(g, src + (uint32_t)i * 4));
+  }
   src += 48;
   dst += 48;
   m = 0x25594;
@@ -830,7 +835,7 @@ static void model_slot(struct sr *g, uint32_t dst)
   int32_t k;
 
   k = rd32(g, 0x2439C);
-  wr32(g, MODELS + (uint32_t)k * 4, (int32_t)dst);
+  wrptr(g, MODELS + (uint32_t)k * 4, dst);
   wr32(g, 0x2439C, k + 1);
 }
 
@@ -874,7 +879,7 @@ void world_insert(struct sr *g,
   if (rd32(g, 0x249AC) >= 0x1F4)
     return;
   wr32(g, 0x2437C, z);
-  wr32(g, 0x243A8, (int32_t)ret);
+  wrptr(g, 0x243A8, ret);
   lim = (type == 4 || type == 5) ? 0x800000 : 0x400000;
   far = d1;
   if (far < d2)
@@ -889,23 +894,23 @@ void world_insert(struct sr *g,
   wr32(g, 0x255CC, a0);
   insert_matrix(g);
 
-  src = (uint32_t)rd32(g, 0x243B4u + (uint32_t)rd32(g, 0x24390) * 4);
-  model_slot(g, (uint32_t)rd32(g, 0x24394));
-  dst = copy_model(g, src, (uint32_t)rd32(g, 0x24394), 0);
+  src = rdptr(g, 0x243B4u + (uint32_t)rd32(g, 0x24390) * 4);
+  model_slot(g, rdptr(g, 0x24394));
+  dst = copy_model(g, src, rdptr(g, 0x24394), 0);
   if (dst >= 0x4A74C)   /* &24360: display list full */
   {
     wr32(g, 0x2439C, rd32(g, 0x2439C) - 1);
     return;
   }
-  wr32(g, 0x24394, (int32_t)dst);
+  wrptr(g, 0x24394, dst);
   add_record(g, x, y, z);
   if (type >= 3 || rd32(g, 0x2437C) > 0)
     return;
 
-  src = (uint32_t)rd32(g, 0x24480u + (uint32_t)type * 4);
-  model_slot(g, (uint32_t)rd32(g, 0x24394));
-  dst = copy_model(g, src, (uint32_t)rd32(g, 0x24394), 1);
-  wr32(g, 0x24394, (int32_t)dst);
+  src = rdptr(g, 0x24480u + (uint32_t)type * 4);
+  model_slot(g, rdptr(g, 0x24394));
+  dst = copy_model(g, src, rdptr(g, 0x24394), 1);
+  wrptr(g, 0x24394, dst);
   add_record(g, x, y, 0);
 }
 
@@ -914,7 +919,7 @@ void world_insert(struct sr *g,
  */
 static void anim_frame(struct sr *g, int32_t frame, int32_t slot)
 {
-  wr32(g, (uint32_t)rd32(g, 0x29D28) + (uint32_t)slot * 4, rd32(g, 0x29CF8u + (uint32_t)frame * 4));
+  wrptr(g, rdptr(g, 0x29D28) + (uint32_t)slot * 4, rdptr(g, 0x29CF8u + (uint32_t)frame * 4));
 }
 
 /* The wave height used by &2B4B0: positive halves, negative grow by half. */
@@ -942,8 +947,8 @@ static void anim_wave(struct sr *g)
   if (a > 0x1680)
     a -= 0x1680;
   wr32(g, 0x2B4A0, a);
-  sl = (uint32_t)rd32(g, 0x2B4A8);
-  fp = (uint32_t)rd32(g, 0x2B4AC);
+  sl = rdptr(g, 0x2B4A8);
+  fp = rdptr(g, 0x2B4AC);
   sb = rd32(g, 0x2B49C);
   for (ip = 0x13; ip >= 0; ip--)
   {
@@ -985,7 +990,7 @@ static void anim_ramp(struct sr *g)
     v = 0x400;
   wr32(g, 0x2B574, a);
   wr32(g, 0x2B578, v);
-  m = (uint32_t)rd32(g, 0x2B57C);
+  m = rdptr(g, 0x2B57C);
   wr32(g, m + 0x28, a);
   wr32(g, m + 0x34, a);
   wr32(g, m + 0x40, a);
@@ -1027,10 +1032,10 @@ static void anim_bridge(struct sr *g)
   if (a < 0)
     a += 0x1680;
   wr32(g, 0x2B634, a);
-  h = (int32_t)((uint32_t)rd32(g, (uint32_t)rd32(g, 0x2B638) + ((uint32_t)a & ~3u)) << 3) - 0x4000;
+  h = (int32_t)((uint32_t)rd32(g, rdptr(g, 0x2B638) + ((uint32_t)a & ~3u)) << 3) - 0x4000;
   if (h > 0)
     h = 0;
-  m = (uint32_t)rd32(g, 0x2B63C);
+  m = rdptr(g, 0x2B63C);
   wr32(g, m + 0x70, h);
   wr32(g, m + 0x7C, h);
   if (h < -0x8000)
@@ -1094,12 +1099,12 @@ void world_map(struct sr *g,
   wr32(g, 0x25B60, y0);
   wr32(g, 0x25B64, marker);
   wr32(g, 0x25B70, small);
-  wr32(g, 0x25E20, r0);
+  wrptr(g, 0x25E20, r0);
   n = rd32(g, 0x249B0);
   obj = TRACK;
   do
   {
-    m = (uint32_t)rd32(g, MODELS + (uint32_t)rd32(g, obj + 12) * 4);
+    m = rdptr(g, MODELS + (uint32_t)rd32(g, obj + 12) * 4);
     faces = rd32(g, m + 4);
     verts = rd32(g, m + 8);
     if (rd32(g, m) > 0x1000)

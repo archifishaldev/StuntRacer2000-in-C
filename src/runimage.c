@@ -795,7 +795,7 @@ static void procfb(struct runimage *p)
   uint32_t eq;
   int      c;
 
-  eq = (uint32_t)rd32(p->g, 0x6DE54u + 504) + (uint32_t)rd8(p->g, 0x5A84Cu + 4) * 8;  /* Zp%, ?Ma% */
+  eq = rdptr(p->g, 0x6DE54u + 504) + (uint32_t)rd8(p->g, 0x5A84Cu + 4) * 8;  /* Zp%, ?Ma% */
   for (c = 0; c < 2; c++, eq += 4)
     p->pal[13 + c] = 0xFF000000u | (rd8(p->g, eq) >> 4) * 0x110000u | (rd8(p->g, eq + 1) >> 4) * 0x1100u |
                      (rd8(p->g, eq + 2) >> 4) * 0x11u;
@@ -811,7 +811,7 @@ static void paint(struct runimage *p,
   const uint8_t *src;
   int            i;
 
-  src = screen_at(p->g, (uint32_t)rd32(p->g, SCREEN_BASE) + (uint32_t)rd32(p->g, BANK) * 0xA000);
+  src = screen_at(p->g, rdptr(p->g, SCREEN_BASE) + (uint32_t)rd32(p->g, BANK) * 0xA000);
   for (i = 0; i < W * H / 2; i++)
   {
     p->px[2 * i] = p->pal[menu != NULL ? menu[2 * i] & 15 : src[i] & 15];
@@ -1184,7 +1184,7 @@ static int attract_step(struct runimage *p)
   if ((p->attract_frames & 31) == 31)
   {
     slot = (p->attract_frames & 32) == 32 || rd32(g, 0x7BDE8) == 1 ? rd32(g, 0x7BDE0) : rd32(g, 0x7BDE4);
-    car = (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)slot * 4);
+    car = rdptr(g, 0x6ECF0 + (uint32_t)slot * 4);
     v = (rd32(g, car + 0x18) + 1) % 4;
     wr32(g, car + 0x18, v == 1 ? 2 : v);
   }
@@ -1241,7 +1241,7 @@ static int start(struct runimage *p, const struct front *f)
 
 static uint32_t grid_car(struct sr *g, int slot)
 {
-  return (uint32_t)rd32(g, 0x6ECF0 + (uint32_t)slot * 4);
+  return rdptr(g, 0x6ECF0 + (uint32_t)slot * 4);
 }
 
 /* Lines 13180-13190: PROCq's grid with !Qk% = 1, so od% stops after placing
@@ -1263,7 +1263,7 @@ static void browse_begin(struct runimage *p, int league, int track)
   wr32(g, 0x6FC5C, 1);
   race_start(g);
   wr32(g, 0x6FC5C, 0);
-  wr32(g, 0x5ACBC, rd32(g, (uint32_t)rd32(g, 0x703EC))); /* the screen, as a race leaves it */
+  wrptr(g, 0x5ACBC, rdptr(g, rdptr(g, 0x703EC))); /* the screen, as a race leaves it */
   wr32(g, cam + 0x38, 130 * 16);
   wr32(g, cam + 0x3C, 120);
   for (i = 0; i <= 6; i++)
@@ -1313,7 +1313,7 @@ static void backdrop_begin(struct runimage *p)
   wr32(g, 0x6FC5C, 1); /* !Qk% = 1: CALL od% */
   race_start(g);
   wr32(g, 0x6FC5C, 0);
-  wr32(g, 0x5ACBC, rd32(g, (uint32_t)rd32(g, 0x703EC)));
+  wrptr(g, 0x5ACBC, rdptr(g, rdptr(g, 0x703EC)));
   for (i = 0; i <= 6; i++)
     wr32(g, grid_car(g, i) + 0xF0, 3);
   wr32(g, grid_car(g, 0) + 0x38, 180 * 16);
@@ -1638,6 +1638,7 @@ static int run(struct runimage *p)
 {
   const struct sr_host *h;
   struct sr            *g;
+  enum sr_build         build;
   struct front         *f;
   uint8_t              *menu;
   uint8_t              *text;
@@ -1682,7 +1683,7 @@ static int run(struct runimage *p)
 
   h = p->h;
   g = p->g;
-  g->build = (enum sr_build)load_detect_build(h->dir);
+  build = (enum sr_build)load_detect_build(h->dir);
   p->playing = NO_TUNE;
   p->ptr_x = -1;
   f = &p->f;
@@ -1692,6 +1693,7 @@ static int run(struct runimage *p)
     p->pal[i] = 0xFF000000u | (vidc[i] & 15u) * 0x110000u | (vidc[i] >> 4 & 15u) * 0x1100u |
                 (vidc[i] >> 8 & 15u) * 0x11u;
   lock(p);  /* the sound plays already */
+  g->build = build;
   bad = snd_load(g, h->dir) != 0 || load_names(h->dir, g->names, sizeof g->names) != 0 ||
         load_race(g, h->dir, 1, 1, 1) != 0;
   unlock(p);
@@ -2189,7 +2191,7 @@ static int run(struct runimage *p)
 
       ed = p->browse.slot == p->browse.player2 ? &f->other : &f->d;
       ep = p->browse.slot == p->browse.player2 ? p->browse.slot : p->browse.player;
-      scr = screen_at(g, (uint32_t)rd32(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
+      scr = screen_at(g, rdptr(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
       for (i = 0; i < W * H / 2; i++)
       {
         menu[2 * i] = scr[i] & 15;
@@ -2214,7 +2216,7 @@ static int run(struct runimage *p)
     }
     else if (racing && panel && ticks(p) - panel_at < 5000)
     {
-      scr = screen_at(g, (uint32_t)rd32(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
+      scr = screen_at(g, rdptr(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
       for (i = 0; i < W * H / 2; i++)
       {
         menu[2 * i] = scr[i] & 15;
@@ -2338,7 +2340,7 @@ static int run(struct runimage *p)
           unlock(p);
         }
         /* PROCa's outline in colour 9 round the text, then the view */
-        scr = screen_at(g, (uint32_t)rd32(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
+        scr = screen_at(g, rdptr(g, SCREEN_BASE) + (uint32_t)rd32(g, BANK) * 0xA000);
         for (i = 0; i < W * H; i++)
           text[i] = menu[i] != FRONT_CLEAR;
         for (i = 0; i < W * H; i++)
