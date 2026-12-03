@@ -8,6 +8,9 @@
 #include <string.h>
 #include "../src/sound.c"
 
+/* A volume update may arrive before fill() consumes gate-on; it must not
+ * suppress the voice's pending start.
+ */
 static void pending_start_survives_volume_update(void)
 {
   static int8_t samples[1024];
