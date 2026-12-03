@@ -5,7 +5,41 @@
  */
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "../src/sound.c"
+
+static void pending_start_survives_volume_update(void)
+{
+  static int8_t samples[1024];
+  struct sr   *g;
+  int32_t acc[SND_BUFFER * 2];
+  int     i;
+
+  g = sr_new();
+  assert(g != NULL);
+  g->snd.nvoices = 1;
+  memcpy(g->snd.voices[0].name, "Fuzz", sizeof "Fuzz");
+  g->snd.voices[0].data = samples;
+  g->snd.voices[0].own_pitch = 1;
+  g->snd.voices[0].nseg = 1;
+  g->snd.voices[0].seg[0].start = 0;
+  g->snd.voices[0].seg[0].end = sizeof samples;
+  g->snd.voices[0].seg[0].count = 1;
+  g->snd.voices[0].seg[0].pitch = 0x100;
+  g->snd.chan[0].voice = -1;
+  for (i = 0; i < (int)sizeof samples; i++)
+    samples[i] = 100;
+
+  snd_attach(g, 1, "Fuzz");
+  snd_voices(g, 1);
+  snd_control(g, 1, 0x100 | (2 * 105 - 127), 0x8000, -1);
+  snd_control(g, 1, 0x180 | (2 * 105 - 127), 0x8000, -1);
+  assert(g->snd.chan[0].flags & 0x40);
+  memset(acc, 0, sizeof acc);
+  fill(g, &g->snd.chan[0], acc);
+  assert(g->snd.chan[0].active && acc[0] != 0);
+  sr_free(g);
+}
 
 int main(void)
 {
@@ -17,6 +51,7 @@ int main(void)
   struct sr *g;
   size_t     i;
 
+  pending_start_survives_volume_update();
   g = sr_new();
   assert(g != NULL);
   snd_load(g, "/nonexistent"); /* fills the pitch table, then fails on the files */
