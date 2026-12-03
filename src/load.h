@@ -7,6 +7,9 @@
 
 struct sr;
 
+/* Identify the supported game build from Code.Control's unpacked size. */
+int load_detect_build(const char *dir);
+
 /* Unpack the code, dashboard, track and recording files from the game
  * directory `dir` (the one holding Code and Tracks-S1) to their addresses in
  * arc_mem, then set what the BASIC front end sets before it calls the race:

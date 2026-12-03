@@ -32,6 +32,7 @@ find_library(MATH_LIBRARY m)
 # ---- Game library -----------------------------------------------------------
 
 add_library(srobj OBJECT
+  src/build_map.c
   src/fixmath.c
   src/mem.c
   src/world.c

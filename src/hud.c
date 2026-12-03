@@ -45,7 +45,12 @@ static void text(struct sr *g, uint32_t at, uint32_t s, int n)
  * 8 rows, ORed over the screen at at + bg and written at at, then a ninth row
  * copied plain.
  */
-static void small(struct sr *g, uint32_t at, uint32_t s, int n, int32_t bg)
+static void small(struct sr *g,
+                  uint32_t   at,
+                  uint32_t   s,
+                  int        n,
+                  int32_t    bg,
+                  int        glyph_shift)
 {
   uint32_t src;
   uint32_t end;
@@ -56,7 +61,7 @@ static void small(struct sr *g, uint32_t at, uint32_t s, int n, int32_t bg)
   end = s + (uint32_t)n;
   do
   {
-    glyph = 0x71A54u + (uint32_t)rd8(g, s++) * 32;
+    glyph = 0x71A54u + (uint32_t)((int)rd8(g, s++) + glyph_shift) * 32;
     for (row = 0; row < 8; row++)
     {
       arc_store(g, at, arc_load(g, src) | (uint32_t)rd32(g, glyph));
@@ -83,7 +88,7 @@ static void arrow(struct sr *g, uint32_t car, uint32_t at, int left)
   n = rd8(g, e + 0xF);
   if (!left)
     at += (uint32_t)(0x10 - n) * 4;
-  small(g, at, e, n, 0);
+  small(g, at, e, n, 0, 0);
 }
 
 /* A countdown in [t]: while it runs draw n characters of s at at. */
@@ -177,11 +182,11 @@ static void second(struct sr *g, uint32_t base)
   if (rd32(g, 0x708DC) != 0 && rd32(g, car + 0x18) == 0)
   {
     wr32(g, NUMBER, rd32(g, 0x70260) - rd32(g, 0x6FC34) + 0x10);
-    small(g, scr + 0x4AD8, NUMBER, 0, 0);
+    small(g, scr + 0x4AD8, NUMBER, 0, 0, 0);
     if (rd32(g, 0x70BE8) != 0)
     {
       wr32(g, NUMBER, rd32(g, car + 0x118) + 0x10);
-      small(g, scr + 0x4AE0, NUMBER, 0, 0);
+      small(g, scr + 0x4AE0, NUMBER, 0, 0, 0);
     }
   }
   flash(g, 0x70408, base + 0x5050, 0x70B6C, 2);
@@ -208,7 +213,8 @@ static void message(struct sr *g, uint32_t at, int m)
     if (y >= 0xF6)
       return;
     if (n > 0)
-      small(g, at + rd8(g, p + 1) + y * 0xA0, p + 3, n, 0);
+      small(g, at + rd8(g, p + 1) + y * 0xA0, p + 3, n, 0,
+            g->build == SR_BUILD_1994 ? -3 : 0);
     p += 3 + (uint32_t)n;
   }
 }
@@ -328,11 +334,11 @@ static void first(struct sr *g, uint32_t scr, uint32_t car, uint32_t base)
   if (rd32(g, 0x708DC) != 0 && rd32(g, car + 0x18) == 0)
   {
     wr32(g, NUMBER, rd32(g, 0x70260) - rd32(g, 0x6FC30) + 0x10);
-    small(g, scr + (rd32(g, 0x6FB50) == 0 ? 0x8D20u : 0x4AD8u), NUMBER, 0, 0);
+    small(g, scr + (rd32(g, 0x6FB50) == 0 ? 0x8D20u : 0x4AD8u), NUMBER, 0, 0, 0);
     if (rd32(g, 0x70BE8) != 0)
     {
       wr32(g, NUMBER, rd32(g, car + 0x118) + 0x10);
-      small(g, scr + (rd32(g, 0x6FB50) == 0 ? 0x94A0u : 0x4AE0u), NUMBER, 0, 0);
+      small(g, scr + (rd32(g, 0x6FB50) == 0 ? 0x94A0u : 0x4AE0u), NUMBER, 0, 0, 0);
     }
   }
   flash(g, 0x70404, base + 0x50, 0x70B68, 2);

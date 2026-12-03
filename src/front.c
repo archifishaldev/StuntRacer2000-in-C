@@ -2628,6 +2628,7 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
   int      n;
   int      x;
   int      i;
+  int      ch;
 
   memcpy(top, px, sizeof top);  /* Zb% draws no glyph rows into the top 0x500 bytes */
   p = 0x6C254u + (uint32_t)rd32(g, 0x6C254u + (uint32_t)entry * 4);
@@ -2639,7 +2640,12 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
       continue;
     x = rd8(g, p + 1) * 2;    /* &717D8: the bytes are glyphs, as hud.c's message */
     for (i = 0; i < n && x <= FRONT_W - 8; i++, x += 8)
-      small_glyph(g, px, x, y, rd8(g, p + 3 + (uint32_t)i));
+    {
+      ch = rd8(g, p + 3 + (uint32_t)i);
+      if (g->build == SR_BUILD_1994 && entry >= 4)
+        ch -= 3;  /* entries 4-7 use the 1994 Messages file's older glyph numbering */
+      small_glyph(g, px, x, y, ch);
+    }
   }
   memcpy(px, top, sizeof top);
 }

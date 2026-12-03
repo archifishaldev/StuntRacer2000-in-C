@@ -13,12 +13,20 @@
 
 #define ARC_MEM_SIZE 0x80000u
 
+enum sr_build
+{
+  SR_BUILD_UNKNOWN,
+  SR_BUILD_1994,
+  SR_BUILD_1998
+};
+
 /* Screen memory: two mode 9 banks of &A000 bytes at the top of the low 32 MB. */
 #define ARC_SCREEN 0x1FEC000u
 #define ARC_SCREEN_SIZE 0x14000u
 
 struct sr
 {
+  enum sr_build build;                 /* detected from Code.Control */
   uint8_t      mem[ARC_MEM_SIZE];      /* the memory image (mem.h) */
   uint8_t      screen[ARC_SCREEN_SIZE];
   uint8_t      sink;                   /* screen writes outside the banks */

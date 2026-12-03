@@ -1682,6 +1682,7 @@ static int run(struct runimage *p)
 
   h = p->h;
   g = p->g;
+  g->build = (enum sr_build)load_detect_build(h->dir);
   p->playing = NO_TUNE;
   p->ptr_x = -1;
   f = &p->f;

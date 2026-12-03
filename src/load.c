@@ -12,6 +12,10 @@
 
 #define TRAILER 0x5A84Cu  /* the last 336 bytes of the track file */
 
+/* Control's unpacked lengths distinguish the 1994 and 1998 layouts. */
+#define CONTROL_1994_SIZE 0x7E48u
+#define CONTROL_1998_SIZE 0x7E38u
+
 /* The front end's b%() table (runimage line 14380). */
 static const struct
 {
@@ -23,6 +27,37 @@ static const struct
   { "Code/DashBd2", 0x68C44 }, { "Code/Car_code", 0x5AC9C }, { "Code/Messages", 0x6C254 },
   { "Code/Control", 0x6DE54 },
 };
+
+int load_detect_build(const char *dir)
+{
+  static const char *const suffix[] = { "", ",ffd", ",154", ",400" };
+  char     path[512];
+  FILE    *f;
+  uint8_t  header[4];
+  size_t   i;
+  size_t   got;
+  uint32_t size;
+
+  f = NULL;
+  for (i = 0; f == NULL && i < sizeof suffix / sizeof suffix[0]; i++)
+  {
+    snprintf(path, sizeof path, "%s/Code/Control%s", dir, suffix[i]);
+    f = fopen(path, "rb");
+  }
+  if (f == NULL)
+    return SR_BUILD_UNKNOWN;
+  got = fread(header, 1, sizeof header, f);
+  fclose(f);
+  if (got != sizeof header)
+    return SR_BUILD_UNKNOWN;
+
+  size = unpack_size(header, sizeof header);
+  if (size == CONTROL_1994_SIZE)
+    return SR_BUILD_1994;
+  if (size == CONTROL_1998_SIZE)
+    return SR_BUILD_1998;
+  return SR_BUILD_UNKNOWN;
+}
 
 /* What PROCq and its callers set for a one-player race, slot 4 the player. */
 static const uint32_t setting[][2] =
@@ -215,6 +250,8 @@ int load_race(struct sr  *g,
   char     driver[16];
   uint32_t j;
 
+  if (g->build == SR_BUILD_UNKNOWN)
+    g->build = (enum sr_build)load_detect_build(dir);
   memset(g->mem, 0, ARC_MEM_SIZE);
   for (i = 0; i < sizeof code / sizeof code[0]; i++)
     if (load_file(g, dir, code[i].name, code[i].at) != 0)
