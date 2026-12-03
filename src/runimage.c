@@ -1684,6 +1684,11 @@ static int run(struct runimage *p)
   h = p->h;
   g = p->g;
   build = (enum sr_build)load_detect_build(h->dir);
+  if (build != SR_BUILD_1994 && build != SR_BUILD_1998)
+  {
+    fprintf(stderr, "%s: unsupported game build (Code/Control has an unknown size or is missing)\n", h->dir);
+    return 1;
+  }
   p->playing = NO_TUNE;
   p->ptr_x = -1;
   f = &p->f;

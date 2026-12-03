@@ -252,6 +252,11 @@ int load_race(struct sr  *g,
 
   if (g->build == SR_BUILD_UNKNOWN)
     g->build = (enum sr_build)load_detect_build(dir);
+  if (g->build != SR_BUILD_1994 && g->build != SR_BUILD_1998)
+  {
+    fprintf(stderr, "%s: unsupported game build (Code/Control has an unknown size or is missing)\n", dir);
+    return -1;
+  }
   memset(g->mem, 0, ARC_MEM_SIZE);
   for (i = 0; i < sizeof code / sizeof code[0]; i++)
     if (load_file(g, dir, code[i].name, code[i].at) != 0)
