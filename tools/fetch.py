@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Fetch the 1998 release of Stunt Racer 2000 and unpack it with RISC OS
-file type suffixes (",ffb" and so on), as the port's tools expect.
+"""Fetch a Stunt Racer 2000 release and unpack it with RISC OS file type
+suffixes (",ffb" and so on), as the port's tools expect.
 
-Usage: python3 -I tools/fetch.py [DEST]   (DEST defaults to orig/SR2000-1998)
+Usage: python3 -I tools/fetch.py [--1994] [DEST]
+       (defaults to the 1998 Zappo ZIP in orig/SR2000-1998)
 
-It needs curl(1) and either unzip(1) or 7-Zip: the archive is imploded, which
-Python's zipfile cannot decompress. The file types come from the SparkFS extra
-field (ID 0x4341: "ARC0", load address, exec address) of each entry. Text
-files (&FFF) get no suffix, as on HostFS.
+The 1998 ZIP needs curl(1) and either unzip(1) or 7-Zip. The 1994 ADFS image
+needs curl(1) and riscos-conv. The ZIP's file types come from the SparkFS extra
+field (ID 0x4341: "ARC0", load address, exec address). Text files (&FFF) get
+no suffix, as on HostFS.
 """
 
+import argparse
 import hashlib
 import os
 import shutil
@@ -24,6 +26,9 @@ URL = ("https://arcarc.nl/archive/Games/S/Stunt%20Racer%202000/"
        "%28Zappo%20Crack%29.zip")
 SHA256 = "ce65bc83c236cf0026673795913592e1561101e7d15e8903596195e1ab8b1252"
 TOP = "!Sr2000/"
+ADFS_URL = ("https://arcarc.nl/archive/Games/S/Stunt%20Racer%202000/"
+            "Stunt%20Racer%202000%20%281994%29%28Fourth%20Dimension%29"
+            "%28RPC%20compatible%29.adf")
 
 
 def filetype(extra):
@@ -39,12 +44,55 @@ def filetype(extra):
     return None
 
 
+def child_named(path, name):
+    """Find a child path without depending on the archive's letter case."""
+    wanted = name.casefold()
+    for entry in os.listdir(path):
+        if entry.casefold() == wanted:
+            return os.path.join(path, entry)
+    return None
+
+
 def main():
-    dest = sys.argv[1] if len(sys.argv) > 1 else "orig/SR2000-1998"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--1994", action="store_true", dest="release_1994",
+                        help="fetch and unpack the 1994 ADFS disc image")
+    parser.add_argument("dest", nargs="?", help="destination directory")
+    args = parser.parse_args()
+    dest = args.dest or ("orig/SR2000-1994" if args.release_1994
+                         else "orig/SR2000-1998")
     if os.path.exists(dest):
         sys.exit(f"{dest} already exists")
 
     with tempfile.TemporaryDirectory() as tmp:
+        if args.release_1994:
+            adf = os.path.join(tmp, "sr2000-1994.adf")
+            out = os.path.join(tmp, "out")
+            subprocess.run(["curl", "-fsSL", "-o", adf, ADFS_URL],
+                           check=True, shell=False)
+            if os.path.getsize(adf) != 1600 * 1024:
+                sys.exit("downloaded ADFS image is not 1600K")
+            # Do not pass -I here: it hides user-site packages installed by pip.
+            subprocess.run([sys.executable, "tools/unpack_adf.py",
+                            adf, out], check=True, shell=False)
+            application = child_named(out, "!SR2000")
+            extras = child_named(out, "Extras1")
+            if application is None or extras is None:
+                sys.exit("ADFS image is missing !SR2000 or Extras1")
+            extras_application = child_named(extras, "!SR2000")
+            tracks_s2 = (child_named(extras_application, "Tracks-S2")
+                         if extras_application is not None else None)
+            if tracks_s2 is None:
+                sys.exit("ADFS Extras1 is missing !SR2000/Tracks-S2")
+
+            os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
+            os.makedirs(dest)
+            for name in os.listdir(application):
+                shutil.move(os.path.join(application, name), dest)
+            shutil.move(tracks_s2, os.path.join(dest, "Tracks-S2"))
+            print(f"unpacked to {dest}")
+            return
+
         zpath = os.path.join(tmp, "sr2000.zip")
         out = os.path.join(tmp, "out")
         subprocess.run(["curl", "-fsSL", "-o", zpath, URL], check=True, shell=False)
