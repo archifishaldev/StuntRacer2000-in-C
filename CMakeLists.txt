@@ -91,7 +91,7 @@ endif()
 
 enable_testing()
 
-foreach(t unpack sound game)
+foreach(t unpack sound game mem)
   add_executable(test_${t} tests/test_${t}.c)
   target_link_libraries(test_${t} PRIVATE sr)
   add_test(NAME ${t} COMMAND test_${t} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
