@@ -40,11 +40,11 @@ Verification: unpacked `Code/DashBd2` and `Code/Names` match dump 00 byte for by
 | ----------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------- |
 | `Code/Code`                   | 228468              | Starts with a table of word offsets (`&24A18`, …). Data, not code. Not in dump 00 as a single block. |
 | `Code/Poly_Code`              | 106780              | Loaded at `&8F00` (dump 00 matches 106374/106780). Starts with an offset table.                      |
-| `Code/Control`                | 31992 (1998: 32312) | Strings include "Arctic", "Lunar", "Transport".                                                      |
+| `Code/Control`                | 32328 (1998: 32312) | Strings include "Arctic", "Lunar", "Transport".                                                      |
 | `Code/Car_code`               | 25000               | ARM code. Starts with a branch table (`B` …).                                                        |
 | `Code/DashBd1`                | 31716               | Dashboard graphics, at `&61058` in dump 00.                                                          |
 | `Code/DashBd2`                | 13832               | Dashboard graphics, at `&68C44` in dump 00.                                                          |
-| `Code/Messages`               | 6637                | Text in a custom character encoding. Capitals appear shifted (`&EDERATION`).                         |
+| `Code/Messages`               | 6637                | Eight offset-indexed message entries in a custom character encoding. The 1994 and 1998 offset tables match; entries 0–3 use the same glyph codes, while some glyph codes in entries 4–7 are three higher in 1994. |
 | `Code/Names`                  | 1632                | Driver names and HUD labels ("Walter WingNut", …).                                                   |
 | `Tracks-S1/TrackNN`           | 25936 each          | 17 tracks (11–44, 51) plus 97 and 98. At `&5444C` in dump 00 (track 11).                             |
 | `Tracks-S1/RecNN`             | 24936 each          | One per track. At `&75CCC` in dump 00. Probably AI or demo driving data.                             |

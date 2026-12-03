@@ -8,9 +8,18 @@ The race code is translated routine by routine from the original ARM code and ke
 
 ## The game files
 
-The port targets the 1998 release of the game (the one with `Tracks-S2`, `Drivers` and the recorder). Copy the game's application directory somewhere on disc. The port needs the directory that holds `Code`, `Intro`, `Pictures` and `Tracks-S1` (and `Tracks-S2` for the second series). RISC OS file type suffixes such as `,ffd`, `,154` and `,ff9` on the file names are fine.
+The port supports the 1998 release and the 1994 RPC-compatible release. It detects the release from `Code/Control` when it starts. Copy the game's application directory somewhere on disc. The port needs the directory that holds `Code`, `Intro`, `Pictures` and `Tracks-S1` (and `Tracks-S2` for the second series). RISC OS file type suffixes such as `,ffd`, `,154` and `,ff9` on the file names are fine.
 
 `python3 -I tools/fetch.py` downloads the 1998 release from the Archimedes software archive at arcarc.nl and unpacks it into `orig/SR2000-1998`, with the file type suffixes the tools expect. It needs `curl` and either `unzip` or 7-Zip (`7z`) on `PATH`.
+
+The 1994 ADFS extractor needs [`riscos-conv`](https://pypi.org/project/riscos-conv/) installed in the same Python interpreter used to run `fetch.py`:
+
+```sh
+python3 -m pip install riscos-conv
+python3 -I tools/fetch.py --1994
+```
+
+This downloads the 1994 RPC-compatible 1600K ADFS image and unpacks the `!SR2000` application directly into `orig/SR2000-1994`. It also adds `Tracks-S2` from the disc's `Extras1` directory. The extractor subprocess intentionally does not use `-I`, so it can see packages installed for that interpreter.
 
 To check which release you have, run `cksum` on these files (the type suffix does not matter):
 
@@ -18,14 +27,14 @@ To check which release you have, run `cksum` on these files (the type suffix doe
 cd path/to/SR2000 && cksum Code/Code* Code/Car_code* Code/Control* Code/Icons*
 ```
 
-| File            | 1998 release     | 1993 release     |
+| File            | 1998 release     | 1994 release     |
 | --------------- | ---------------- | ---------------- |
 | `Code/Code`     | 3456400331 84047 | 1802062583 83168 |
 | `Code/Car_code` | 2901346357 16994 | 2222089404 17008 |
 | `Code/Control`  | 4260441003 17841 | 94816181 17631   |
 | `Code/Icons`    | 3194186117 32256 | 692129163 31868  |
 
-The port is tested against the 1998 figures. The 1993 release has no `Tracks-S2`.
+These checksums distinguish the two supported asset sets.
 
 ## Building
 
