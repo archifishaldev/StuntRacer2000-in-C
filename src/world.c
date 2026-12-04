@@ -121,7 +121,7 @@ static struct hit h_bank(struct sr *g,
   if (d < 0xD24000 || d > 0x1324000)
     return r;
   r.type = -1;
-  r.h = rd32(g, 0x26C5Cu + (uint32_t)asr(d - 0xD24000, 12) * 4);
+  r.h = rd32(g, A_26C5C + (uint32_t)asr(d - 0xD24000, 12) * 4);
   return r;
 }
 
@@ -344,7 +344,7 @@ static struct hit handler(struct sr *g,
   case 0x28520:
     return h_square(x, y, 0x200, -2);
   case 0x29FFC:   /* only while [&3CA60] >= -&80 */
-    if (rd32(g, 0x3CA60) < -0x80)
+    if (rd32(g, A_3CA60) < -0x80)
       return r;
     return h_square(x, y, 0x400, -7);
   case 0x28550:
@@ -766,10 +766,10 @@ static void insert_matrix(struct sr *g)
   uint32_t a;
   int      i;
 
-  out = 0x25594;
+  out = M_MATRIX;
   for (i = 0; i < 3; i++)
   {
-    a = (uint32_t)rd32(g, 0x255C4u + (uint32_t)i * 4);
+    a = (uint32_t)rd32(g, M_ANGLES + (uint32_t)i * 4);
     wr32(g, out, rd32(g, COS + a));
     wr32(g, out + 4, rd32(g, COS + a + 0x5A0));
     wr32(g, out + 8, rd32(g, SIN + a));
@@ -812,7 +812,7 @@ static uint32_t copy_model(struct sr *g,
   }
   src += 48;
   dst += 48;
-  m = 0x25594;
+  m = M_MATRIX;
   for (; n >= 0; n--, src += 12, dst += 12)
   {
     v0 = rd32(g, src);
@@ -834,9 +834,9 @@ static void model_slot(struct sr *g, uint32_t dst)
 {
   int32_t k;
 
-  k = rd32(g, 0x2439C);
+  k = rd32(g, A_2439C);
   wrptr(g, MODELS + (uint32_t)k * 4, dst);
-  wr32(g, 0x2439C, k + 1);
+  wr32(g, A_2439C, k + 1);
 }
 
 static void add_record(struct sr *g, int32_t x, int32_t y, int32_t z)
@@ -844,13 +844,13 @@ static void add_record(struct sr *g, int32_t x, int32_t y, int32_t z)
   int32_t  n;
   uint32_t r;
 
-  n = rd32(g, 0x249AC) + 1;
-  wr32(g, 0x249AC, n);
+  n = rd32(g, S_COUNT) + 1;
+  wr32(g, S_COUNT, n);
   r = TRACK + (uint32_t)n * 20;
   wr32(g, r, x);
   wr32(g, r + 4, y);
   wr32(g, r + 8, z);
-  wr32(g, r + 12, rd32(g, 0x2439C) - 1);
+  wr32(g, r + 12, rd32(g, A_2439C) - 1);
 }
 
 /* &244E4: add a rotated copy of model `type` at (x, y, z) to the frame's
@@ -876,41 +876,41 @@ void world_insert(struct sr *g,
   uint32_t src;
   uint32_t dst;
 
-  if (rd32(g, 0x249AC) >= 0x1F4)
+  if (rd32(g, S_COUNT) >= 0x1F4)
     return;
-  wr32(g, 0x2437C, z);
-  wrptr(g, 0x243A8, ret);
+  wr32(g, A_2437C, z);
+  wrptr(g, A_243A8, ret);
   lim = (type == 4 || type == 5) ? 0x800000 : 0x400000;
   far = d1;
   if (far < d2)
     far = d2;
   if (far < d3)
     far = d3;
-  wr32(g, 0x2438C, type);
-  wr32(g, 0x24390, far <= lim ? type : far);
-  wr32(g, 0x243AC, far <= lim ? 1 : 2);
-  wr32(g, 0x255C4, a2);
-  wr32(g, 0x255C8, a1);
-  wr32(g, 0x255CC, a0);
+  wr32(g, A_2438C, type);
+  wr32(g, A_24390, far <= lim ? type : far);
+  wr32(g, A_243AC, far <= lim ? 1 : 2);
+  wr32(g, M_ANGLES, a2);
+  wr32(g, A_255C8, a1);
+  wr32(g, A_255CC, a0);
   insert_matrix(g);
 
-  src = rdptr(g, 0x243B4u + (uint32_t)rd32(g, 0x24390) * 4);
-  model_slot(g, rdptr(g, 0x24394));
-  dst = copy_model(g, src, rdptr(g, 0x24394), 0);
+  src = rdptr(g, A_243B4 + (uint32_t)rd32(g, A_24390) * 4);
+  model_slot(g, rdptr(g, A_24394));
+  dst = copy_model(g, src, rdptr(g, A_24394), 0);
   if (dst >= 0x4A74C)   /* &24360: display list full */
   {
-    wr32(g, 0x2439C, rd32(g, 0x2439C) - 1);
+    wr32(g, A_2439C, rd32(g, A_2439C) - 1);
     return;
   }
-  wrptr(g, 0x24394, dst);
+  wrptr(g, A_24394, dst);
   add_record(g, x, y, z);
-  if (type >= 3 || rd32(g, 0x2437C) > 0)
+  if (type >= 3 || rd32(g, A_2437C) > 0)
     return;
 
-  src = rdptr(g, 0x24480u + (uint32_t)type * 4);
-  model_slot(g, rdptr(g, 0x24394));
-  dst = copy_model(g, src, rdptr(g, 0x24394), 1);
-  wrptr(g, 0x24394, dst);
+  src = rdptr(g, A_24480 + (uint32_t)type * 4);
+  model_slot(g, rdptr(g, A_24394));
+  dst = copy_model(g, src, rdptr(g, A_24394), 1);
+  wrptr(g, A_24394, dst);
   add_record(g, x, y, 0);
 }
 
@@ -919,7 +919,7 @@ void world_insert(struct sr *g,
  */
 static void anim_frame(struct sr *g, int32_t frame, int32_t slot)
 {
-  wrptr(g, rdptr(g, 0x29D28) + (uint32_t)slot * 4, rdptr(g, 0x29CF8u + (uint32_t)frame * 4));
+  wrptr(g, rdptr(g, A_29D28) + (uint32_t)slot * 4, rdptr(g, A_29CF8 + (uint32_t)frame * 4));
 }
 
 /* The wave height used by &2B4B0: positive halves, negative grow by half. */
@@ -941,15 +941,15 @@ static void anim_wave(struct sr *g)
   int32_t  ip;
   int32_t  h;
 
-  a = rd32(g, 0x2B4A0) + rd32(g, 0x2B4A4);
+  a = rd32(g, A_2B4A0) + rd32(g, A_2B4A4);
   if (a < 0)
     a += 0x1680;
   if (a > 0x1680)
     a -= 0x1680;
-  wr32(g, 0x2B4A0, a);
-  sl = rdptr(g, 0x2B4A8);
-  fp = rdptr(g, 0x2B4AC);
-  sb = rd32(g, 0x2B49C);
+  wr32(g, A_2B4A0, a);
+  sl = rdptr(g, A_2B4A8);
+  fp = rdptr(g, A_2B4AC);
+  sb = rd32(g, A_2B49C);
   for (ip = 0x13; ip >= 0; ip--)
   {
     h = wave(rd32(g, fp + (uint32_t)a));
@@ -963,13 +963,13 @@ static void anim_wave(struct sr *g)
     wr32(g, sl + 0x74, h);
     sl += 0xC0;
   }
-  h = wave(rd32(g, fp + (uint32_t)rd32(g, 0x2B4A0)));
+  h = wave(rd32(g, fp + (uint32_t)rd32(g, A_2B4A0)));
   wr32(g, sl + 0x68, h);
   wr32(g, sl + 0x74, h);
   sl += 0xC0;
   wr32(g, sl + 0x80, h);
   wr32(g, sl + 0x8C, h);
-  a = asr(rd32(g, 0x2B4A0), 9);
+  a = asr(rd32(g, A_2B4A0), 9);
   anim_frame(g, a > 10 ? 10 : a, 3);
 }
 
@@ -982,15 +982,15 @@ static void anim_ramp(struct sr *g)
   int32_t  v;
   uint32_t m;
 
-  a = rd32(g, 0x2B574) + rd32(g, 0x2B578);
-  v = rd32(g, 0x2B578);
+  a = rd32(g, A_2B574) + rd32(g, A_2B578);
+  v = rd32(g, A_2B578);
   if (a >= 0)
     v = -0x100;
   if (a <= -0x1400)
     v = 0x400;
-  wr32(g, 0x2B574, a);
-  wr32(g, 0x2B578, v);
-  m = rdptr(g, 0x2B57C);
+  wr32(g, A_2B574, a);
+  wr32(g, A_2B578, v);
+  m = rdptr(g, A_2B57C);
   wr32(g, m + 0x28, a);
   wr32(g, m + 0x34, a);
   wr32(g, m + 0x40, a);
@@ -1006,13 +1006,13 @@ static void anim_ramp(struct sr *g)
   a -= 0x200;
   wr32(g, m + 0xA0, a);
   wr32(g, m + 0xAC, a);
-  if (rd32(g, 0x2B578) > 0)
+  if (rd32(g, A_2B578) > 0)
   {
     a = 0;
   }
   else
   {
-    a = asr(rd32(g, 0x2B574) + 0x1400, 9) + 1;
+    a = asr(rd32(g, A_2B574) + 0x1400, 9) + 1;
     if (a > 10)
       a = 10;
   }
@@ -1028,21 +1028,21 @@ static void anim_bridge(struct sr *g)
   int32_t  h;
   uint32_t m;
 
-  a = rd32(g, 0x2B634) - 0x28;
+  a = rd32(g, A_2B634) - 0x28;
   if (a < 0)
     a += 0x1680;
-  wr32(g, 0x2B634, a);
-  h = (int32_t)((uint32_t)rd32(g, rdptr(g, 0x2B638) + ((uint32_t)a & ~3u)) << 3) - 0x4000;
+  wr32(g, A_2B634, a);
+  h = (int32_t)((uint32_t)rd32(g, rdptr(g, A_2B638) + ((uint32_t)a & ~3u)) << 3) - 0x4000;
   if (h > 0)
     h = 0;
-  m = rdptr(g, 0x2B63C);
+  m = rdptr(g, A_2B63C);
   wr32(g, m + 0x70, h);
   wr32(g, m + 0x7C, h);
   if (h < -0x8000)
     h = -0x8001;
   wr32(g, m + 0x58, h);
   wr32(g, m + 0x64, h);
-  a = rd32(g, 0x2B634) - 0x1E0;
+  a = rd32(g, A_2B634) - 0x1E0;
   if (a < 0 || a > 0x780)
   {
     a = 0;
@@ -1094,13 +1094,13 @@ void world_map(struct sr *g,
   int      i;
   uint32_t idx;
 
-  wr32(g, 0x25B58, zoom);
-  wr32(g, 0x25B5C, x0);
-  wr32(g, 0x25B60, y0);
-  wr32(g, 0x25B64, marker);
-  wr32(g, 0x25B70, small);
-  wrptr(g, 0x25E20, r0);
-  n = rd32(g, 0x249B0);
+  wr32(g, A_25B58, zoom);
+  wr32(g, A_25B5C, x0);
+  wr32(g, A_25B60, y0);
+  wr32(g, A_25B64, marker);
+  wr32(g, A_25B70, small);
+  wrptr(g, A_25E20, r0);
+  n = rd32(g, A_249B0);
   obj = TRACK;
   do
   {
@@ -1114,10 +1114,10 @@ void world_map(struct sr *g,
       v = m + 0x30;
       if (marker != 0)
       {
-        wr32(g, 0x25B68, ~(ox >> zoom));
-        wr32(g, 0x25B6C, oy >> zoom);
+        wr32(g, A_25B68, ~(ox >> zoom));
+        wr32(g, A_25B6C, oy >> zoom);
       }
-      out = 0x4AFF8;
+      out = VERTS;
       do    /* &25C10 */
       {
         h = rd32(g, v + 8) >> zoom;
@@ -1136,9 +1136,9 @@ void world_map(struct sr *g,
         v += 16;
         if (k <= 0x1000)
           continue;
-        pts = 0x4A764;
-        px = rd32(g, 0x4AFF0 + (a & 0xFF) * 8);
-        py = rd32(g, 0x4AFF0 + (a & 0xFF) * 8 + 4);
+        pts = FACEV;
+        px = rd32(g, A_4AFF0 + (a & 0xFF) * 8);
+        py = rd32(g, A_4AFF0 + (a & 0xFF) * 8 + 4);
         wr32(g, pts, px);
         wr32(g, pts + 4, py);
         pts += 8;
@@ -1153,8 +1153,8 @@ void world_map(struct sr *g,
         }
         else
         {
-          wr32(g, pts, rd32(g, 0x4AFF0 + idx * 8));
-          wr32(g, pts + 4, rd32(g, 0x4AFF0 + idx * 8 + 4));
+          wr32(g, pts, rd32(g, A_4AFF0 + idx * 8));
+          wr32(g, pts + 4, rd32(g, A_4AFF0 + idx * 8 + 4));
           pts += 8;
           k = 2;
           for (i = 2; i < 8; i++)
@@ -1162,19 +1162,19 @@ void world_map(struct sr *g,
             idx = (i < 4 ? a >> (8 * i) : b >> (8 * (i - 4))) & 0xFF;
             if (idx == 0 || idx > 0xE6)
               break;
-            wr32(g, pts, rd32(g, 0x4AFF0 + idx * 8));
-            wr32(g, pts + 4, rd32(g, 0x4AFF0 + idx * 8 + 4));
+            wr32(g, pts, rd32(g, A_4AFF0 + idx * 8));
+            wr32(g, pts + 4, rd32(g, A_4AFF0 + idx * 8 + 4));
             pts += 8;
             k++;
           }
         }
         if (k != 2)
-          model_poly(g, 0x4A764, colour, k);
+          model_poly(g, FACEV, colour, k);
       }
       while (--faces >= 0);
     }
     if (marker != 0)  /* &25DD4: the last origin set, even for a model skipped */
-      poly_plot(g, rd32(g, 0x25B68), rd32(g, 0x25B6C), 0xFF);
+      poly_plot(g, rd32(g, A_25B68), rd32(g, A_25B6C), 0xFF);
     obj += 0x14;
   }
   while (--n >= 0);

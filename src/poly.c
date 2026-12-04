@@ -13,15 +13,6 @@
 #include "fixmath.h"
 #include "mem.h"
 
-#define P_SCREEN 0xC68Cu
-#define P_W 0xC690u
-#define P_H 0xC694u
-#define P_TOP 0xC698u
-#define P_BOTTOM 0xC69Cu
-#define P_PTS 0xC6A0u
-#define P_COLOUR 0xC6A4u
-#define EDGE_L 0xB824u
-#define EDGE_R 0xB828u
 #define ROW 0xA0
 
 static int32_t shl(int32_t v, int n)
@@ -457,7 +448,7 @@ void poly_ellipse(struct sr *g,
   step = arc_div(0x40000, ry);
   for (i = 0; i <= ry; i++)
   {
-    dx = asr((int32_t)((uint32_t)rd32(g, 0xC048u + (uint32_t)asr((int32_t)((uint32_t)i * (uint32_t)step), 10) * 4) * (uint32_t)sx), 10);
+    dx = asr((int32_t)((uint32_t)rd32(g, A_0C048 + (uint32_t)asr((int32_t)((uint32_t)i * (uint32_t)step), 10) * 4) * (uint32_t)sx), 10);
     l = clamp(x - dx, w);
     r = clamp(x + dx, w);
     row = y + i;

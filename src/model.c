@@ -18,33 +18,6 @@
 #include "mem.h"
 #include "poly.h"
 
-#define M_TYPE 0x24FB4u
-#define M_CAM_NEG 0x24FB8u
-#define M_COUNTER 0x24FC8u
-#define M_VIEW 0x24DDCu
-#define M_NEAR 0x25454u
-#define M_CULL 0x25458u
-#define M_NVERT 0x25468u
-#define M_FAR 0x2546Cu
-#define M_MATRIX 0x25594u
-#define M_ANGLES 0x255C4u
-#define M_FACES 0x255D0u
-#define M_COLOUR 0x255ECu
-#define M_CAM 0x255F8u
-#define M_DIST 0x25604u
-#define M_ELL_X 0x25F60u
-#define M_ELL_Y 0x25F64u
-#define M_BALL 0x25EA4u
-#define M_SCALE 0x26270u
-#define M_SHIFT 0x26274u
-#define MODELS 0x2B8CCu
-#define SIN 0x524E4u
-#define COS 0x51F44u
-#define VERTS 0x4AFF8u
-#define VERT1 0x4AFE8u
-#define FACEV 0x4A764u
-#define PROJ 0x4B888u
-#define PTAB 0x4BB5Cu
 
 static int32_t mul12(int32_t a, int32_t b)
 {
@@ -73,10 +46,10 @@ void model_matrix_from(struct sr *g, uint32_t angles, uint32_t m)
   for (i = 0; i < 3; i++)
   {
     o = rd32(g, angles + (uint32_t)i * 4);
-    wr32(g, m, rd32(g, SIN + (uint32_t)o));
-    wr32(g, m + 4, rd32(g, SIN + (uint32_t)o + 0x5A0));
-    wr32(g, m + 8, rd32(g, COS + (uint32_t)o));
-    wr32(g, m + 12, rd32(g, COS + (uint32_t)o + 0x5A0));
+    wr32(g, m, rd32(g, COS + (uint32_t)o));
+    wr32(g, m + 4, rd32(g, COS + (uint32_t)o + 0x5A0));
+    wr32(g, m + 8, rd32(g, SIN + (uint32_t)o));
+    wr32(g, m + 12, rd32(g, SIN + (uint32_t)o + 0x5A0));
     m += 16;
   }
 }
@@ -696,12 +669,6 @@ void model_draw(struct sr *g, uint32_t e)
  * the next node) in the buffer at &23238, linked from the largest key (the
  * furthest model) down to the smallest.
  */
-#define L_USED 0x23224u
-#define L_MAX 0x23228u
-#define L_HEAD 0x2322Cu
-#define L_MIN 0x23230u
-#define L_MINNODE 0x23234u
-#define L_BUF 0x23238u
 
 /* &2313C */
 void model_sort_reset(struct sr *g)
@@ -804,21 +771,6 @@ static void ball_tick(struct sr *g)
   wr32(g, M_BALL + 4, step);
 }
 
-#define S_NOSKY 0x2499Cu
-#define S_FRAME 0x249A4u
-#define S_LIST 0x249A8u
-#define S_COUNT 0x249ACu
-#define S_SKY 0x249C0u
-#define S_SKY_LEVEL 0x249C4u
-#define S_FILL 0x249D0u
-#define S_SCREEN 0x249E0u
-#define S_TIMER 0x249E4u
-#define S_CAMERA 0x249FCu
-#define S_CULLED 0x24A10u
-#define S_SORTED 0x24DD4u
-#define S_VIEW_SRC 0x230DCu
-#define S_POS 0x24E70u
-#define S_RAW 0x24E7Cu
 
 /* &24E88 (and &5D184 for the radar): rotate the (x, y, z) at out + 12 by the
  * matrix m into out as (x, depth, y).
@@ -883,13 +835,13 @@ void model_scene(struct sr *g,
 
   poly_window(g, screen, w, h);
   wrptr(g, S_SKY, (uint32_t)sky);
-  wr32(g, 0x25E0C, h);
-  wr32(g, 0x25E10, w);
-  wr32(g, 0x25FF8, h);
-  wr32(g, 0x25FFC, w);
+  wr32(g, A_25E0C, h);
+  wr32(g, A_25E10, w);
+  wr32(g, A_25FF8, h);
+  wr32(g, A_25FFC, w);
   wr32(g, S_FILL, (h + 1) * 160);
-  wrptr(g, 0x25E20, screen);
-  wrptr(g, 0x26004, screen);
+  wrptr(g, A_25E20, screen);
+  wrptr(g, A_26004, screen);
   wrptr(g, S_SCREEN, screen);
   wr32(g, M_ANGLES, a0);
   wr32(g, M_ANGLES + 4, a1);
@@ -908,7 +860,7 @@ void model_scene(struct sr *g,
   sl = sky;
   if (rd32(g, S_NOSKY) == 0)
   {
-    p = rdptr(g, 0x25E20);
+    p = rdptr(g, A_25E20);
     end = p + (uint32_t)rd32(g, S_FILL);
     do
     {
@@ -1000,11 +952,11 @@ void model_scene(struct sr *g,
     /* &24E28 */
     wr32(g, S_POS + 4, mul12(rd32(g, S_RAW + 4), rd32(g, M_MATRIX)) + mul12(rd32(g, S_RAW), rd32(g, M_MATRIX + 4)));
     depth = rd32(g, S_POS + 4);
-    if (rd32(g, SIN + (uint32_t)rd32(g, M_ANGLES + 4)) < 0)
+    if (rd32(g, COS + (uint32_t)rd32(g, M_ANGLES + 4)) < 0)
       depth = (int32_t)(0u - (uint32_t)depth);
-    t = asr((int32_t)((uint32_t)iabs(rd32(g, hd + 0x24)) * (uint32_t)iabs(rd32(g, SIN + (uint32_t)rd32(g, M_ANGLES)))), 12) +
+    t = asr((int32_t)((uint32_t)iabs(rd32(g, hd + 0x24)) * (uint32_t)iabs(rd32(g, COS + (uint32_t)rd32(g, M_ANGLES)))), 12) +
         asr((int32_t)((uint32_t)iabs(rd32(g, hd + 0x1C)) *
-                      (uint32_t)iabs(rd32(g, SIN + 0x5A0 + (uint32_t)rd32(g, M_ANGLES)))), 12);
+                      (uint32_t)iabs(rd32(g, COS + 0x5A0 + (uint32_t)rd32(g, M_ANGLES)))), 12);
     key = depth + iabs(t);
     if (camz <= 0 && cull == 5)
       continue;

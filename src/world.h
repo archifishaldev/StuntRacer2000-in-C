@@ -5,18 +5,11 @@
 
 #include <stdint.h>
 
+#include "addr.h"
+
 struct sr;
 
-#define TRACK 0x5444Cu    /* track buffer */
-#define MODELS 0x2B8CCu   /* 256 model pointers */
-#define SIN 0x51F44u    /* sine, 4096 = 1.0, &5A0 entries per turn, indexed by byte offset */
-#define COS 0x524E4u
-
 /* Collision results, written by world_probe (&23CB4). */
-#define PROBE_Z 0x23CA0u  /* minus the probe height */
-#define PROBE_TYPE 0x23CA4u /* 1 = nothing, 0 = surface, negative = special */
-#define PROBE_H 0x23CA8u  /* surface height */
-#define PROBE_N 0x23CACu  /* handler calls + 1 */
 
 void world_probe(struct sr *g, int32_t x, int32_t y, int32_t z);
 void world_insert(struct sr *g,

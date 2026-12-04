@@ -11,7 +11,6 @@
 #include "mem.h"
 #include "unpack.h"
 
-#define TRAILER 0x5A84Cu  /* the last 336 bytes of the track file */
 
 /* Control's unpacked lengths distinguish the 1994 and 1998 layouts. */
 #define CONTROL_1994_SIZE 0x7E48u
@@ -25,7 +24,7 @@ static const struct
 } code[] =
 {
   { "Code/Poly_Code", 0x8F00 }, { "Code/Code", 0x23028 }, { "Code/DashBd1", 0x61058 },
-  { "Code/DashBd2", 0x68C44 }, { "Code/Car_code", 0x5AC9C }, { "Code/Messages", 0x6C254 },
+  { "Code/DashBd2", 0x68C44 }, { "Code/Car_code", 0x5AC9C }, { "Code/Messages", A_6C254 },
   { "Code/Control", 0x6DE54 },
 };
 
@@ -68,17 +67,17 @@ static const uint32_t setting[][2] =
   { R_P2, 0xFF },  /* no player 2 */
   { R_PLAYERS, 1 },   /* players */
   { R_VIEW, 4 },   /* the slot the view follows */
-  { 0x7BDE0, 4 },   /* copies kept with the recording */
-  { 0x7BDDC, 4 },
+  { A_7BDE0, 4 },   /* copies kept with the recording */
+  { A_7BDDC, 4 },
   { R_LIVE, 2 },   /* a live race */
-  { 0x6F73C, 2 },
-  { 0x70BE8, 1 },   /* !xk%: computer cars race */
-  { 0x6F068, 0x6C254 }, /* the Messages file */
+  { A_6F73C, 2 },
+  { A_70BE8, 1 },   /* !xk%: computer cars race */
+  { 0x6F068, A_6C254 }, /* the Messages file */
   { 0x6FCA8, 7 },   /* the screen mode's palette entries */
   { 0x6FC40, 1 },
   { 0x6FC4C, 1 },
   { 0x74928, 7 },
-  { 0x710E4, 1 },
+  { A_710E4, 1 },
 };
 
 /* Unpack dir/name, trying the host file type suffixes, to dst (cap bytes).
@@ -227,14 +226,14 @@ void load_cars(struct sr *g)
 
   for (j = 0; j < 24; j += 4)
   {
-    wr32(g, 0x6FB54 + j, rd32(g, 0x7BD14 + j));
-    wr32(g, 0x6FB6C + j, rd32(g, 0x7BD2C + j));
-    wr32(g, 0x6FB84 + j, rd32(g, 0x7BD5C + j));
-    wr32(g, 0x6FB9C + j, rd32(g, 0x7BD44 + j));
-    wr32(g, 0x6FBB4 + j, rd32(g, 0x7BD74 + j));
-    wr32(g, 0x6FBCC + j, rd32(g, 0x7BD8C + j));
-    wr32(g, 0x6FBE4 + j, rd32(g, 0x7BDA4 + j));
-    wr32(g, 0x6FBFC + j, rd32(g, 0x7BDBC + j));
+    wr32(g, A_6FB54 + j, rd32(g, A_7BD14 + j));
+    wr32(g, A_6FB6C + j, rd32(g, A_7BD2C + j));
+    wr32(g, A_6FB84 + j, rd32(g, A_7BD5C + j));
+    wr32(g, A_6FB9C + j, rd32(g, A_7BD44 + j));
+    wr32(g, A_6FBB4 + j, rd32(g, A_7BD74 + j));
+    wr32(g, A_6FBCC + j, rd32(g, A_7BD8C + j));
+    wr32(g, A_6FBE4 + j, rd32(g, A_7BDA4 + j));
+    wr32(g, A_6FBFC + j, rd32(g, A_7BDBC + j));
   }
 }
 
@@ -263,7 +262,7 @@ int load_race(struct sr  *g,
     if (load_file(g, dir, code[i].name, code[i].at) != 0)
       return -1;
   snprintf(file, sizeof file, "Tracks-S%d/Track%d%d", series, league, track);
-  if (load_file(g, dir, file, 0x5444C) != 0)
+  if (load_file(g, dir, file, TRACK) != 0)
     return -1;
   renamed = rd8(g, TRAILER + 16) != series || rd8(g, TRAILER + 17) != league || rd8(g, TRAILER + 18) != track;
   snprintf(file, sizeof file, "Tracks-S%d/Rec%d%d", series, league, track);
@@ -274,16 +273,16 @@ int load_race(struct sr  *g,
    * loads no Rec file.
    */
   if (league != 9)
-    renamed |= rd32(g, 0x7BD10) != series || rd32(g, 0x7BD0C) != league || rd32(g, 0x7BD08) != track;
+    renamed |= rd32(g, A_7BD10) != series || rd32(g, A_7BD0C) != league || rd32(g, A_7BD08) != track;
 
   /* FNi: the track's settings from its trailer */
-  wr32(g, 0x249B0, rd32(g, TRAILER));   /* objects before the cars' */
-  wr32(g, 0x710EC, rd32(g, TRAILER + 8)); /* animation speed */
-  wr32(g, 0x6FCA0, rd8(g, TRAILER + 12));
-  wr32(g, 0x70260, rd8(g, TRAILER + 13));
-  wr32(g, 0x5ACC4, rd8(g, TRAILER + 4));  /* PROCq: !Ca% = ?Ma% */
+  wr32(g, A_249B0, rd32(g, TRAILER));   /* objects before the cars' */
+  wr32(g, A_710EC, rd32(g, TRAILER + 8)); /* animation speed */
+  wr32(g, A_6FCA0, rd8(g, TRAILER + 12));
+  wr32(g, A_70260, rd8(g, TRAILER + 13));
+  wr32(g, A_5ACC4, rd8(g, TRAILER + 4));  /* PROCq: !Ca% = ?Ma% */
   for (j = 0; j < 20; j += 4)   /* the checkpoint order */
-    wr32(g, 0x6FB34 + j, rd32(g, TRAILER + 64 + j));
+    wr32(g, A_6FB34 + j, rd32(g, TRAILER + 64 + j));
   load_cars(g);
   for (i = 0; i < sizeof setting / sizeof setting[0]; i++)
     wr32(g, setting[i][0], (int32_t)setting[i][1]);
@@ -296,7 +295,7 @@ int load_race(struct sr  *g,
   for (s = 0; s < 6; s++)
   {
     snprintf(driver, sizeof driver, s == 4 ? "PLAYER" : "DRIVER %u", (unsigned)s + 1);
-    load_name(g, 0x70B88 + s * 16, driver);
+    load_name(g, A_70B88 + s * 16, driver);
   }
   return renamed ? -2 : 0;
 }

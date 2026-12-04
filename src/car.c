@@ -15,15 +15,6 @@
 #define F(o) rd32(g, car + (o))
 #define S(o, v) wr32(g, car + (o), (v))
 
-#define G_CAR 0x5BF58u    /* car being updated */
-#define G_AI 0x5BF68u   /* r1 of the call: 1 for computer cars */
-#define G_MODE 0x5C9D0u   /* copy of [&5ACC4]: 0..3, game mode */
-#define G_LOOP 0x5C500u   /* extra substeps left, -1 when none */
-#define G_RETRY 0x5C4FCu  /* set (to a PC value) after a probe retry */
-#define G_PROBE 0x5ACE8u  /* probe point and wheel offsets */
-#define P_LEFT 0x5C638u   /* (type, height) under each probe point */
-#define P_RIGHT 0x5C640u
-#define P_CENTRE 0x5C648u
 
 static int32_t shl(int32_t v, int n)
 {
@@ -78,12 +69,12 @@ int32_t car_angle(struct sr *g, int32_t fp, int32_t ip, uint32_t ret)
   int32_t r1;
   int32_t r6;
 
-  wrptr(g, 0x5D15C, ret);
+  wrptr(g, A_5D15C, ret);
   sb = iabs(fp);
   sl = iabs(ip);
   if (sb <= sl)
   {
-    r6 = rd32(g, 0x5E34Cu + (uint32_t)arc_div(shl(sb, 10), sl) * 4);
+    r6 = rd32(g, A_5E34C + (uint32_t)arc_div(shl(sb, 10), sl) * 4);
     if (ip <= 0)
     {
       r1 = 0xB40;
@@ -105,7 +96,7 @@ int32_t car_angle(struct sr *g, int32_t fp, int32_t ip, uint32_t ret)
   }
   else
   {
-    r6 = rd32(g, 0x5E34Cu + (uint32_t)arc_div(shl(sl, 10), sb) * 4);
+    r6 = rd32(g, A_5E34C + (uint32_t)arc_div(shl(sl, 10), sb) * 4);
     if (fp <= 0)
     {
       r1 = 0x10E0;
@@ -133,10 +124,10 @@ static void matrix(struct sr *g)
   uint32_t a;
   int      i;
 
-  out = 0x5D32C;
+  out = R_MATRIX;
   for (i = 0; i < 3; i++)
   {
-    a = (uint32_t)rd32(g, 0x5D2B4u + (uint32_t)i * 4);
+    a = (uint32_t)rd32(g, R_ANGLES + (uint32_t)i * 4);
     wr32(g, out, cos_at(g, a));
     wr32(g, out + 4, cos_at(g, a + 0x5A0));
     wr32(g, out + 8, sin_at(g, a));
@@ -153,20 +144,20 @@ static int32_t m12(int32_t a, int32_t b)
 /* &5D184: rotate (x, y, z) at &5D178 by the matrix into &5D16C..&5D174. */
 static void rotate(struct sr *g, int32_t x, int32_t y, int32_t z)
 {
-  const uint32_t m = 0x5D32C;
+  const uint32_t m = R_MATRIX;
   int32_t        out0;
   int32_t        y1;
   int32_t        z1;
 
-  wr32(g, 0x5D178, x);
-  wr32(g, 0x5D17C, y);
-  wr32(g, 0x5D180, z);
+  wr32(g, A_5D178, x);
+  wr32(g, A_5D17C, y);
+  wr32(g, A_5D180, z);
   out0 = m12(x, rd32(g, m + 12)) + m12(y, rd32(g, m + 8));
   y1 = m12(y, rd32(g, m)) + m12(x, rd32(g, m + 4));
-  wr32(g, 0x5D170, m12(y1, rd32(g, m + 28)) + m12(z, rd32(g, m + 24)));
+  wr32(g, A_5D170, m12(y1, rd32(g, m + 28)) + m12(z, rd32(g, m + 24)));
   z1 = m12(z, rd32(g, m + 16)) + m12(y1, rd32(g, m + 20));
-  wr32(g, 0x5D174, m12(z1, rd32(g, m + 32)) + m12(out0, rd32(g, m + 36)));
-  wr32(g, 0x5D16C, m12(out0, rd32(g, m + 44)) + m12(z1, rd32(g, m + 40)));
+  wr32(g, A_5D174, m12(z1, rd32(g, m + 32)) + m12(out0, rd32(g, m + 36)));
+  wr32(g, R_POS, m12(out0, rd32(g, m + 44)) + m12(z1, rd32(g, m + 40)));
 }
 
 /* &5AE2C: throw up to four sparks from the car into the particle slots at
@@ -190,18 +181,18 @@ static void sparks(struct sr *g, uint32_t car, int32_t kind)
   int32_t  fp;
   int      k;
 
-  wrptr(g, 0x5AF04, car);
-  wr32(g, 0x5AFF8, kind);
+  wrptr(g, A_5AF04, car);
+  wr32(g, A_5AFF8, kind);
   if (kind == 1)
   {
-    lr = rd32(g, 0x5ACDC);
+    lr = rd32(g, A_5ACDC);
     snd_attach(g, lr + 4, "EXPLODEMD2");
     snd_attach(g, lr + 2, "EXPLODEMD2");
     snd_control(g, lr + 4, -15, 0x800, 0);
     snd_control(g, lr + 2, -15, 0x600, 0);
-    wr32(g, 0x5AE20, 0x1E);
+    wr32(g, A_5AE20, 0x1E);
   }
-  if (rd32(g, 0x5AE20) == 0 && F(0x34) != 6)
+  if (rd32(g, A_5AE20) == 0 && F(0x34) != 6)
     S(0x54, F(0x54) | 2);
   r0 = F(0x28);
   r1 = F(0x2C);
@@ -221,13 +212,13 @@ static void sparks(struct sr *g, uint32_t car, int32_t kind)
       wr32(g, r3 + 4, r1);
       wr32(g, r3 + 8, r2);
       r3 += 12;
-      r6 = (uint32_t)rd32(g, 0x5AE24);
-      r7 = (uint32_t)rd32(g, 0x5AE28);
+      r6 = (uint32_t)rd32(g, A_5AE24);
+      r7 = (uint32_t)rd32(g, A_5AE28);
       r8 = r6 + ror(r7, r6);
       r6 = r7 ^ ror(r8, r6);
       r7 = r8 ^ ror(r6, r8);
-      wr32(g, 0x5AE24, (int32_t)r6);
-      wr32(g, 0x5AE28, (int32_t)r7);
+      wr32(g, A_5AE24, (int32_t)r6);
+      wr32(g, A_5AE28, (int32_t)r7);
       ip = asr((int32_t)r6, 11) & 0xFFF;
       lr = asr((int32_t)r7, 11) & 0xFFF;
       ip = (ip + asr(ip, 2) + asr(ip, 3)) & ~3;
@@ -242,7 +233,7 @@ static void sparks(struct sr *g, uint32_t car, int32_t kind)
       sl = asr(sl ^ lr, k);
       fp = asr(fp ^ ip, k);
       ip = 0xA;
-      if (rd32(g, 0x5AFF8) == 1)
+      if (rd32(g, A_5AFF8) == 1)
       {
         ip = r5 >= 2 ? 0x13C : 0x200;
         if (r5 == 2)
@@ -283,7 +274,7 @@ static void trackside_camera(struct sr *g, uint32_t car)
   r0 = asr(F(0x64), 10);
   r1 = asr(F(0x68), 10);
   r2 = asr(F(0x6C), 10);
-  r6 = rd32(g, 0x5A5D8);
+  r6 = rd32(g, A_5A5D8);
   r7 = 0x5A5DC;
   r8 = 0x100000;
   sb = r7;
@@ -458,10 +449,10 @@ static void controls(struct sr *g, uint32_t car)
   int32_t  lr;
   uint32_t o;
 
-  r3 = rd32(g, 0x5ACD0);
-  if (r3 != 0 && asr(F(0xEC), 6) + rd32(g, 0x5ACD8) == 0x384)
+  r3 = rd32(g, A_5ACD0);
+  if (r3 != 0 && asr(F(0xEC), 6) + rd32(g, A_5ACD8) == 0x384)
   {
-    wr32(g, 0x5ACD0, r3 - 1);
+    wr32(g, A_5ACD0, r3 - 1);
     bump(g, car);
   }
   r1 = F(0x54);
@@ -695,16 +686,16 @@ static void probe_ground(struct sr *g, uint32_t car)
 
   wr32(g, G_RETRY, 0);
 L5C3EC:
-  wr32(g, 0x5D2B4, 0x1680 - (int32_t)idx(F(0x58)));
-  wr32(g, 0x5D2B8, 0);
-  wr32(g, 0x5D2BC, 0);
+  wr32(g, R_ANGLES, 0x1680 - (int32_t)idx(F(0x58)));
+  wr32(g, A_5D2B8, 0);
+  wr32(g, A_5D2BC, 0);
   matrix(g);
   rotate(g, 0, 0x64, 0);
-  r6 = rd32(g, 0x5D16C);
-  r7 = rd32(g, 0x5D170);
+  r6 = rd32(g, R_POS);
+  r7 = rd32(g, A_5D170);
   rotate(g, 0x3C, 0, 0);
-  sb = rd32(g, 0x5D16C);
-  sl = rd32(g, 0x5D170);
+  sb = rd32(g, R_POS);
+  sl = rd32(g, A_5D170);
   r0 = asr(F(0x64), 10);
   r1 = asr(F(0x68), 10);
   r2 = asr(F(0x6C), 10) + asr(F(0x84), 12);
@@ -722,7 +713,7 @@ L5C3EC:
   if (t == -8 && rd32(g, G_RETRY) == 0 && F(0xA0) == -10 && F(0x84) <= 0)
   {
     S(0x68, F(0xC8));
-    wrptr(g, G_RETRY, 0x5C4FC); /* STR PC */
+    wrptr(g, G_RETRY, G_RETRY); /* STR PC */
     goto L5C3EC;
   }
   if (t == -10 && rd32(g, G_RETRY) == 0 && F(0xA0) == -8 && F(0x84) >= 0)
@@ -866,7 +857,7 @@ L5C140:
     if (r6 > 0x20000)
       r6 = 0x20000;
     r8 = 0x20000 - r6;
-    wr32(g, 0x5CF48, r6);
+    wr32(g, A_5CF48, r6);
     sl = r6 - 0x15400;
     if (sl < 0)
       sl = 0;
@@ -891,7 +882,7 @@ L5C140:
       fp = 0x200000;
     if (fp < -0x200000)
       fp = -0x200001;
-    wr32(g, 0x5CF4C, fp);
+    wr32(g, A_5CF4C, fp);
     S(0xE8, F(0xE8) + fp);
     if (F(0x5C) == 0)
     {
@@ -1265,7 +1256,7 @@ static void draw(struct sr *g, uint32_t car)
     }
     if (ip <= 0x400 && ip > -100)
       ip = -101;
-    wr32(g, 0x5CE7C, ip);
+    wr32(g, A_5CE7C, ip);
     S(0x00, r7);
     S(0x04, r8);
     S(0x08, sb);
@@ -1273,26 +1264,26 @@ static void draw(struct sr *g, uint32_t car)
     S(0x10, fp);
     S(0x14, ip);
   }
-  if (rd32(g, 0x5ACA8) != 1) /* &5CE24 */
+  if (rd32(g, A_5ACA8) != 1) /* &5CE24 */
     world_insert(g, F(0x1C), F(0x20), F(0x24), F(0x28), F(0x2C), asr(F(0x6C), 10),
-                 0, 0, rd32(g, 0x5ACA8), F(0x34), 0x5CE70);
+                 0, 0, rd32(g, A_5ACA8), F(0x34), 0x5CE70);
 }
 
 void car_update(struct sr *g, uint32_t car, int32_t ai, int32_t player)
 {
   uint32_t p;
 
-  wr32(g, G_MODE, rd32(g, 0x5ACC4));
-  if (rd32(g, 0x5ACAC) == 0)
+  wr32(g, G_MODE, rd32(g, A_5ACC4));
+  if (rd32(g, C_COLLIDED) == 0)
   {
-    wrptr(g, 0x5ACAC, 0x5BA7C); /* STR PC */
-    wr32(g, 0x5C9CC, -1);
-    wrptr(g, 0x5C9C4, rdptr(g, 0x5C9C8));
+    wrptr(g, C_COLLIDED, 0x5BA7C); /* STR PC */
+    wr32(g, NCARS, -1);
+    wrptr(g, A_5C9C4, rdptr(g, A_5C9C8));
   }
-  p = rdptr(g, 0x5C9C4);
+  p = rdptr(g, A_5C9C4);
   wrptr(g, p, car + 0x64);
-  wrptr(g, 0x5C9C4, p + 4);
-  wr32(g, 0x5C9CC, rd32(g, 0x5C9CC) + 1);
+  wrptr(g, A_5C9C4, p + 4);
+  wr32(g, NCARS, rd32(g, NCARS) + 1);
   wrptr(g, G_CAR, car);
   wr32(g, G_AI, ai);
   if (ai != 1)
@@ -1303,7 +1294,7 @@ void car_update(struct sr *g, uint32_t car, int32_t ai, int32_t player)
   S(0xCC, F(0x6C));
   S(0xE0, F(0x7C));
   S(0xE4, F(0x80));
-  if (rd32(g, 0x5ACA4) != 1)
+  if (rd32(g, A_5ACA4) != 1)
   {
     controls(g, car);
     move(g, car);
@@ -1332,9 +1323,9 @@ static void particles(struct sr *g)
   int32_t  a1;
   int32_t  a2;
 
-  r2 = rd32(g, 0x5AE20) - 1;
+  r2 = rd32(g, A_5AE20) - 1;
   if (r2 >= 0)
-    wr32(g, 0x5AE20, r2);
+    wr32(g, A_5AE20, r2);
   ip = 0x60098;
   for (fp = 0x7C; fp >= 0; fp--, ip += 0x1C)
   {
@@ -1372,13 +1363,13 @@ static void particles(struct sr *g)
     wr32(g, ip + 8, r5);
     wr32(g, ip + 20, r8);
     wr32(g, ip + 24, sb);
-    u6 = (uint32_t)rd32(g, 0x5AE24);
-    u7 = (uint32_t)rd32(g, 0x5AE28);
+    u6 = (uint32_t)rd32(g, A_5AE24);
+    u7 = (uint32_t)rd32(g, A_5AE28);
     u8 = u6 + ror(u7, u6);
     u6 = u7 ^ ror(u8, u6);
     u7 = u8 ^ ror(u6, u8);
-    wr32(g, 0x5AE24, (int32_t)u6);
-    wr32(g, 0x5AE28, (int32_t)u7);
+    wr32(g, A_5AE24, (int32_t)u6);
+    wr32(g, A_5AE28, (int32_t)u7);
     a0 = (int32_t)(u6 & 0xFFF);
     a1 = (int32_t)(u7 & 0xFFF);
     a0 = a0 + asr(a0, 2) + asr(a0, 3);
@@ -1388,9 +1379,9 @@ static void particles(struct sr *g)
       a2 += 0x1680;
     world_insert(g, a0 & ~3, a1 & ~3, a2 & ~3, r3, r4, r5, 0, 0, sb, r2, 0x5B114);
   }
-  r2 = 1 - rd32(g, 0x5BA4C); /* flash colour for the next frame */
-  wr32(g, 0x5BA4C, r2);
-  wr32(g, 0x5BA48, r2 == 0 ? 0x99 : 0xFF);
+  r2 = 1 - rd32(g, V_WARN); /* flash colour for the next frame */
+  wr32(g, V_WARN, r2);
+  wr32(g, V_DOT, r2 == 0 ? 0x99 : 0xFF);
 }
 
 /* New velocity for car a after hitting car b (&5D5B0, &5D6B0); p is a car's +&64. */
@@ -1479,7 +1470,7 @@ static void bump_pair(struct sr *g,
   wr32(g, b + 0x50, asr(r7, 3));
   wr32(g, b + 0x54, asr(r8, 3));
   wr32(g, b + 0x58, asr(sb, 3));
-  wr32(g, 0x5D7AC, 0);
+  wr32(g, A_5D7AC, 0);
 L5D564:
   for (pass = 0; pass < 2; pass++)
   {
@@ -1508,21 +1499,21 @@ L5D564:
       r3 += asr(r3, 2);
       r4 += asr(r4, 2);
     }
-    if (ip >= 0x96000 && rd32(g, 0x5ACE0) != 1)
+    if (ip >= 0x96000 && rd32(g, A_5ACE0) != 1)
     {
       wr32(g, a + 0x5C, 1);
       wr32(g, b + 0x5C, 1);
       if (pass)
       {
-        r6 = rd32(g, 0x5D7AC);
-        wr32(g, 0x5D7AC, 1);
+        r6 = rd32(g, A_5D7AC);
+        wr32(g, A_5D7AC, 1);
         if (r6 == 0)
           goto L5D564;
         wr32(g, b + 0x98, rd32(g, b + 0x98) <= 1 ? 1 : 2);
         wr32(g, a + 0x98, rd32(g, a + 0x98) <= 1 ? 1 : 2);
       }
     }
-    if (rd32(g, 0x5ACE0) == 1)
+    if (rd32(g, A_5ACE0) == 1)
     {
       r3 = shl(r3, 1);
       r4 = shl(r4, 1);
@@ -1548,8 +1539,8 @@ void car_collide(struct sr *g)
   int32_t  r5;
   int32_t  r6;
 
-  list = rdptr(g, 0x5C9C8);
-  n = rd32(g, 0x5C9CC);
+  list = rdptr(g, A_5C9C8);
+  n = rd32(g, NCARS);
   for (i = 0; i <= n; i++)
   {
     a = rdptr(g, list + (uint32_t)i * 4);
@@ -1576,7 +1567,7 @@ void car_collide(struct sr *g)
 static int32_t side(struct sr *g, uint32_t other, int32_t x, int32_t y)
 {
   rotate(g, asr(rd32(g, other) - x, 10), asr(rd32(g, other + 4) - y, 10), 0);
-  return rd32(g, 0x5D170);
+  return rd32(g, A_5D170);
 }
 
 /* &5D830: the nearest two other cars, by the larger of |dx| and |dy|, sorted
@@ -1607,7 +1598,7 @@ void car_nearest(struct sr *g, uint32_t car, uint32_t *l, uint32_t *r)
   b = 0;
   for (i = 0; i < 6; i++)
   {
-    e = rdptr(g, 0x5D808u + (uint32_t)i * 4);
+    e = rdptr(g, V_CARS + (uint32_t)i * 4);
     if (e == me)
       continue;
     d = iabs(rd32(g, e) - x);
@@ -1621,7 +1612,7 @@ void car_nearest(struct sr *g, uint32_t car, uint32_t *l, uint32_t *r)
   }
   for (i = 0; i < 6; i++)
   {
-    e = rdptr(g, 0x5D808u + (uint32_t)i * 4);
+    e = rdptr(g, V_CARS + (uint32_t)i * 4);
     if (e == me || e == a)
       continue;
     d = iabs(rd32(g, e) - x);
@@ -1637,9 +1628,9 @@ void car_nearest(struct sr *g, uint32_t car, uint32_t *l, uint32_t *r)
   *r = 0;
   if (a == 0)
     return;
-  wr32(g, 0x5D2B4, asr(rd32(g, car + 0x58), 12) * 4);
-  wr32(g, 0x5D2B8, 0);
-  wr32(g, 0x5D2BC, 0);
+  wr32(g, R_ANGLES, asr(rd32(g, car + 0x58), 12) * 4);
+  wr32(g, A_5D2B8, 0);
+  wr32(g, A_5D2BC, 0);
   matrix(g);
   sa = side(g, a, x, y);
   a -= 0x64;

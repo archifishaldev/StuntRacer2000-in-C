@@ -41,8 +41,6 @@
 #define RACE_FRAME_MS 100 /* the race loop waits for 5 vsyncs at 50 Hz */
 #define BACKDROP_FRAME_MS 100 /* track-view camera zoom at 10 Hz */
 #define ZOOM_PITCH 3328 /* FNk (line 13230): qb% = 3, FNH's fast machine (else 2560) */
-#define SCREEN_BASE 0x5ACBCu
-#define BANK 0x5AD78u
 #define NO_TUNE -2
 #define PIC1_MS 5000    /* Intro/Pic1 shows while runimage loads the game */
 #define BORDER 8        /* the frame standing for the border, in pixels */
@@ -796,7 +794,7 @@ static void procfb(struct runimage *p)
   uint32_t eq;
   int      c;
 
-  eq = rdptr(p->g, 0x6DE54u + 504) + (uint32_t)rd8(p->g, 0x5A84Cu + 4) * 8;  /* Zp%, ?Ma% */
+  eq = rdptr(p->g, 0x6DE54u + 504) + (uint32_t)rd8(p->g, TRAILER + 4) * 8;  /* Zp%, ?Ma% */
   for (c = 0; c < 2; c++, eq += 4)
     p->pal[13 + c] = 0xFF000000u | (rd8(p->g, eq) >> 4) * 0x110000u | (rd8(p->g, eq + 1) >> 4) * 0x1100u |
                      (rd8(p->g, eq + 2) >> 4) * 0x11u;
@@ -1041,8 +1039,8 @@ static void detail(struct sr *g, int na, int oa)
 {
   static const int32_t level[4] = { 31, 30, 2, 1 };
 
-  wr32(g, 0x230DC, level[na]);
-  wr32(g, 0x6E9F4, (1 - oa) * 10);
+  wr32(g, S_VIEW_SRC, level[na]);
+  wr32(g, A_6E9F4, (1 - oa) * 10);
 }
 
 /* A file's date as OS_ConvertStandardDateAndTime gives it. */
@@ -1184,14 +1182,14 @@ static int attract_step(struct runimage *p)
    */
   if ((p->attract_frames & 31) == 31)
   {
-    slot = (p->attract_frames & 32) == 32 || rd32(g, 0x7BDE8) == 1 ? rd32(g, 0x7BDE0) : rd32(g, 0x7BDE4);
+    slot = (p->attract_frames & 32) == 32 || rd32(g, A_7BDE8) == 1 ? rd32(g, A_7BDE0) : rd32(g, A_7BDE4);
     car = rdptr(g, R_CARS + (uint32_t)slot * 4);
     v = (rd32(g, car + 0x18) + 1) % 4;
     wr32(g, car + 0x18, v == 1 ? 2 : v);
   }
   p->attract_frames++;
   /* at the end of the recording, from the start again */
-  if (rd32(g, R_FROZEN) == 1 && rd32(g, R_FRAMES) >= rd32(g, 0x7BDF0))
+  if (rd32(g, R_FROZEN) == 1 && rd32(g, R_FRAMES) >= rd32(g, A_7BDF0))
   {
     race_rewind(g);
     wr32(g, R_FROZEN, 0);
@@ -1212,8 +1210,8 @@ static int start(struct runimage *p, const struct front *f)
    */
   procfb(p);  /* line 10500 */
   base = f->drive_music ? 4 : 0;
-  wr32(g, 0x70D8C, base);
-  wr32(g, 0x5ACDC, base);
+  wr32(g, A_70D8C, base);
+  wr32(g, A_5ACDC, base);
   lock(p);
   snd_attach(g, base + 1, "Engine");
   snd_attach(g, base + 3, "Engine");
@@ -1261,10 +1259,10 @@ static void browse_begin(struct runimage *p, int league, int track)
   procfb(p);        /* line 13140 */
   cam = grid_car(g, 6);
   detail(g, p->f.detail, 1); /* !rk% = 0 */
-  wr32(g, 0x6FC5C, 1);
+  wr32(g, A_6FC5C, 1);
   race_start(g);
-  wr32(g, 0x6FC5C, 0);
-  wrptr(g, 0x5ACBC, rdptr(g, rdptr(g, 0x703EC))); /* the screen, as a race leaves it */
+  wr32(g, A_6FC5C, 0);
+  wrptr(g, SCREEN_BASE, rdptr(g, rdptr(g, A_703EC))); /* the screen, as a race leaves it */
   wr32(g, cam + 0x38, 130 * 16);
   wr32(g, cam + 0x3C, 120);
   for (i = 0; i <= 6; i++)
@@ -1311,10 +1309,10 @@ static void backdrop_begin(struct runimage *p)
   g = p->g;
   procfb(p);  /* line 13140 */
   detail(g, p->f.detail, 1);
-  wr32(g, 0x6FC5C, 1); /* !Qk% = 1: CALL od% */
+  wr32(g, A_6FC5C, 1); /* !Qk% = 1: CALL od% */
   race_start(g);
-  wr32(g, 0x6FC5C, 0);
-  wrptr(g, 0x5ACBC, rdptr(g, rdptr(g, 0x703EC)));
+  wr32(g, A_6FC5C, 0);
+  wrptr(g, SCREEN_BASE, rdptr(g, rdptr(g, A_703EC)));
   for (i = 0; i <= 6; i++)
     wr32(g, grid_car(g, i) + 0xF0, 3);
   wr32(g, grid_car(g, 0) + 0x38, 180 * 16);
@@ -1463,7 +1461,7 @@ static void browse_info(struct runimage *p, int open)
   {
     for (i = 0; i < 4; i++)   /* PROChb */
       b->saved[i] = rd32(g, cam + field[i]);
-    x = rd8(g, 0x5A85B) == 0 ? -256000 * 15 : rd8(g, 0x5A85B) == 2 ? 256000 * 15 : 0;
+    x = rd8(g, A_5A85B) == 0 ? -256000 * 15 : rd8(g, A_5A85B) == 2 ? 256000 * 15 : 0;
     wr32(g, cam + 0x38, 0);
     wr32(g, cam + 0x64, x);
     wr32(g, cam + 0x68, 0);
@@ -2173,7 +2171,7 @@ static int run(struct runimage *p)
         {
           scroll_at = idle;
         }
-        else if (fnm == 1 && f->recorded && rd32(g, 0x7BDF0) >= 300)
+        else if (fnm == 1 && f->recorded && rd32(g, A_7BDF0) >= 300)
         {
           game_attract(g);
           p->attract_frames = 0;
@@ -2275,8 +2273,8 @@ static int run(struct runimage *p)
           game_finish(g, &f->d, f->kind, f->d.league, f->d.track, &f->r);
         front_results(f);
         /* PROCDa's wb% when every lap was finished (lines 4580 and 4740) */
-        p->wb_next = f->kind == GAME_RACE && rd32(g, R_LAPS) >= rd8(g, 0x5A84C + 13) &&
-                     (!f->two || rd32(g, 0x6FC34) >= rd8(g, 0x5A84C + 13));
+        p->wb_next = f->kind == GAME_RACE && rd32(g, R_LAPS) >= rd8(g, TRAILER + 13) &&
+                     (!f->two || rd32(g, A_6FC34) >= rd8(g, TRAILER + 13));
         story = front_story(f);
         story_at = 0;
         if (story)

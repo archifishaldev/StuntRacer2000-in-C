@@ -329,17 +329,17 @@ static int map_key(struct sr *g, struct front *f, int key)
     go(f, PRACTICE);
     return FRONT_MENU;
   }
-  wk = rd32(g, 0x56C40);
-  xk = rd32(g, 0x56C44);
+  wk = rd32(g, A_56C40);
+  xk = rd32(g, A_56C44);
   step = 2048 + 1024 * (f->map_zoom - 6);
-  lo_x = wk < rd32(g, 0x59440) ? wk : rd32(g, 0x59440); /* cl%: FNO */
-  lo_y = xk < rd32(g, 0x59444) ? xk : rd32(g, 0x59444); /* dl% */
-  hi_x = wk + rd32(g, 0x59438) * 8192;   /* el%: FNP of Yk% and al% */
-  if (hi_x < wk + rd32(g, 0x59438) * 16384)
-    hi_x = wk + rd32(g, 0x59438) * 16384;
-  hi_y = xk + rd32(g, 0x5943C) * 8192;   /* fl% */
-  if (hi_y < xk + rd32(g, 0x5943C) * 16384)
-    hi_y = xk + rd32(g, 0x5943C) * 16384;
+  lo_x = wk < rd32(g, A_59440) ? wk : rd32(g, A_59440); /* cl%: FNO */
+  lo_y = xk < rd32(g, A_59444) ? xk : rd32(g, A_59444); /* dl% */
+  hi_x = wk + rd32(g, A_59438) * 8192;   /* el%: FNP of Yk% and al% */
+  if (hi_x < wk + rd32(g, A_59438) * 16384)
+    hi_x = wk + rd32(g, A_59438) * 16384;
+  hi_y = xk + rd32(g, A_5943C) * 8192;   /* fl% */
+  if (hi_y < xk + rd32(g, A_5943C) * 16384)
+    hi_y = xk + rd32(g, A_5943C) * 16384;
   if (key == KEY_LEFT && f->map_x <= hi_x)
     f->map_x += step;
   else if (key == KEY_RIGHT && f->map_x >= lo_x)
@@ -1819,7 +1819,7 @@ static void small_glyph(struct sr *g, uint8_t *px, int x, int y, int ch)
   int      r;
   int      c;
 
-  glyph = 0x71A54u + (uint32_t)ch * 32;
+  glyph = A_71A54 + (uint32_t)ch * 32;
   for (r = 0; r < 8; r++)
   {
     word = (uint32_t)rd32(g, glyph + (uint32_t)r * 4);
@@ -2194,7 +2194,7 @@ static void big(struct sr     *g,
 
   for (t = 0; t < n; t++)
   {
-    glyph = rdptr(g, 0x73AB4u + (uint32_t)s[t] * 8);
+    glyph = rdptr(g, A_73AB4 + (uint32_t)s[t] * 8);
     left = (x / 8 + 16 * t) * 2;
     top = ((1023 - (y - 64)) >> 2) - 31;
     for (r = 0; r < 16; r++)
@@ -2631,7 +2631,7 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
   int      ch;
 
   memcpy(top, px, sizeof top);  /* Zb% draws no glyph rows into the top 0x500 bytes */
-  p = 0x6C254u + (uint32_t)rd32(g, 0x6C254u + (uint32_t)entry * 4);
+  p = A_6C254 + (uint32_t)rd32(g, A_6C254 + (uint32_t)entry * 4);
   for (; rd8(g, p) != 0xFF; p += 3 + (uint32_t)n)
   {
     n = rd8(g, p + 2);
@@ -2786,7 +2786,7 @@ void front_entrants(struct sr           *g,
     if (s[i][1] / 2 > best_grip)
       best_grip = s[i][1] / 2;
   }
-  text_at(g, text, sizeof text, 0x5A84Cu + 24);
+  text_at(g, text, sizeof text, TRAILER + 24);
   snprintf(title, sizeof title, "Track \x89 %s", text);  /* lines 13910-13940 */
   centred(g, px, 640, 916, 12, title);
   shadowed(g, px, 296, 520, 8, "Comp Rating");
@@ -2886,7 +2886,7 @@ void front_video(struct sr *g, uint8_t *px, const char *date)
   int     j;
   int     i;
 
-  fnk(g, type, rd32(g, 0x7BCD4));
+  fnk(g, type, rd32(g, A_7BCD4));
   for (j = 79; j < 79 + 126; j++)
     for (i = 37; i < 37 + 251; i++)
       px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
@@ -2899,18 +2899,18 @@ void front_video(struct sr *g, uint8_t *px, const char *date)
   centred(g, px, 640, 512 + 170, YELLOW, s);
   snprintf(s, sizeof s, "DATED %s", date);
   centred(g, px, 640, 512 + 70, WHITE, s);
-  snprintf(s, sizeof s, "Number of players : %d", (int)rd32(g, 0x7BDE8));
+  snprintf(s, sizeof s, "Number of players : %d", (int)rd32(g, A_7BDE8));
   centred(g, px, 640, 512 + 20, YELLOW, s);
-  snprintf(s, sizeof s, "Player 1 \x89 %s", name_at(g, 0x7BDF4));
+  snprintf(s, sizeof s, "Player 1 \x89 %s", name_at(g, A_7BDF4));
   centred(g, px, 640, 512 - 80, RED, s);
-  if (rd32(g, 0x7BDE8) == 2)
+  if (rd32(g, A_7BDE8) == 2)
   {
-    snprintf(s, sizeof s, "Player 2 \x89 %s", name_at(g, 0x7BE04));
+    snprintf(s, sizeof s, "Player 2 \x89 %s", name_at(g, A_7BE04));
     centred(g, px, 640, 512 - 130, RED, s);
   }
-  snprintf(s, sizeof s, "(Series %d)", (int)rd32(g, 0x7BD10));
+  snprintf(s, sizeof s, "(Series %d)", (int)rd32(g, A_7BD10));
   centred(g, px, 640, 512 - 190, YELLOW, s);
-  n = rd32(g, 0x7BDF0);  /* FNn(!sd%), line 9940: tenths, hours only if any */
+  n = rd32(g, A_7BDF0);  /* FNn(!sd%), line 9940: tenths, hours only if any */
   hours[0] = '\0';
   if (n / 36000 > 0)
     snprintf(hours, sizeof hours, "%d:", (int)(n / 36000));
@@ -3031,7 +3031,7 @@ static void map(struct sr *g, uint8_t *px, const struct front *f)
    */
   for (i = 0; i < 3; i++)
     a[i] = head[i];
-  text_at(g, text, sizeof text, 0x5A84Cu + 24);
+  text_at(g, text, sizeof text, TRAILER + 24);
   snprintf(line, sizeof line, "'%s'", text);
   fnd(head[0], sizeof head[0], line, 0, 30);
   fnd(head[1], sizeof head[1], "", 0, 30);
@@ -3082,13 +3082,13 @@ static void info(struct sr *g, uint8_t *px)
   line[1][0] = '\0';
   for (i = 0, n = 2; i < 5; i++)
   {
-    text_at(g, text, sizeof text, 0x5A84Cu + 96 + (uint32_t)i * 48);
+    text_at(g, text, sizeof text, TRAILER + 96 + (uint32_t)i * 48);
     if (text[0] != '\0')
       fnd(line[n++], sizeof line[0], text, 0, 36);
   }
   panel(px, 1, 640, 660, widest(a, n) * 32 + 32, n * 36 + 32);
   lines(g, px, 640, 660, n * 36 + 32, a, n, 0);
-  text_at(g, text, sizeof text, 0x5A84Cu + 24);
+  text_at(g, text, sizeof text, TRAILER + 24);
   snprintf(s, sizeof s, "'%s'", text);
   fnd(line[0], sizeof line[0], s, 0, 36);
   panel(px, 3, 640, 900, 1280 - 256, 64);
@@ -3096,18 +3096,18 @@ static void info(struct sr *g, uint8_t *px)
   /* FNG(TRUE): the computer cars' mean distance in miles */
   for (i = 0, slowest = -1, total = 0, miles = 0; i < 6; i++)
   {
-    if (slowest == -1 || slowest < rd32(g, 0x7BCD8u + (uint32_t)i * 4))
-      slowest = rd32(g, 0x7BCD8u + (uint32_t)i * 4);
-    total += rd32(g, 0x7BCF0u + (uint32_t)i * 4);
-    miles += rd32(g, 0x7BE1Cu + (uint32_t)i * 4);
+    if (slowest == -1 || slowest < rd32(g, A_7BCD8 + (uint32_t)i * 4))
+      slowest = rd32(g, A_7BCD8 + (uint32_t)i * 4);
+    total += rd32(g, A_7BCF0 + (uint32_t)i * 4);
+    miles += rd32(g, A_7BE1C + (uint32_t)i * 4);
   }
   miles /= 600;
-  laps = rd8(g, 0x5A84Cu + 13);
-  text_at(g, value[0], sizeof value[0], 0x6E05Cu + (uint32_t)rd8(g, 0x5A84Cu + 4) * 16);  /* FN_: Yp% */
+  laps = rd8(g, TRAILER + 13);
+  text_at(g, value[0], sizeof value[0], 0x6E05Cu + (uint32_t)rd8(g, TRAILER + 4) * 16);  /* FN_: Yp% */
   snprintf(value[1], sizeof value[1], "%d", laps);
   decimals(text, sizeof text, laps > 0 ? miles / laps : 0);
   snprintf(value[2], sizeof value[2], "%s M", text);
-  snprintf(value[3], sizeof value[3], "%s", rating[rd8(g, 0x5A84Cu + 14) & 7]);
+  snprintf(value[3], sizeof value[3], "%s", rating[rd8(g, TRAILER + 14) & 7]);
   fnd(line[0], sizeof line[0], "#15Track Information", 0, 36);
   for (i = 0; i < 4; i++)   /* the awards: SRText's 1st to 3rd and £ */
   {
@@ -3118,7 +3118,7 @@ static void info(struct sr *g, uint8_t *px)
       snprintf(line[2] + k, sizeof line[0] - k, "#15 Awards");
     else
       snprintf(line[2 + i] + k, sizeof line[0] - k, "#05%c%c \xA3%ld", 0xA7 + i, 0x8C + i,
-               (long)rd32(g, 0x5A7BCu + (uint32_t)(i - 1) * 4));
+               (long)rd32(g, PRIZE + (uint32_t)(i - 1) * 4));
   }
   line[6][0] = '\0';
   game_time(t, slowest);
@@ -3349,7 +3349,7 @@ static void penalty(struct sr *g, uint8_t *px, const struct front *f)
 
   r = &f->r;
   warning(g, px, 4, 1, 812, "    Race Marshalls Issue Penalty");
-  decimals(lap, sizeof lap, r->least / 100 / rd8(g, 0x5A84Cu + 13));   /* S$ */
+  decimals(lap, sizeof lap, r->least / 100 / rd8(g, TRAILER + 13));   /* S$ */
   for (n = 0, i = 0; i < 2; i++)  /* Bl%: player 2's after a blank line, in colour 8 */
   {
     if (!r->penalty[i])
@@ -3358,7 +3358,7 @@ static void penalty(struct sr *g, uint8_t *px, const struct front *f)
       line[n++][0] = '\0';
     ink = i == 0 ? "02" : "08";
     decimals(a, sizeof a, r->miles[i] / 100.0);
-    decimals(b, sizeof b, r->least / 100 / rd8(g, 0x5A84Cu + 13) * r->laps[i]);
+    decimals(b, sizeof b, r->least / 100 / rd8(g, TRAILER + 13) * r->laps[i]);
     snprintf(line[n++], sizeof line[0], "#%s%s Completed #15%s #%sMiles", ink, i == 0 ? f->d.name : f->other.name, a, ink);
     snprintf(line[n++], sizeof line[0], "#15Minimum =%d laps * %sM = #%s%s M", r->laps[i], lap, ink, b);
   }

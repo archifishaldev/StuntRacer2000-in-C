@@ -16,26 +16,6 @@
 #include "sound.h"
 #include "car.h"
 
-#define V_BASE 0x5ACBCu
-#define V_SCREEN 0x5ACE4u
-#define V_PTS 0x5ACE8u
-#define V_BANK 0x5AD78u
-#define V_SPLIT 0x5AD7Cu
-#define V_DASH 0x5AD80u
-#define V_RADAR 0x5B11Cu
-#define V_R4 0x5BA40u
-#define V_R5 0x5BA44u
-#define V_DOT 0x5BA48u
-#define V_WARN 0x5BA4Cu
-#define V_SKY 0x5BA54u
-#define V_CAR 0x5BF58u
-#define R_ANGLES 0x5D2B4u
-#define R_POS 0x5D16Cu
-#define R_MATRIX 0x5D32Cu
-#define CARS 0x5D808u
-#define NCARS 0x5C9CCu
-#define SIN 0x524E4u
-#define COS 0x51F44u
 
 static int32_t wrap(int32_t a)
 {
@@ -92,8 +72,8 @@ static void needles(struct sr *g, uint32_t car, int32_t split)
   /* &5B21C: speed. */
   a = (asr(rd32(g, car + 0x74), 5) & ~3) - 0x200;
   a = wrap(a);
-  s = rd32(g, SIN + (uint32_t)a);
-  c = rd32(g, COS + (uint32_t)a);
+  s = rd32(g, COS + (uint32_t)a);
+  c = rd32(g, SIN + (uint32_t)a);
   s -= asr(s, 5);
   c -= asr(c, 5);
   if (split)
@@ -113,8 +93,8 @@ static void needles(struct sr *g, uint32_t car, int32_t split)
   /* &5B2B0: pitch. */
   a = 0x1680 - ((asr(rd32(g, car + 0x70), 4) & ~3) + 0x5A0);
   a = wrap(a);
-  s = rd32(g, SIN + (uint32_t)a);
-  c = rd32(g, COS + (uint32_t)a);
+  s = rd32(g, COS + (uint32_t)a);
+  c = rd32(g, SIN + (uint32_t)a);
   s += asr(s, 1);
   c += asr(c, 1);
   x = split ? -1 : 0;
@@ -131,8 +111,8 @@ static void needles(struct sr *g, uint32_t car, int32_t split)
   /* &5B34C: the dial driven by +&EC. */
   a = (asr(rd32(g, car + 0xEC), 4) & ~3) - 0x1B8;
   a = wrap(a);
-  s = rd32(g, SIN + (uint32_t)a);
-  c = rd32(g, COS + (uint32_t)a);
+  s = rd32(g, COS + (uint32_t)a);
+  c = rd32(g, SIN + (uint32_t)a);
   s -= asr(s, 1);
   c -= asr(c, 1);
   x = split ? 0x8A : 0x8B;
@@ -181,7 +161,7 @@ static void radar(struct sr *g, int32_t split)
   wr32(g, R_ANGLES + 8, 0);
   model_matrix_from(g, R_ANGLES, R_MATRIX);
   n = rd32(g, NCARS);
-  list = CARS;
+  list = V_CARS;
   do
   {
     car = rdptr(g, V_CAR);
@@ -220,7 +200,7 @@ static int32_t loud(int32_t base, int32_t d, int n)
  */
 static int32_t along(struct sr *g, int32_t r1, int32_t r2, int32_t idx)
 {
-  return asr(r2 * rd32(g, SIN + (uint32_t)idx), 10) + asr(r1 * rd32(g, COS + (uint32_t)idx), 10);
+  return asr(r2 * rd32(g, COS + (uint32_t)idx), 10) + asr(r1 * rd32(g, SIN + (uint32_t)idx), 10);
 }
 
 static int32_t clamp_pitch(int32_t v)
@@ -268,13 +248,13 @@ static void engine_sound(struct sr *g)
   r1 = (int32_t)((uint32_t)rd32(g, car + 0xC) << 10);
   r2 = (int32_t)((uint32_t)rd32(g, car + 0x10) << 10);
   r3 = (int32_t)((uint32_t)rd32(g, car + 0x14) << 10);
-  wr32(g, 0x5B9EC, r1);
-  wr32(g, 0x5B9F0, r2);
-  wr32(g, 0x5B9F4, r3);
-  wr32(g, 0x5B9F8, r1);
-  wr32(g, 0x5B9FC, r2);
-  wr32(g, 0x5BA00, r3);
-  list = rdptr(g, 0x5B9E4); /* &5C9C4 */
+  wr32(g, A_5B9EC, r1);
+  wr32(g, A_5B9F0, r2);
+  wr32(g, A_5B9F4, r3);
+  wr32(g, A_5B9F8, r1);
+  wr32(g, A_5B9FC, r2);
+  wr32(g, A_5BA00, r3);
+  list = rdptr(g, A_5B9E4); /* &5C9C4 */
   fp = rdptr(g, list + 4);
   n = rd32(g, list + 8);
   r7 = car + 0x64;
@@ -310,32 +290,32 @@ static void engine_sound(struct sr *g)
   d1 = asr(iabs(r1 - rd32(g, r7)), 10);
   d2 = asr(iabs(r2 - rd32(g, r7 + 4)), 10);
   a = car_angle(g, d1, d2, 0x5B53C);
-  wr32(g, 0x5B9D4, a);
+  wr32(g, A_5B9D4, a);
   d = along(g, d1, d2, a & ~3);
   split = rd32(g, V_SPLIT);
   if (split <= 1)
   {
-    old = rd32(g, 0x5B9D8);
-    wr32(g, 0x5B9D8, d);
+    old = rd32(g, A_5B9D8);
+    wr32(g, A_5B9D8, d);
   }
   else
   {
-    old = rd32(g, 0x5B9DC);
-    wr32(g, 0x5B9DC, d);
+    old = rd32(g, A_5B9DC);
+    wr32(g, A_5B9DC, d);
   }
   r0 = old - d;
   sb = d;
   fpd = r0 + asr(r0, 1);
   ip = 0;
-  base = rd32(g, 0x5ACDC);
+  base = rd32(g, A_5ACDC);
   if (split < 1)
   {
     d1 = asr(r1 - rd32(g, r8), 10);
     d2 = asr(r2 - rd32(g, r8 + 4), 10);
     a = car_angle(g, d1, d2, 0x5B5BC);
     d = along(g, d1, d2, a & ~3);
-    ip = rd32(g, 0x5B9DC) - d;
-    wr32(g, 0x5B9DC, d);
+    ip = rd32(g, A_5B9DC) - d;
+    wr32(g, A_5B9DC, d);
     sl = d;
     ip = clamp_pitch(ip + asr(ip, 1));
     if (r8 != r7 && rd32(g, r8 + 0x98) == 0)
@@ -345,11 +325,11 @@ static void engine_sound(struct sr *g)
   fpd = clamp_pitch(fpd);
   if (rd32(g, r7 + 0x98) == 0)
   {
-    wr32(g, 0x5BA04, loud(base, sb, 14));
+    wr32(g, A_5BA04, loud(base, sb, 14));
     snd_control(g, base + (split == 2 ? 3 : 1), loud(base, sb, 14),
                 asr(rd32(g, r7 + 0x88), 4) + 0x1C00 + asr(rd32(g, r7 + 0x10), 5) + asr(fpd, 1), 0);
   }
-  if (rd32(g, 0x5AE20) == 0)
+  if (rd32(g, A_5AE20) == 0)
   {
     if (split == 0 && r7 != r8 && rd32(g, r7 + 0x2C) == 0 && rd32(g, r8 + 0x2C) != 0)
     {
@@ -437,7 +417,7 @@ void view_draw(struct sr *g,
     armlet_call(g, rdptr(g, V_DASH), split ? screen - 0x5000 : screen, (uint32_t)gear, 0);
     needles(g, car, split);
   }
-  if (rd32(g, 0x5ACA4) != 1)
+  if (rd32(g, A_5ACA4) != 1)
     engine_sound(g);
   if (rd32(g, V_RADAR) == 1)
     radar(g, split);
