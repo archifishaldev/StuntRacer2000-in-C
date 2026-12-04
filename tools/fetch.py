@@ -26,6 +26,7 @@ URL = ("https://arcarc.nl/archive/Games/S/Stunt%20Racer%202000/"
        "Stunt%20Racer%202000%20%28%29%28Fourth%20Dimension%29"
        "%28Zappo%20Crack%29.zip")
 SHA256 = "ce65bc83c236cf0026673795913592e1561101e7d15e8903596195e1ab8b1252"
+ADFS_SHA256 = "54c81dd3d50a247a9d11c99a8de553fdee61dd3f4ea5b3360188377af4638818"
 TOP = "!Sr2000/"
 ADFS_URL = ("https://arcarc.nl/archive/Games/S/Stunt%20Racer%202000/"
             "Stunt%20Racer%202000%20%281994%29%28Fourth%20Dimension%29"
@@ -73,6 +74,9 @@ def main():
                            check=True, shell=False)
             if os.path.getsize(adf) != 1600 * 1024:
                 sys.exit("downloaded ADFS image is not 1600K")
+            with open(adf, "rb") as f:
+                if hashlib.sha256(f.read()).hexdigest() != ADFS_SHA256:
+                    sys.exit("ADFS image checksum mismatch")
             # Do not pass -I here: it hides user-site packages installed by pip.
             subprocess.run([sys.executable, Path(__file__).parent / "unpack_adf.py",
                             adf, out], check=True, shell=False)
