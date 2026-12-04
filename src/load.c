@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "addr.h"
 #include "mem.h"
 #include "unpack.h"
 
@@ -63,13 +64,13 @@ int load_detect_build(const char *dir)
 static const uint32_t setting[][2] =
 {
   { 0x7499C, 0x1FEC000 }, /* the screen base (OS_ReadVduVariables) */
-  { 0x6FB0C, 4 },   /* player 1's slot */
-  { 0x6FB10, 0xFF },  /* no player 2 */
-  { 0x701A4, 1 },   /* players */
-  { 0x6FC14, 4 },   /* the slot the view follows */
+  { R_P1, 4 },   /* player 1's slot */
+  { R_P2, 0xFF },  /* no player 2 */
+  { R_PLAYERS, 1 },   /* players */
+  { R_VIEW, 4 },   /* the slot the view follows */
   { 0x7BDE0, 4 },   /* copies kept with the recording */
   { 0x7BDDC, 4 },
-  { 0x75040, 2 },   /* a live race */
+  { R_LIVE, 2 },   /* a live race */
   { 0x6F73C, 2 },
   { 0x70BE8, 1 },   /* !xk%: computer cars race */
   { 0x6F068, 0x6C254 }, /* the Messages file */
@@ -288,7 +289,7 @@ int load_race(struct sr  *g,
     wr32(g, setting[i][0], (int32_t)setting[i][1]);
   /* PROC`a: the computer cars follow their recordings, the player does not */
   for (s = 0; s < 6; s++)
-    wr32(g, 0x75024 + s * 4, s != 4);
+    wr32(g, R_ACTIVE + s * 4, s != 4);
   /* Numbered names for a track loaded alone (the tests): game_setup puts
    * PROCA's in from the driver and the league tables.
    */

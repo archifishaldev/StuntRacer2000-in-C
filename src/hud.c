@@ -2,11 +2,12 @@
 
 #include "hud.h"
 #include "car.h"
+#include "addr.h"
 #include "mem.h"
 #include "race.h"
 
-#define CARS 0x6ECF0u
-#define P1 0x6FB0Cu
+#define CARS R_CARS
+#define P1 R_P1
 #define H_BASE 0x70C28u   /* the screen base, bank 0 */
 #define H_SCREEN 0x70C18u /* the bank being drawn */
 #define NUMBER 0x708D8u   /* one-character string for the small font */
@@ -142,9 +143,9 @@ static void second(struct sr *g, uint32_t base)
   uint32_t r;
 
   scr = rdptr(g, H_SCREEN);
-  if (rd32(g, 0x7046C) == 1 || rd32(g, 0x6FC8C) == 7)
+  if (rd32(g, 0x7046C) == 1 || rd32(g, R_STATE) == 7)
   {
-    if (rd32(g, 0x6FC8C) != 7)
+    if (rd32(g, R_STATE) != 7)
       return;
     if (rd32(g, 0x701BC) != 0xFF)  /* &708F4 */
       scr = base;
@@ -157,12 +158,12 @@ static void second(struct sr *g, uint32_t base)
   wrptr(g, H_SCREEN, scr);
   wrptr(g, 0x70458, scr + 0x80);
   text(g, scr, rdptr(g, 0x6FC24), 7);
-  if (rd32(g, 0x6FC8C) == 6)
+  if (rd32(g, R_STATE) == 6)
   {
     tail(g, 1);
     return;
   }
-  car = rdptr(g, CARS + (uint32_t)rd32(g, 0x6FB10) * 4);
+  car = rdptr(g, CARS + (uint32_t)rd32(g, R_P2) * 4);
   if (rd32(g, 0x70BE8) != 0)
   {
     /* P1's countdown already ran this frame: P2 looks at 0. */
@@ -233,7 +234,7 @@ static void replay(struct sr *g, uint32_t scr, uint32_t base)
   caption = 0;
   if (k == 0xFF)
   {
-    if (rd32(g, 0x75054) != 0)
+    if (rd32(g, R_FROZEN) != 0)
     {
       wr8(g, 0x6FC61, 0xC);
       caption = 1;
@@ -242,9 +243,9 @@ static void replay(struct sr *g, uint32_t scr, uint32_t base)
   else if (k <= 6)      /* &70938 */
   {
     if (k == 6 ? rd32(g, 0x6FB50) == 1
-        : k == rd32(g, P1) || k == rd32(g, 0x6FB10) || rd32(g, 0x75024u + (uint32_t)k * 4) != 0)
+        : k == rd32(g, P1) || k == rd32(g, R_P2) || rd32(g, R_ACTIVE + (uint32_t)k * 4) != 0)
     {
-      wr32(g, 0x6FC14, k);
+      wr32(g, R_VIEW, k);
       wr8(g, 0x6FC61, (uint8_t)(k < 6 ? k + 1 : 2));
       caption = 1;
     }
@@ -269,12 +270,12 @@ static void replay(struct sr *g, uint32_t scr, uint32_t base)
   }
   if (caption)
     text(g, scr + 0x40, 0x6FC61, 1);
-  if (rd32(g, 0x6FC8C) < 10)
+  if (rd32(g, R_STATE) < 10)
     text(g, base + 0x38, 0x6FC60, 1);
   /* &6F070: the end of the recording. The original draws it once, into
    * bank 0, as race_run starts; here it goes over every frame drawn.
    */
-  if (rd32(g, 0x75058) >= rd32(g, 0x7BDF0) && (rd32(g, 0x6FC8C) == 3 || rd32(g, 0x6FC8C) == 4))
+  if (rd32(g, R_FRAMES) >= rd32(g, 0x7BDF0) && (rd32(g, R_STATE) == 3 || rd32(g, R_STATE) == 4))
     message(g, scr, 4);
 }
 
@@ -310,19 +311,19 @@ void hud_draw(struct sr *g)
     if (rd32(g, 0x70B78) != 0)
       arrow(g, rdptr(g, 0x70B78), scr + 0x1140, 0);
   }
-  if (rd32(g, 0x6FC8C) == 7)
+  if (rd32(g, R_STATE) == 7)
   {
     lives(g, 0, rd32(g, 0x701B8) != 0xFF ? base : scr);
   }
   else
   {
     text(g, scr, rdptr(g, 0x6FC20), 7);
-    if (rd32(g, 0x6FC8C) == 6)
+    if (rd32(g, R_STATE) == 6)
       tail(g, 0);
     else
       first(g, scr, car, base);
   }
-  if (rd32(g, 0x6FB18) != 1 && rd32(g, 0x701A4) == 2)
+  if (rd32(g, 0x6FB18) != 1 && rd32(g, R_PLAYERS) == 2)
     second(g, base);
 }
 
@@ -333,7 +334,7 @@ static void first(struct sr *g, uint32_t scr, uint32_t car, uint32_t base)
   flash(g, 0x703FC, scr + 0x50, 0x70B48, 2);
   if (rd32(g, 0x708DC) != 0 && rd32(g, car + 0x18) == 0)
   {
-    wr32(g, NUMBER, rd32(g, 0x70260) - rd32(g, 0x6FC30) + 0x10);
+    wr32(g, NUMBER, rd32(g, 0x70260) - rd32(g, R_LAPS) + 0x10);
     small(g, scr + (rd32(g, 0x6FB50) == 0 ? 0x8D20u : 0x4AD8u), NUMBER, 0, 0, 0);
     if (rd32(g, 0x70BE8) != 0)
     {
@@ -441,7 +442,7 @@ void hud_start(struct sr *g, int n)
 
   scr = ARC_SCREEN + 0xA000;  /* the VDU's bank, where race_step drew */
   /* VDU 29: two players (not the tag game) take the sign down 226 */
-  oy = rd32(g, 0x701A4) == 2 && rd32(g, 0x7046C) == 0 ? -226 : 0;
+  oy = rd32(g, R_PLAYERS) == 2 && rd32(g, 0x7046C) == 0 ? -226 : 0;
   inner = n == 3 ? 0 : n == 0 ? 3 : 7;
   for (i = 0; i < 4; i++)
     triangle(g, scr, half[i], oy, i < 2 ? colour[i] : inner);

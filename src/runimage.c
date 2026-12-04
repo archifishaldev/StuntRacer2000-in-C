@@ -27,6 +27,7 @@
 #include "game.h"
 #include "intro.h"
 #include "load.h"
+#include "addr.h"
 #include "mem.h"
 #include "music.h"
 #include "race.h"
@@ -1184,16 +1185,16 @@ static int attract_step(struct runimage *p)
   if ((p->attract_frames & 31) == 31)
   {
     slot = (p->attract_frames & 32) == 32 || rd32(g, 0x7BDE8) == 1 ? rd32(g, 0x7BDE0) : rd32(g, 0x7BDE4);
-    car = rdptr(g, 0x6ECF0 + (uint32_t)slot * 4);
+    car = rdptr(g, R_CARS + (uint32_t)slot * 4);
     v = (rd32(g, car + 0x18) + 1) % 4;
     wr32(g, car + 0x18, v == 1 ? 2 : v);
   }
   p->attract_frames++;
   /* at the end of the recording, from the start again */
-  if (rd32(g, 0x75054) == 1 && rd32(g, 0x75058) >= rd32(g, 0x7BDF0))
+  if (rd32(g, R_FROZEN) == 1 && rd32(g, R_FRAMES) >= rd32(g, 0x7BDF0))
   {
     race_rewind(g);
-    wr32(g, 0x75054, 0);
+    wr32(g, R_FROZEN, 0);
   }
   return p->attract_frames <= 2000;
 }
@@ -1229,7 +1230,7 @@ static int start(struct runimage *p, const struct front *f)
     snd_volume(g, 1);
   /* 2: a loaded video (state 4), its panel to show before race_resume (ud%) */
   detail(g, f->detail, f->car_detail);
-  ok = race_start(g) ? 1 : rd32(g, 0x6FC8C) == 4 ? 2 : 0;
+  ok = race_start(g) ? 1 : rd32(g, R_STATE) == 4 ? 2 : 0;
   /* &6FDB0's display bank: the grid's frame shown (race_step drew it on the
    * VDU's bank), not what the front end left on the shown one (View Track's
    * plan)
@@ -1241,7 +1242,7 @@ static int start(struct runimage *p, const struct front *f)
 
 static uint32_t grid_car(struct sr *g, int slot)
 {
-  return rdptr(g, 0x6ECF0 + (uint32_t)slot * 4);
+  return rdptr(g, R_CARS + (uint32_t)slot * 4);
 }
 
 /* Lines 13180-13190: PROCq's grid with !Qk% = 1, so od% stops after placing
@@ -2242,7 +2243,7 @@ static int run(struct runimage *p)
       }
       /* &6FE30: below state 10 the first frame stands 1.5 s on the grid */
       if (grid < 0)
-        grid = rd32(g, 0x6FC8C) < 10 ? 15 : 0;
+        grid = rd32(g, R_STATE) < 10 ? 15 : 0;
       else
         grid--;
       present(p, frame == shot_at, NULL, NULL);
@@ -2274,7 +2275,7 @@ static int run(struct runimage *p)
           game_finish(g, &f->d, f->kind, f->d.league, f->d.track, &f->r);
         front_results(f);
         /* PROCDa's wb% when every lap was finished (lines 4580 and 4740) */
-        p->wb_next = f->kind == GAME_RACE && rd32(g, 0x6FC30) >= rd8(g, 0x5A84C + 13) &&
+        p->wb_next = f->kind == GAME_RACE && rd32(g, R_LAPS) >= rd8(g, 0x5A84C + 13) &&
                      (!f->two || rd32(g, 0x6FC34) >= rd8(g, 0x5A84C + 13));
         story = front_story(f);
         story_at = 0;
