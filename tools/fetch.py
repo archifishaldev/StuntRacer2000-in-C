@@ -90,11 +90,19 @@ def main():
             if tracks_s2 is None:
                 sys.exit("ADFS Extras1 is missing !SR2000/Tracks-S2")
 
-            os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
-            os.makedirs(dest)
-            for name in os.listdir(application):
-                shutil.move(os.path.join(application, name), dest)
-            shutil.move(tracks_s2, os.path.join(dest, "Tracks-S2"))
+            dest_path = os.path.abspath(dest)
+            dest_parent = os.path.dirname(dest_path)
+            os.makedirs(dest_parent, exist_ok=True)
+            stage = tempfile.mkdtemp(prefix=".SR2000-1994-", dir=dest_parent)
+            try:
+                for name in os.listdir(application):
+                    shutil.move(os.path.join(application, name), stage)
+                shutil.move(tracks_s2, os.path.join(stage, "Tracks-S2"))
+                if os.path.exists(dest_path):
+                    sys.exit(f"{dest} already exists")
+                os.rename(stage, dest_path)
+            finally:
+                shutil.rmtree(stage, ignore_errors=True)
             print(f"unpacked to {dest}")
             return
 
