@@ -259,6 +259,7 @@ void snd_control(struct sr *g,
   struct snd_chan *c;
   uint32_t hi;
   int32_t  a;
+  int      pending_start;
   uint32_t inc;
   uint32_t p;
 
@@ -282,6 +283,7 @@ void snd_control(struct sr *g,
   {
     return;
   }
+  pending_start = (c->flags & 0xC0) == 0x40;
   c->amp = (uint8_t)(a & 0x7F);
   if (pitch >= 0x8000)
   {
@@ -302,7 +304,10 @@ void snd_control(struct sr *g,
   c->flags &= 0x1F;
   if ((a & 0x7F) == 0)
     c->flags |= 0x80;
-  c->flags |= (a & 0x80) ? 0x20 : 0x40;
+  if (a & 0x80)
+    c->flags |= pending_start ? 0x40 : 0x20;
+  else
+    c->flags |= 0x40;
 }
 
 /* One buffer of channel c into acc (left, right). */
