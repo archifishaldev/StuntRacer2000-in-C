@@ -674,7 +674,7 @@ void race_run(struct sr *g, int32_t frames, int32_t r1, int32_t play)
   /* &6F0A0: a replay stops, paused, at the frame the race ended on;
    * the end of a session ([&6FC8C] = 10) leaves
    */
-  if (rd32(g, A_6FB18) == 1 && rd32(g, R_FRAMES) >= rd32(g, A_7BDF0))
+  if (rd32(g, A_6FB18) == 1 && rd32(g, R_FRAMES) >= rd32(g, D_FRAMES))
   {
     wr32(g, R_FROZEN, 1);
     if (rd32(g, R_STATE) == 10)
@@ -866,7 +866,7 @@ int race_loop(struct sr *g)
     wr32(g, A_7BDBC + (uint32_t)s * 4, rd32(g, A_6FBFC + (uint32_t)s * 4));
   }
   if (rd32(g, A_6FB18) != 1)
-    wr32(g, A_7BDF0, rd32(g, R_FRAMES));
+    wr32(g, D_FRAMES, rd32(g, R_FRAMES));
   return 0;
 }
 
@@ -1075,7 +1075,7 @@ static void race_setup(struct sr *g, int32_t full)
   wrptr(g, V_BASE, rdptr(g, rdptr(g, A_703EC)));
   wr32(g, A_70410, 3);
   wr32(g, A_6FC54, rd32(g, A_7BDD4));
-  wr32(g, A_5ACD0, rd32(g, A_7BE14));
+  wr32(g, A_5ACD0, rd32(g, D_SABOTAGE));
   wr32(g, A_5ACD8, rd32(g, A_7BE18));
   for (i = 0; i < sizeof zero / sizeof zero[0]; i++)
     wr32(g, zero[i], 0);
@@ -1105,7 +1105,7 @@ int race_start(struct sr *g)
   wr32(g, A_6FC80, 0);
   m = rd32(g, R_STATE);
   wr32(g, A_6FB18, m == 3 || m == 4 || m == 5 || m == 10 || m == 11);
-  wr32(g, A_6FCA4, m == 7 || (rd32(g, A_6FB18) == 1 && rd32(g, A_7BCD4) == 7));
+  wr32(g, A_6FCA4, m == 7 || (rd32(g, A_6FB18) == 1 && rd32(g, D_KIND) == 7));
   wr32(g, A_5ACE0, rd32(g, A_6FCA4) == 1);
   wr32(g, A_6FCC8, m == 1 || m == 2 || m == 6 || m == 7 || m == 8 || m == 9);
   wr32(g, A_708DC, m == 0 || m == 2);

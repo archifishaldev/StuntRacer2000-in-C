@@ -2631,7 +2631,7 @@ void front_scroll(struct sr *g, uint8_t *px, int entry, int32_t up)
   int      ch;
 
   memcpy(top, px, sizeof top);  /* Zb% draws no glyph rows into the top 0x500 bytes */
-  p = A_6C254 + (uint32_t)rd32(g, A_6C254 + (uint32_t)entry * 4);
+  p = MESSAGES + (uint32_t)rd32(g, MESSAGES + (uint32_t)entry * 4);
   for (; rd8(g, p) != 0xFF; p += 3 + (uint32_t)n)
   {
     n = rd8(g, p + 2);
@@ -2886,7 +2886,7 @@ void front_video(struct sr *g, uint8_t *px, const char *date)
   int     j;
   int     i;
 
-  fnk(g, type, rd32(g, A_7BCD4));
+  fnk(g, type, rd32(g, D_KIND));
   for (j = 79; j < 79 + 126; j++)
     for (i = 37; i < 37 + 251; i++)
       px[j * FRONT_W + i] = (uint8_t)((i + j) & 1 ? 10 : 9);
@@ -2899,18 +2899,18 @@ void front_video(struct sr *g, uint8_t *px, const char *date)
   centred(g, px, 640, 512 + 170, YELLOW, s);
   snprintf(s, sizeof s, "DATED %s", date);
   centred(g, px, 640, 512 + 70, WHITE, s);
-  snprintf(s, sizeof s, "Number of players : %d", (int)rd32(g, A_7BDE8));
+  snprintf(s, sizeof s, "Number of players : %d", (int)rd32(g, D_PLAYERS));
   centred(g, px, 640, 512 + 20, YELLOW, s);
-  snprintf(s, sizeof s, "Player 1 \x89 %s", name_at(g, A_7BDF4));
+  snprintf(s, sizeof s, "Player 1 \x89 %s", name_at(g, D_NAME1));
   centred(g, px, 640, 512 - 80, RED, s);
-  if (rd32(g, A_7BDE8) == 2)
+  if (rd32(g, D_PLAYERS) == 2)
   {
-    snprintf(s, sizeof s, "Player 2 \x89 %s", name_at(g, A_7BE04));
+    snprintf(s, sizeof s, "Player 2 \x89 %s", name_at(g, D_NAME2));
     centred(g, px, 640, 512 - 130, RED, s);
   }
-  snprintf(s, sizeof s, "(Series %d)", (int)rd32(g, A_7BD10));
+  snprintf(s, sizeof s, "(Series %d)", (int)rd32(g, D_SERIES));
   centred(g, px, 640, 512 - 190, YELLOW, s);
-  n = rd32(g, A_7BDF0);  /* FNn(!sd%), line 9940: tenths, hours only if any */
+  n = rd32(g, D_FRAMES);  /* FNn(!sd%), line 9940: tenths, hours only if any */
   hours[0] = '\0';
   if (n / 36000 > 0)
     snprintf(hours, sizeof hours, "%d:", (int)(n / 36000));

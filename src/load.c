@@ -24,7 +24,7 @@ static const struct
 } code[] =
 {
   { "Code/Poly_Code", CODE_POLY }, { "Code/Code", CODE_CODE }, { "Code/DashBd1", CODE_DASHBD1 },
-  { "Code/DashBd2", CODE_DASHBD2 }, { "Code/Car_code", CODE_CAR }, { "Code/Messages", A_6C254 },
+  { "Code/DashBd2", CODE_DASHBD2 }, { "Code/Car_code", CODE_CAR }, { "Code/Messages", MESSAGES },
   { "Code/Control", CODE_CONTROL },
 };
 
@@ -67,12 +67,12 @@ static const uint32_t setting[][2] =
   { R_P2, 0xFF },  /* no player 2 */
   { R_PLAYERS, 1 },   /* players */
   { R_VIEW, 4 },   /* the slot the view follows */
-  { A_7BDE0, 4 },   /* copies kept with the recording */
-  { A_7BDDC, 4 },
+  { D_SLOT1, 4 },   /* copies kept with the recording */
+  { D_VIEW, 4 },
   { R_LIVE, 2 },   /* a live race */
   { A_6F73C, 2 },
   { A_70BE8, 1 },   /* !xk%: computer cars race */
-  { A_6F068, A_6C254 }, /* the Messages file */
+  { MESSAGES_PTR, MESSAGES }, /* the Messages file */
   { A_6FCA8, 7 },   /* the screen mode's palette entries */
   { A_6FC40, 1 },
   { A_6FC4C, 1 },
@@ -273,7 +273,7 @@ int load_race(struct sr  *g,
    * loads no Rec file.
    */
   if (league != 9)
-    renamed |= rd32(g, A_7BD10) != series || rd32(g, A_7BD0C) != league || rd32(g, A_7BD08) != track;
+    renamed |= rd32(g, D_SERIES) != series || rd32(g, D_LEAGUE) != league || rd32(g, D_TRACK) != track;
 
   /* FNi: the track's settings from its trailer */
   wr32(g, A_249B0, rd32(g, TRAILER));   /* objects before the cars' */

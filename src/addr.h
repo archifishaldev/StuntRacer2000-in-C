@@ -253,7 +253,7 @@
 #define A_5D2BC 0x5D2BCu
 #define A_5D7AC 0x5D7ACu
 #define A_5E34C 0x5E34Cu
-#define A_6C254 0x6C254u
+#define MESSAGES 0x6C254u
 #define A_6E9B0 0x6E9B0u
 #define A_6E9B4 0x6E9B4u
 #define A_6E9E8 0x6E9E8u
@@ -386,12 +386,12 @@
 #define A_753EC 0x753ECu
 #define A_75B0C 0x75B0Cu
 #define A_7BCCC 0x7BCCCu
-#define A_7BCD4 0x7BCD4u
+#define D_KIND 0x7BCD4u
 #define A_7BCD8 0x7BCD8u
 #define A_7BCF0 0x7BCF0u
-#define A_7BD08 0x7BD08u
-#define A_7BD0C 0x7BD0Cu
-#define A_7BD10 0x7BD10u
+#define D_TRACK 0x7BD08u
+#define D_LEAGUE 0x7BD0Cu
+#define D_SERIES 0x7BD10u
 #define A_7BD14 0x7BD14u
 #define A_7BD2C 0x7BD2Cu
 #define A_7BD44 0x7BD44u
@@ -402,22 +402,22 @@
 #define A_7BDBC 0x7BDBCu
 #define A_7BDD4 0x7BDD4u
 #define A_7BDD8 0x7BDD8u
-#define A_7BDDC 0x7BDDCu
-#define A_7BDE0 0x7BDE0u
-#define A_7BDE4 0x7BDE4u
-#define A_7BDE8 0x7BDE8u
+#define D_VIEW 0x7BDDCu
+#define D_SLOT1 0x7BDE0u
+#define D_SLOT2 0x7BDE4u
+#define D_PLAYERS 0x7BDE8u
 #define A_7BDEC 0x7BDECu
-#define A_7BDF0 0x7BDF0u
-#define A_7BDF4 0x7BDF4u
-#define A_7BE04 0x7BE04u
-#define A_7BE14 0x7BE14u
+#define D_FRAMES 0x7BDF0u
+#define D_NAME1 0x7BDF4u
+#define D_NAME2 0x7BE04u
+#define D_SABOTAGE 0x7BE14u
 #define A_7BE18 0x7BE18u
 #define A_7BE1C 0x7BE1Cu
 #define A_4A74C 0x4A74Cu
 #define A_5A5DC 0x5A5DCu
 #define A_60098 0x60098u
 #define A_6E05C 0x6E05Cu
-#define A_6F068 0x6F068u
+#define MESSAGES_PTR 0x6F068u
 #define A_6FC40 0x6FC40u
 #define A_6FC4C 0x6FC4Cu
 #define A_6FCA8 0x6FCA8u
@@ -425,9 +425,6 @@
 #define A_74928 0x74928u
 #define A_7499C 0x7499Cu
 #define A_75CCC 0x75CCCu
-#define A_7BD09 0x7BD09u
-#define A_7BD0D 0x7BD0Du
-#define A_7BD11 0x7BD11u
 
 /* ----- module load addresses ----- */
 

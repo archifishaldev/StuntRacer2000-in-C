@@ -201,7 +201,7 @@ static void message(struct sr *g, uint32_t at, int m)
   uint32_t y;
   int      n;
 
-  p = A_6C254 + (uint32_t)rd32(g, A_6C254 + (uint32_t)m * 4);
+  p = MESSAGES + (uint32_t)rd32(g, MESSAGES + (uint32_t)m * 4);
   while (rd8(g, p) != 0xFF)
   {
     y = rd8(g, p) * 8u;
@@ -270,7 +270,7 @@ static void replay(struct sr *g, uint32_t scr, uint32_t base)
   /* &6F070: the end of the recording. The original draws it once, into
    * bank 0, as race_run starts; here it goes over every frame drawn.
    */
-  if (rd32(g, R_FRAMES) >= rd32(g, A_7BDF0) && (rd32(g, R_STATE) == 3 || rd32(g, R_STATE) == 4))
+  if (rd32(g, R_FRAMES) >= rd32(g, D_FRAMES) && (rd32(g, R_STATE) == 3 || rd32(g, R_STATE) == 4))
     message(g, scr, 4);
 }
 

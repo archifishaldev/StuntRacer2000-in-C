@@ -1182,14 +1182,14 @@ static int attract_step(struct runimage *p)
    */
   if ((p->attract_frames & 31) == 31)
   {
-    slot = (p->attract_frames & 32) == 32 || rd32(g, A_7BDE8) == 1 ? rd32(g, A_7BDE0) : rd32(g, A_7BDE4);
+    slot = (p->attract_frames & 32) == 32 || rd32(g, D_PLAYERS) == 1 ? rd32(g, D_SLOT1) : rd32(g, D_SLOT2);
     car = rdptr(g, R_CARS + (uint32_t)slot * 4);
     v = (rd32(g, car + 0x18) + 1) % 4;
     wr32(g, car + 0x18, v == 1 ? 2 : v);
   }
   p->attract_frames++;
   /* at the end of the recording, from the start again */
-  if (rd32(g, R_FROZEN) == 1 && rd32(g, R_FRAMES) >= rd32(g, A_7BDF0))
+  if (rd32(g, R_FROZEN) == 1 && rd32(g, R_FRAMES) >= rd32(g, D_FRAMES))
   {
     race_rewind(g);
     wr32(g, R_FROZEN, 0);
@@ -2171,7 +2171,7 @@ static int run(struct runimage *p)
         {
           scroll_at = idle;
         }
-        else if (fnm == 1 && f->recorded && rd32(g, A_7BDF0) >= 300)
+        else if (fnm == 1 && f->recorded && rd32(g, D_FRAMES) >= 300)
         {
           game_attract(g);
           p->attract_frames = 0;
