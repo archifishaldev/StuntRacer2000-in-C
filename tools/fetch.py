@@ -71,6 +71,7 @@ def main():
         if args.release_1994:
             adf = os.path.join(tmp, "sr2000-1994.adf")
             out = os.path.join(tmp, "out")
+            # argv is not shell-interpreted; the URL is fixed and adf is temporary.
             subprocess.run(["curl", "-fsSL", "-o", adf, ADFS_URL],
                            check=True, shell=False)
             if os.path.getsize(adf) != 1600 * 1024:
