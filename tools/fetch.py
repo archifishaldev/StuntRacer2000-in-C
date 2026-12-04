@@ -61,8 +61,9 @@ def main():
                         help="fetch and unpack the 1994 ADFS disc image")
     parser.add_argument("dest", nargs="?", help="destination directory")
     args = parser.parse_args()
-    dest = args.dest or ("orig/SR2000-1994" if args.release_1994
-                         else "orig/SR2000-1998")
+    repo_root = Path(__file__).resolve().parent.parent
+    dest = args.dest or str(repo_root / ("orig/SR2000-1994" if args.release_1994
+                                         else "orig/SR2000-1998"))
     if os.path.exists(dest):
         sys.exit(f"{dest} already exists")
 
