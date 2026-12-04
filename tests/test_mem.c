@@ -40,6 +40,9 @@ static void test_build(enum sr_build build)
   wrptr(g, field, logical);
   assert((uint32_t)rd32(g, field) == (build == SR_BUILD_1994 ? physical : logical));
   assert(rdptr(g, field) == logical);
+  /* An unaligned pointer into a mapped span maps too (byte pointers). */
+  assert(build_map_pointer_to_memory(g, logical + 1) == (build == SR_BUILD_1994 ? physical + 1 : logical + 1));
+  assert(build_map_pointer_from_memory(g, physical + 1) == (build == SR_BUILD_1994 ? logical + 1 : physical + 1));
   assert(build_map_pointer_from_memory(g, ARC_SCREEN) == ARC_SCREEN);
   assert(build_map_pointer_to_memory(g, ARC_SCREEN) == ARC_SCREEN);
 

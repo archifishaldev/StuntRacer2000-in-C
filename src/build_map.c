@@ -62,14 +62,14 @@ uint32_t build_map_address(const struct sr *g, uint32_t address)
 
 uint32_t build_map_pointer_from_memory(const struct sr *g, uint32_t value)
 {
-  if (g->build != SR_BUILD_1994 || value >= ARC_MEM_SIZE || (value & 3u) != 0)
+  if (g->build != SR_BUILD_1994 || value >= ARC_MEM_SIZE)
     return value;
   return map_reverse(value);
 }
 
 uint32_t build_map_pointer_to_memory(const struct sr *g, uint32_t value)
 {
-  if (g->build != SR_BUILD_1994 || (value & 3u) != 0)
+  if (g->build != SR_BUILD_1994)
     return value;
   return map_forward(value);
 }
