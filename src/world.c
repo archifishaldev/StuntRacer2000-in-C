@@ -897,7 +897,7 @@ void world_insert(struct sr *g,
   src = rdptr(g, A_243B4 + (uint32_t)rd32(g, A_24390) * 4);
   model_slot(g, rdptr(g, A_24394));
   dst = copy_model(g, src, rdptr(g, A_24394), 0);
-  if (dst >= 0x4A74C)   /* &24360: display list full */
+  if (dst >= A_4A74C)   /* &24360: display list full */
   {
     wr32(g, A_2439C, rd32(g, A_2439C) - 1);
     return;

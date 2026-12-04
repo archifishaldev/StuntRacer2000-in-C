@@ -413,5 +413,29 @@
 #define A_7BE14 0x7BE14u
 #define A_7BE18 0x7BE18u
 #define A_7BE1C 0x7BE1Cu
+#define A_4A74C 0x4A74Cu
+#define A_5A5DC 0x5A5DCu
+#define A_60098 0x60098u
+#define A_6E05C 0x6E05Cu
+#define A_6F068 0x6F068u
+#define A_6FC40 0x6FC40u
+#define A_6FC4C 0x6FC4Cu
+#define A_6FCA8 0x6FCA8u
+#define A_715D8 0x715D8u
+#define A_74928 0x74928u
+#define A_7499C 0x7499Cu
+#define A_75CCC 0x75CCCu
+#define A_7BD09 0x7BD09u
+#define A_7BD0D 0x7BD0Du
+#define A_7BD11 0x7BD11u
+
+/* ----- module load addresses ----- */
+
+#define CODE_POLY 0x08F00u
+#define CODE_CODE 0x23028u
+#define CODE_DASHBD1 0x61058u
+#define CODE_DASHBD2 0x68C44u
+#define CODE_CAR 0x5AC9Cu
+#define CODE_CONTROL 0x6DE54u
 
 #endif

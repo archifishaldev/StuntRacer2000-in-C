@@ -2867,7 +2867,7 @@ static void fnk(struct sr *g, char out[16], int32_t k)
   uint32_t at;
   int      i;
 
-  at = 0x715D8u + (uint32_t)k * 16;
+  at = A_715D8 + (uint32_t)k * 16;
   for (i = 0; i < 15 && rd8(g, at + (uint32_t)i) > 47; i++)
     out[i] = (char)rd8(g, at + (uint32_t)i);
   out[i] = '\0';
@@ -3103,7 +3103,7 @@ static void info(struct sr *g, uint8_t *px)
   }
   miles /= 600;
   laps = rd8(g, TRAILER + 13);
-  text_at(g, value[0], sizeof value[0], 0x6E05Cu + (uint32_t)rd8(g, TRAILER + 4) * 16);  /* FN_: Yp% */
+  text_at(g, value[0], sizeof value[0], A_6E05C + (uint32_t)rd8(g, TRAILER + 4) * 16);  /* FN_: Yp% */
   snprintf(value[1], sizeof value[1], "%d", laps);
   decimals(text, sizeof text, laps > 0 ? miles / laps : 0);
   snprintf(value[2], sizeof value[2], "%s M", text);

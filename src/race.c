@@ -875,7 +875,7 @@ static void car_wipe(struct sr *g)
 {
   uint32_t a;
 
-  for (a = 0x60098; a < 0x60098 + 0xAF * 20; a += 4)
+  for (a = A_60098; a < A_60098 + 0xAF * 20; a += 4)
     wr32(g, a, 0);
 }
 

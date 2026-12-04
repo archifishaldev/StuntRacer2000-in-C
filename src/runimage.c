@@ -794,7 +794,7 @@ static void procfb(struct runimage *p)
   uint32_t eq;
   int      c;
 
-  eq = rdptr(p->g, 0x6DE54u + 504) + (uint32_t)rd8(p->g, TRAILER + 4) * 8;  /* Zp%, ?Ma% */
+  eq = rdptr(p->g, CODE_CONTROL + 504) + (uint32_t)rd8(p->g, TRAILER + 4) * 8;  /* Zp%, ?Ma% */
   for (c = 0; c < 2; c++, eq += 4)
     p->pal[13 + c] = 0xFF000000u | (rd8(p->g, eq) >> 4) * 0x110000u | (rd8(p->g, eq + 1) >> 4) * 0x1100u |
                      (rd8(p->g, eq + 2) >> 4) * 0x11u;

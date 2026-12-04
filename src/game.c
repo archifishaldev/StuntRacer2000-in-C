@@ -412,9 +412,9 @@ int game_load_video(struct sr *g, const char *dir, const char *path)
   n = f != NULL ? fread(buf, 1, VIDEO_SIZE, f) : 0;
   if (f != NULL)
     fclose(f);
-  series = (int32_t)(buf[A_7BD10 - VIDEO_AT] | buf[0x7BD11 - VIDEO_AT] << 8);
-  league = (int32_t)(buf[A_7BD0C - VIDEO_AT] | buf[0x7BD0D - VIDEO_AT] << 8);
-  track = (int32_t)(buf[A_7BD08 - VIDEO_AT] | buf[0x7BD09 - VIDEO_AT] << 8);
+  series = (int32_t)(buf[A_7BD10 - VIDEO_AT] | buf[A_7BD11 - VIDEO_AT] << 8);
+  league = (int32_t)(buf[A_7BD0C - VIDEO_AT] | buf[A_7BD0D - VIDEO_AT] << 8);
+  track = (int32_t)(buf[A_7BD08 - VIDEO_AT] | buf[A_7BD09 - VIDEO_AT] << 8);
   /* FNi: the track (it loads the track's own recording first) */
   bad = n != VIDEO_SIZE ? -1 : load_race(g, dir, series, league, track);
   for (s = 0; !bad && s < VIDEO_SIZE; s++)

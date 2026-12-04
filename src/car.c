@@ -197,7 +197,7 @@ static void sparks(struct sr *g, uint32_t car, int32_t kind)
   r0 = F(0x28);
   r1 = F(0x2C);
   r2 = F(0x30);
-  r3 = 0x60098;
+  r3 = A_60098;
   r4 = 0x7C;
   r5 = 3;
   for (;;)
@@ -275,7 +275,7 @@ static void trackside_camera(struct sr *g, uint32_t car)
   r1 = asr(F(0x68), 10);
   r2 = asr(F(0x6C), 10);
   r6 = rd32(g, A_5A5D8);
-  r7 = 0x5A5DC;
+  r7 = A_5A5DC;
   r8 = 0x100000;
   sb = r7;
   do
@@ -1326,7 +1326,7 @@ static void particles(struct sr *g)
   r2 = rd32(g, A_5AE20) - 1;
   if (r2 >= 0)
     wr32(g, A_5AE20, r2);
-  ip = 0x60098;
+  ip = A_60098;
   for (fp = 0x7C; fp >= 0; fp--, ip += 0x1C)
   {
     sb = rd32(g, ip + 0x18);

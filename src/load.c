@@ -23,9 +23,9 @@ static const struct
   uint32_t at;
 } code[] =
 {
-  { "Code/Poly_Code", 0x8F00 }, { "Code/Code", 0x23028 }, { "Code/DashBd1", 0x61058 },
-  { "Code/DashBd2", 0x68C44 }, { "Code/Car_code", 0x5AC9C }, { "Code/Messages", A_6C254 },
-  { "Code/Control", 0x6DE54 },
+  { "Code/Poly_Code", CODE_POLY }, { "Code/Code", CODE_CODE }, { "Code/DashBd1", CODE_DASHBD1 },
+  { "Code/DashBd2", CODE_DASHBD2 }, { "Code/Car_code", CODE_CAR }, { "Code/Messages", A_6C254 },
+  { "Code/Control", CODE_CONTROL },
 };
 
 int load_detect_build(const char *dir)
@@ -62,7 +62,7 @@ int load_detect_build(const char *dir)
 /* What PROCq and its callers set for a one-player race, slot 4 the player. */
 static const uint32_t setting[][2] =
 {
-  { 0x7499C, 0x1FEC000 }, /* the screen base (OS_ReadVduVariables) */
+  { A_7499C, 0x1FEC000 }, /* the screen base (OS_ReadVduVariables) */
   { R_P1, 4 },   /* player 1's slot */
   { R_P2, 0xFF },  /* no player 2 */
   { R_PLAYERS, 1 },   /* players */
@@ -72,11 +72,11 @@ static const uint32_t setting[][2] =
   { R_LIVE, 2 },   /* a live race */
   { A_6F73C, 2 },
   { A_70BE8, 1 },   /* !xk%: computer cars race */
-  { 0x6F068, A_6C254 }, /* the Messages file */
-  { 0x6FCA8, 7 },   /* the screen mode's palette entries */
-  { 0x6FC40, 1 },
-  { 0x6FC4C, 1 },
-  { 0x74928, 7 },
+  { A_6F068, A_6C254 }, /* the Messages file */
+  { A_6FCA8, 7 },   /* the screen mode's palette entries */
+  { A_6FC40, 1 },
+  { A_6FC4C, 1 },
+  { A_74928, 7 },
   { A_710E4, 1 },
 };
 
@@ -266,7 +266,7 @@ int load_race(struct sr  *g,
     return -1;
   renamed = rd8(g, TRAILER + 16) != series || rd8(g, TRAILER + 17) != league || rd8(g, TRAILER + 18) != track;
   snprintf(file, sizeof file, "Tracks-S%d/Rec%d%d", series, league, track);
-  if (league != 9 && load_file(g, dir, file, 0x75CCC) != 0)  /* Killer's have none */
+  if (league != 9 && load_file(g, dir, file, A_75CCC) != 0)  /* Killer's have none */
     return -1;
   /* FNj(FALSE) (line 6980): the Rec file's own, !ed%, !fd% and !gd%.
    * ponytail: a video's track load checks it too, where the original
